@@ -1,4 +1,5 @@
 mod catalog;
+mod content;
 mod runner;
 mod store;
 

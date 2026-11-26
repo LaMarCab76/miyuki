@@ -1,0 +1,311 @@
+id: 31
+chapter: 3
+name: Parciales recortados
+description: |
+  Parciales reales reducidos a su punto difícil. Cada uno mezcla varias de las dificultades de
+  la sección anterior, como en el examen. Leé todo el enunciado antes de escribir: la decisión de
+  diseño importante está en un detalle.
+exercises:
+  - name: "Vikingos: dos ejes"
+    description: |
+      Un vikingo es **soldado** o **granjero** (eso no cambia) y pertenece a una **casta**: jarl,
+      karl o thrall (eso sí cambia).
+
+      - Un soldado es **productivo** si cobró más de 20 vidas y tiene armas.
+      - Un granjero es productivo si tiene al menos 2 hectáreas por hijo.
+      - Un vikingo **puede subir** a una expedición si es productivo y su casta se lo permite. Un
+        jarl no puede subir si tiene armas (los granjeros no tienen). Los karl y los thrall
+        siempre pueden.
+      - `expedicion.subir(vikingo)` falla si el vikingo no puede subir.
+      - **Ascender:** un jarl pasa a karl y un karl pasa a thrall. Un thrall no asciende más.
+        Cuando un jarl asciende, recibe una bonificación según su oficio: el soldado gana 10 armas
+        y el granjero, 2 hijos y 2 hectáreas.
+
+      ```wollok
+      new Soldado(vidasCobradas = 25, armas = 0, casta = jarl)
+      new Granjero(hijos = 2, hectareas = 4, casta = karl)
+      new Expedicion()
+      expedicion.subir(vikingo)
+      expedicion.integrantes()
+      vikingo.ascender()
+      vikingo.casta()
+      ```
+    hint: |
+      Oficio: herencia (no cambia). Casta: composición (cambia). La bonificación depende de los
+      dos ejes: la casta decide **si** hay bonificación y el oficio decide **cuál**.
+    initial: |
+      class Vikingo {
+      }
+    test: |
+      describe "Vikingos" {
+        const expedicion = new Expedicion()
+
+        test "Un soldado con más de 20 vidas y armas es productivo" {
+          assert.that(new Soldado(vidasCobradas = 21, armas = 1, casta = karl).esProductivo())
+          assert.notThat(new Soldado(vidasCobradas = 20, armas = 1, casta = karl).esProductivo())
+          assert.notThat(new Soldado(vidasCobradas = 50, armas = 0, casta = karl).esProductivo())
+        }
+        test "Un granjero necesita 2 hectáreas por hijo" {
+          assert.that(new Granjero(hijos = 2, hectareas = 4, casta = karl).esProductivo())
+          assert.notThat(new Granjero(hijos = 2, hectareas = 3, casta = karl).esProductivo())
+        }
+        test "Un karl productivo sube" {
+          const vikingo = new Soldado(vidasCobradas = 25, armas = 3, casta = karl)
+          expedicion.subir(vikingo)
+          assert.equals([vikingo], expedicion.integrantes())
+        }
+        test "Un jarl con armas no puede subir" {
+          const vikingo = new Soldado(vidasCobradas = 25, armas = 3, casta = jarl)
+          assert.throwsException({ expedicion.subir(vikingo) })
+          assert.that(expedicion.integrantes().isEmpty())
+        }
+        test "Un jarl granjero productivo sube" {
+          expedicion.subir(new Granjero(hijos = 1, hectareas = 2, casta = jarl))
+          assert.equals(1, expedicion.integrantes().size())
+        }
+        test "Un improductivo no sube aunque sea thrall" {
+          assert.throwsException({ expedicion.subir(new Granjero(hijos = 3, hectareas = 1, casta = thrall)) })
+        }
+        test "Un jarl soldado asciende a karl y gana 10 armas" {
+          const vikingo = new Soldado(vidasCobradas = 25, armas = 0, casta = jarl)
+          vikingo.ascender()
+          assert.equals(karl, vikingo.casta())
+          assert.equals(10, vikingo.armas())
+        }
+        test "Un jarl granjero asciende y gana 2 hijos y 2 hectáreas" {
+          const vikingo = new Granjero(hijos = 1, hectareas = 2, casta = jarl)
+          vikingo.ascender()
+          assert.equals(3, vikingo.hijos())
+          assert.equals(4, vikingo.hectareas())
+        }
+        test "Un karl asciende a thrall sin bonificación" {
+          const vikingo = new Soldado(vidasCobradas = 25, armas = 1, casta = karl)
+          vikingo.ascender()
+          assert.equals(thrall, vikingo.casta())
+          assert.equals(1, vikingo.armas())
+        }
+        test "Un thrall no asciende más" {
+          const vikingo = new Soldado(vidasCobradas = 25, armas = 1, casta = thrall)
+          vikingo.ascender()
+          assert.equals(thrall, vikingo.casta())
+        }
+      }
+    solution: |
+      class Vikingo {
+        var property casta
+        method esProductivo()
+        method tieneArmas() = false
+        method bonificarAscenso()
+        method puedeSubir() = self.esProductivo() && casta.permiteSubir(self)
+        method ascender() { casta.ascender(self) }
+      }
+      class Soldado inherits Vikingo {
+        const vidasCobradas
+        var property armas
+        override method esProductivo() = vidasCobradas > 20 && self.tieneArmas()
+        override method tieneArmas() = armas > 0
+        override method bonificarAscenso() { armas += 10 }
+      }
+      class Granjero inherits Vikingo {
+        var property hijos
+        var property hectareas
+        override method esProductivo() = hectareas >= 2 * hijos
+        override method bonificarAscenso() {
+          hijos += 2
+          hectareas += 2
+        }
+      }
+      object jarl {
+        method permiteSubir(vikingo) = !vikingo.tieneArmas()
+        method ascender(vikingo) {
+          vikingo.casta(karl)
+          vikingo.bonificarAscenso()
+        }
+      }
+      object karl {
+        method permiteSubir(vikingo) = true
+        method ascender(vikingo) { vikingo.casta(thrall) }
+      }
+      object thrall {
+        method permiteSubir(vikingo) = true
+        method ascender(vikingo) { }
+      }
+      class Expedicion {
+        const property integrantes = []
+        method subir(vikingo) {
+          if (!vikingo.puedeSubir())
+            throw new DomainException(message = "El vikingo no puede subir a la expedición")
+          integrantes.add(vikingo)
+        }
+      }
+    explanation: |
+      Es el ejemplo de los **dos ejes**: el oficio con herencia y la casta con composición. El
+      ascenso es un doble despacho: el vikingo le delega a la casta, la casta decide la
+      transición y, si corresponde, le pide al vikingo `bonificarAscenso()`, que cada oficio
+      resuelve a su manera.
+
+      La solución oficial de este parcial tenía la condición del granjero invertida
+      (`hectareas * 2 >= hijos`). Leé "2 hectáreas por hijo" como `hectareas >= 2 * hijos`.
+  - name: "Pdepfoni: el último pack que alcanza"
+    description: |
+      Una línea tiene packs y consumos.
+
+      **Consumos**
+
+      - Llamada: $1 fijo por los primeros 30 segundos, y $0,05 por cada segundo siguiente.
+      - Internet: $0,10 por MB.
+
+      **Packs**
+
+      - `Credito(monto)`: cubre cualquier consumo cuyo costo no supere el crédito que le queda.
+        Al usarse, se descuenta el costo.
+      - `MBLibres(mb)`: cubre consumos de internet de hasta los MB que le quedan. Al usarse, se
+        descuentan los MB.
+      - `LlamadasGratis()`: cubre cualquier llamada, ilimitado.
+
+      **Realizar un consumo**
+
+      - Se usa **el último pack agregado** que pueda cubrirlo **completo**. Los packs no se
+        combinan: un pack de 10 MB y otro de 15 MB no cubren 20 MB.
+      - Si ningún pack puede, depende del **tipo de línea**, que puede cambiar: la `comun` falla,
+        la `black` suma el costo a su deuda y la `platinum` no hace nada.
+      - Si no falla, el consumo queda registrado.
+
+      ```wollok
+      new Llamada(segundos = 40).costo()      // 1.5
+      new Internet(mb = 5).costo()            // 0.5
+      const linea = new Linea(tipo = comun)
+      linea.agregarPack(pack)
+      linea.realizarConsumo(consumo)
+      linea.consumos()
+      linea.deuda()
+      linea.tipo(black)
+      ```
+    hint: |
+      ¿Puede cada pack decidir si cubre un consumo sin preguntar de qué clase es el consumo?
+      Probá con doble despacho: `consumo.puedeSerCubiertoPor(pack)` le responde al pack
+      `pack.cubreLlamada(self)` o `pack.cubreInternet(self)`. Para buscar desde el final:
+      `packs.reverse()`. `find` falla si no encuentra: preguntá primero con `any`.
+    initial: |
+      class Linea {
+        const property packs = []
+        const property consumos = []
+        method agregarPack(pack) { packs.add(pack) }
+      }
+    test: |
+      describe "Pdepfoni" {
+        const linea = new Linea(tipo = comun)
+
+        test "Costos de los consumos" {
+          assert.equals(1, new Llamada(segundos = 20).costo())
+          assert.equals(1.5, new Llamada(segundos = 40).costo())
+          assert.equals(0.5, new Internet(mb = 5).costo())
+        }
+        test "Se usa el último pack agregado que puede cubrir" {
+          const credito = new Credito(monto = 100)
+          const mb = new MBLibres(mb = 50)
+          linea.agregarPack(credito)
+          linea.agregarPack(mb)
+          linea.realizarConsumo(new Internet(mb = 20))
+          assert.equals(30, mb.mb())
+          assert.equals(100, credito.monto())
+        }
+        test "Si el último no alcanza, se usa uno anterior" {
+          const credito = new Credito(monto = 100)
+          const mb = new MBLibres(mb = 10)
+          linea.agregarPack(credito)
+          linea.agregarPack(mb)
+          linea.realizarConsumo(new Internet(mb = 20))
+          assert.equals(10, mb.mb())
+          assert.equals(98, credito.monto())
+        }
+        test "Los MB libres no cubren llamadas" {
+          linea.agregarPack(new MBLibres(mb = 1000))
+          assert.throwsException({ linea.realizarConsumo(new Llamada(segundos = 10)) })
+        }
+        test "Las llamadas gratis cubren cualquier llamada y no se gastan" {
+          linea.agregarPack(new LlamadasGratis())
+          linea.realizarConsumo(new Llamada(segundos = 1000))
+          linea.realizarConsumo(new Llamada(segundos = 1000))
+          assert.equals(2, linea.consumos().size())
+        }
+        test "Los packs no se combinan" {
+          linea.agregarPack(new MBLibres(mb = 10))
+          linea.agregarPack(new MBLibres(mb = 15))
+          assert.throwsException({ linea.realizarConsumo(new Internet(mb = 20)) })
+          assert.that(linea.consumos().isEmpty())
+        }
+        test "Una línea black suma deuda cuando no puede cubrir" {
+          linea.tipo(black)
+          linea.realizarConsumo(new Llamada(segundos = 40))
+          assert.equals(1.5, linea.deuda())
+          assert.equals(1, linea.consumos().size())
+        }
+        test "Una línea platinum consume sin deuda" {
+          linea.tipo(platinum)
+          linea.realizarConsumo(new Llamada(segundos = 40))
+          assert.equals(0, linea.deuda())
+          assert.equals(1, linea.consumos().size())
+        }
+      }
+    solution: |
+      class Llamada {
+        const segundos
+        method costo() = 1 + (segundos - 30).max(0) * 0.05
+        method puedeSerCubiertoPor(pack) = pack.cubreLlamada(self)
+      }
+      class Internet {
+        const property mb
+        method costo() = mb * 0.1
+        method puedeSerCubiertoPor(pack) = pack.cubreInternet(self)
+      }
+      class Credito {
+        var property monto
+        method cubreLlamada(consumo) = consumo.costo() <= monto
+        method cubreInternet(consumo) = consumo.costo() <= monto
+        method usar(consumo) { monto -= consumo.costo() }
+      }
+      class MBLibres {
+        var property mb
+        method cubreLlamada(consumo) = false
+        method cubreInternet(consumo) = consumo.mb() <= mb
+        method usar(consumo) { mb -= consumo.mb() }
+      }
+      class LlamadasGratis {
+        method cubreLlamada(consumo) = true
+        method cubreInternet(consumo) = false
+        method usar(consumo) { }
+      }
+      object comun {
+        method sinPack(linea, consumo) {
+          throw new DomainException(message = "Ningún pack cubre el consumo")
+        }
+      }
+      object black {
+        method sinPack(linea, consumo) { linea.sumarDeuda(consumo.costo()) }
+      }
+      object platinum {
+        method sinPack(linea, consumo) { }
+      }
+      class Linea {
+        const property packs = []
+        const property consumos = []
+        var property tipo
+        var property deuda = 0
+        method agregarPack(pack) { packs.add(pack) }
+        method sumarDeuda(monto) { deuda += monto }
+        method packsQueCubren(consumo) = packs.filter({ p => consumo.puedeSerCubiertoPor(p) })
+        method realizarConsumo(consumo) {
+          const candidatos = self.packsQueCubren(consumo)
+          if (candidatos.isEmpty()) tipo.sinPack(self, consumo)
+          else candidatos.last().usar(consumo)
+          consumos.add(consumo)
+        }
+      }
+    explanation: |
+      - "El último que pueda" es `filter(...).last()` (o `reverse().find(...)`): se filtra
+        **antes** de tomar el último. Tomar `packs.last()` y después preguntar es otro algoritmo.
+      - Cada pack decide si cubre un consumo con doble despacho: ningún `if` pregunta por el
+        tipo de consumo.
+      - El tipo de línea es un Strategy intercambiable. La línea común falla **antes** de
+        registrar el consumo.

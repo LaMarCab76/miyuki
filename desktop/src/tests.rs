@@ -12,7 +12,9 @@ fn draft_result_and_older_content_survive_reopen() {
             .as_nanos()
     ));
     {
-        let lab = Lab::new(Connection::open(&root).unwrap()).unwrap();
+        let mut lab = Lab::new(Connection::open(&root).unwrap()).unwrap();
+        assert_eq!(lab.org, content::ORG_ID);
+        lab.select(None, Some(1)).unwrap();
         assert_eq!(lab.book.exercises.len(), 6);
         let ex = catalog::exercise(&lab.catalog, 3).unwrap();
         assert_eq!(ex.name, "El doble");
@@ -22,6 +24,10 @@ fn draft_result_and_older_content_survive_reopen() {
         lab.save(3, "unfinished").unwrap();
     }
     let lab = Lab::new(Connection::open(&root).unwrap()).unwrap();
+    assert_eq!(
+        lab.scope, "starter:1",
+        "la organización elegida se recuerda"
+    );
     assert_eq!(lab.draft(3).unwrap().as_deref(), Some("unfinished"));
     assert_eq!(lab.overview().unwrap()["progress"]["3"], true);
     assert_eq!(
@@ -58,6 +64,76 @@ fn catalog_import_is_scoped_and_idempotent() {
     assert!(lab.draft(3).unwrap().is_none());
     drop(lab);
     std::fs::remove_dir_all(dir).unwrap();
+}
+#[test]
+fn objetos_book_is_the_default_and_complete() {
+    let user = Connection::open_in_memory().unwrap();
+    user.execute_batch(
+        "CREATE TABLE preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+        CREATE TABLE progress(scope TEXT NOT NULL,id INTEGER NOT NULL,draft TEXT,submitted TEXT,
+            result TEXT,passed INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(scope,id));
+        PRAGMA user_version=1;
+        INSERT INTO preferences VALUES('organization','1');",
+    )
+    .unwrap();
+    // A profile from the previous version opens the new book, not its former starter organization.
+    let lab = Lab::new(user).unwrap();
+    assert_eq!(lab.scope, format!("starter:{}", content::ORG_ID));
+    let guides = content::guides().unwrap();
+    let total: usize = guides.iter().map(|g| g.exercises.len()).sum();
+    assert_eq!(lab.book.guides.len(), guides.len());
+    assert_eq!(lab.book.exercises.len(), total);
+    assert!(lab.book.guides.iter().all(|g| g.chapter_id.is_some()));
+    for g in &guides {
+        for (i, e) in g.exercises.iter().enumerate() {
+            let id = content::exercise_id(g.id, i + 1);
+            let ex = catalog::exercise(&lab.catalog, id).unwrap();
+            assert_eq!(ex.name, e.name);
+            if e.is_choice() {
+                assert_eq!((ex.language.as_str(), ex.editor), ("text", 3), "{}", e.name);
+                assert!(ex.choices.contains(&e.answer));
+                let right =
+                    tauri::async_runtime::block_on(runner::run(&ex, "test", &e.answer, "", &[]))
+                        .unwrap();
+                assert_eq!(right["status"], "passed", "{}", e.name);
+                let wrong = e.choices.iter().find(|c| **c != e.answer).unwrap();
+                let wrong =
+                    tauri::async_runtime::block_on(runner::run(&ex, "test", wrong, "", &[]))
+                        .unwrap();
+                assert_eq!(wrong["status"], "failed", "{}", e.name);
+            } else {
+                assert_eq!(
+                    (ex.language.as_str(), ex.editor),
+                    ("wollok", 0),
+                    "{}",
+                    e.name
+                );
+                assert_eq!(ex.visible_extra.is_some(), !e.extra.trim().is_empty());
+                assert!(ex.corollary.contains("Una solución posible"));
+            }
+        }
+    }
+}
+#[test]
+#[ignore = "requires the local Wollok image (Preparar evaluador)"]
+fn live_objetos_solutions() {
+    let db = catalog::open(None).unwrap();
+    for g in content::guides().unwrap() {
+        for (i, e) in g
+            .exercises
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| !e.is_choice())
+        {
+            let ex = catalog::exercise(&db, content::exercise_id(g.id, i + 1)).unwrap();
+            let run = |code: &str| {
+                tauri::async_runtime::block_on(runner::run(&ex, "test", code, "", &[])).unwrap()
+            };
+            let good = run(&e.solution);
+            assert_eq!(good["status"], "passed", "{}: {good}", e.name);
+            assert_ne!(run(&e.initial)["status"], "passed", "{}", e.name);
+        }
+    }
 }
 #[test]
 #[ignore = "requires MIYUKI_TEST_CATALOG pointing at the PDEP distribution"]

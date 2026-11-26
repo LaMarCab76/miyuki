@@ -1,0 +1,219 @@
+id: 24
+chapter: 2
+name: Colecciones declarativas
+description: |
+  En todos los parciales se piden consultas sobre colecciones, y Dodino lo aclara en el
+  enunciado: *"Se considerará explícitamente la delegación y la implementación de soluciones
+  declarativas"*. Las trampas no son de sintaxis: qué colección se recorre, qué pasa con la
+  colección vacía, cuál mensaje modifica y cuál no.
+exercises:
+  - name: filter no borra
+    description: |
+      ```wollok
+      method limpiarPacks() {
+        packs.filter({ pack => !pack.estaVencido() })
+      }
+      ```
+
+      ¿Qué hace este método?
+    choices:
+      - "Nada útil: filter devuelve una colección nueva y la de packs queda igual."
+      - "Deja en packs solo los que no están vencidos."
+      - "Borra de packs los que no están vencidos."
+      - "Lanza una excepción, porque filter no se puede usar dentro de un método de efecto."
+    answer: "Nada útil: filter devuelve una colección nueva y la de packs queda igual."
+    explanation: |
+      `filter`, `map`, `sortedBy` y `asSet` son **consultas**: devuelven otra colección. Para
+      modificar se usan `removeAllSuchThat({ pack => pack.estaVencido() })`, `remove`, `add` y
+      `clear`. Este es el error que aparece en la corrección de Pdepfoni.
+  - name: Todos, de nadie
+    description: |
+      *"Un personaje es peligroso si... todos sus cónyuges son de una casa rica"* (Juego de
+      Tronos).
+
+      `conyuges.all({ c => c.casa().esRica() })`. Para un personaje soltero, ¿qué da?
+    choices:
+      - "true: all sobre una colección vacía es verdadero."
+      - "false: si no hay cónyuges, no puede cumplir la condición."
+      - "Lanza una excepción por colección vacía."
+      - "null"
+    answer: "true: all sobre una colección vacía es verdadero."
+    explanation: |
+      Es la verdad vacía de la lógica: "todos los elementos de un conjunto vacío cumplen
+      cualquier cosa". `any` sobre vacío es `false` y `sum` es 0. `max` sobre vacío **lanza un
+      error**: cuando la colección puede estar vacía, hay que contemplarlo.
+  - name: "PdeP Entertainment: reportes de la productora"
+    description: |
+      La productora conoce sus **bandas** y las **entradas** que vendió. Cada entrada es de una
+      banda y tiene un precio.
+
+      Completá el objeto `productora`:
+
+      - `cantidadVendidas()`
+      - `recaudacion()`: la suma del precio de las entradas.
+      - `ganancia()`: la recaudación menos el presupuesto de **todas** las bandas.
+      - `bandaMasPopular()`: entre todas sus bandas, **aunque no hayan vendido entradas**.
+      - `bandasConVentas()`: las bandas que vendieron al menos una entrada, **sin repetir**.
+      - `bandasSinVentas()`
+
+      Las bandas y las entradas están en la Biblioteca.
+    hint: |
+      La trampa del parcial original: si calculás las bandas a partir de las entradas, las que no
+      vendieron desaparecen.
+    extra: |
+      class Banda {
+        const property nombre
+        const property popularidad
+        const property presupuesto
+      }
+      class Entrada {
+        const property banda
+        const property precio
+      }
+    initial: |
+      object productora {
+        const property bandas = []
+        const property entradas = []
+        method agregarBanda(banda) { bandas.add(banda) }
+        method vender(entrada) { entradas.add(entrada) }
+      }
+    test: |
+      describe "Productora" {
+        const rock = new Banda(nombre = "Las Pelotas", popularidad = 300, presupuesto = 1000)
+        const trap = new Banda(nombre = "Duki", popularidad = 900, presupuesto = 3000)
+        const indie = new Banda(nombre = "El Mató", popularidad = 50, presupuesto = 500)
+
+        method initialize() {
+          productora.agregarBanda(rock)
+          productora.agregarBanda(trap)
+          productora.agregarBanda(indie)
+          productora.vender(new Entrada(banda = rock, precio = 2000))
+          productora.vender(new Entrada(banda = rock, precio = 2500))
+          productora.vender(new Entrada(banda = indie, precio = 1000))
+        }
+
+        test "Cantidad de entradas vendidas" {
+          assert.equals(3, productora.cantidadVendidas())
+        }
+        test "La recaudación suma los precios" {
+          assert.equals(5500, productora.recaudacion())
+        }
+        test "La ganancia resta el presupuesto de todas las bandas, incluso las que no vendieron" {
+          assert.equals(1000, productora.ganancia())
+        }
+        test "La más popular puede no haber vendido entradas" {
+          assert.equals(trap, productora.bandaMasPopular())
+        }
+        test "Las bandas con ventas no se repiten" {
+          assert.equals(#{rock, indie}, productora.bandasConVentas())
+        }
+        test "Bandas sin ventas" {
+          assert.equals([trap], productora.bandasSinVentas())
+        }
+      }
+    solution: |
+      object productora {
+        const property bandas = []
+        const property entradas = []
+        method agregarBanda(banda) { bandas.add(banda) }
+        method vender(entrada) { entradas.add(entrada) }
+
+        method cantidadVendidas() = entradas.size()
+        method recaudacion() = entradas.sum({ e => e.precio() })
+        method ganancia() = self.recaudacion() - bandas.sum({ b => b.presupuesto() })
+        method bandaMasPopular() = bandas.max({ b => b.popularidad() })
+        method bandasConVentas() = entradas.map({ e => e.banda() }).asSet()
+        method bandasSinVentas() = bandas.filter({ b => !self.bandasConVentas().contains(b) })
+      }
+    explanation: |
+      - Cada consulta es **una expresión**: no hacen falta variables auxiliares ni `forEach`.
+      - `map` + `asSet` elimina repetidos. `#{...}` es la sintaxis de un Set.
+      - Las consultas se apoyan en otras (`ganancia` usa `recaudacion`, y `bandasSinVentas` usa
+        `bandasConVentas`): así no se repite lógica.
+  - name: "Ejército: los más poderosos reciben el daño"
+    description: |
+      *"El daño que recibe un ejército se reparte en partes iguales entre sus 3 integrantes más
+      poderosos"* (adaptado de Astérix).
+
+      - El poder de una persona es `fuerza * resistencia`. Si la resistencia llega a 0, queda
+        **fuera de combate**. La resistencia nunca baja de 0.
+      - Recibir daño resta resistencia.
+      - El **poder de un ejército** es la suma del poder de sus integrantes que no están fuera
+        de combate.
+      - `recibirDanio(danio)` reparte el daño entre los **3 más poderosos** (o entre todos, si
+        son menos de 3).
+
+      ```wollok
+      new Persona(fuerza = 10, resistencia = 5)
+      persona.recibirDanio(d)
+      persona.estaFueraDeCombate()
+      new Ejercito(integrantes = [...])
+      ejercito.poder()
+      ejercito.recibirDanio(d)
+      ```
+    hint: |
+      `sortedBy({ a, b => ... })` ordena (es una consulta) y `take(n)` se queda con los primeros
+      n. ¿El daño se divide por 3 o por la cantidad de los que lo reciben?
+    initial: |
+      class Persona {
+      }
+      class Ejercito {
+      }
+    test: |
+      describe "Ejército" {
+        const asterix = new Persona(fuerza = 10, resistencia = 10)
+        const obelix = new Persona(fuerza = 50, resistencia = 10)
+        const panoramix = new Persona(fuerza = 2, resistencia = 3)
+        const idefix = new Persona(fuerza = 1, resistencia = 2)
+
+        test "La resistencia no baja de 0 y en 0 queda fuera de combate" {
+          idefix.recibirDanio(5)
+          assert.equals(0, idefix.resistencia())
+          assert.that(idefix.estaFueraDeCombate())
+        }
+        test "El poder no cuenta a los que están fuera de combate" {
+          idefix.recibirDanio(5)
+          assert.equals(606, new Ejercito(integrantes = [asterix, obelix, panoramix, idefix]).poder())
+        }
+        test "El daño se reparte entre los 3 más poderosos" {
+          new Ejercito(integrantes = [idefix, asterix, panoramix, obelix]).recibirDanio(6)
+          assert.equals(8, obelix.resistencia())
+          assert.equals(8, asterix.resistencia())
+          assert.equals(1, panoramix.resistencia())
+          assert.equals(2, idefix.resistencia())
+        }
+        test "Con menos de 3 integrantes se reparte entre todos" {
+          new Ejercito(integrantes = [asterix, obelix]).recibirDanio(6)
+          assert.equals(7, asterix.resistencia())
+          assert.equals(7, obelix.resistencia())
+        }
+      }
+    solution: |
+      class Persona {
+        const fuerza
+        var property resistencia
+        method poder() = fuerza * resistencia
+        method estaFueraDeCombate() = resistencia == 0
+        method recibirDanio(danio) {
+          resistencia = (resistencia - danio).max(0)
+        }
+      }
+      class Ejercito {
+        const integrantes = []
+        method enCombate() = integrantes.filter({ i => !i.estaFueraDeCombate() })
+        method poder() = self.enCombate().sum({ i => i.poder() })
+        method masPoderosos() =
+          integrantes.sortedBy({ a, b => a.poder() > b.poder() }).take(3)
+        method recibirDanio(danio) {
+          const elegidos = self.masPoderosos()
+          elegidos.forEach({ i => i.recibirDanio(danio / elegidos.size()) })
+        }
+      }
+    explanation: |
+      - `sortedBy` + `take` es el patrón de "los N mejores" (los 4 sueldos más altos de Ratones
+        inversores y el top 16 del torneo de DBZ).
+      - Los elegidos se calculan **una vez**, antes de aplicar el daño. Si se recalculan dentro
+        del `forEach`, el orden cambia mientras se modifica.
+      - `forEach` aparece solo donde hay un **efecto**. Las consultas siguen siendo declarativas.
+      - Un ejército entiende `poder()` y `recibirDanio(d)` igual que una persona: puede ser parte
+        de otro ejército (Composite).

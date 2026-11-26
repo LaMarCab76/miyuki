@@ -1,0 +1,254 @@
+id: 25
+chapter: 2
+name: Composite, polimorfismo y doble despacho
+description: |
+  Dos patrones que separan una buena nota de un aprobado:
+
+  - **Composite:** un grupo, un gremio, una cobertura, una temática mixta o un sueño múltiple
+    entienden la misma interfaz que sus partes.
+  - **Doble despacho:** cuando el resultado depende de **dos** objetos (el panelista y la
+    temática, la planta y el terreno), el primero le delega al segundo y se pasa como
+    parámetro, en lugar de preguntar "¿de qué clase sos?".
+exercises:
+  - name: Preguntar la clase
+    description: |
+      ```wollok
+      method costoPara(alma) {
+        if (self.tipo() == "tren") return valorBasico * 4
+        if (self.tipo() == "bote") return valorBasico * alma.accionesBuenas() / 50
+        return valorBasico
+      }
+      ```
+
+      ¿Cuál es el problema principal?
+    choices:
+      - "No hay polimorfismo: cada tipo nuevo obliga a modificar este método. Cada paquete debería saber su propio cálculo."
+      - "Usa return en lugar de =."
+      - "Debería comparar con la clase (self.className()) en lugar de un string."
+      - "Ninguno: los if son la forma más declarativa de expresar alternativas."
+    answer: "No hay polimorfismo: cada tipo nuevo obliga a modificar este método. Cada paquete debería saber su propio cálculo."
+    explanation: |
+      Preguntar el tipo (con un string, un booleano o la clase) y decidir con `if` es lo que el
+      polimorfismo viene a reemplazar. En el Estanciero estaba directamente **prohibido**. La
+      solución es que cada objeto entienda el mismo mensaje y responda a su manera: agregar un
+      tipo nuevo es agregar una clase, sin tocar el código existente.
+  - name: "Torneo de magos: gremios de gremios"
+    description: |
+      Un gremio agrupa magos y puede agrupar otros gremios.
+
+      - El poder de un gremio es la suma del poder de sus miembros.
+      - El **líder** es el miembro de mayor poder. Si ese miembro es a su vez un gremio, el líder
+        es **el líder de ese gremio**.
+      - Lo que gana un gremio va a la reserva de su líder.
+      - Un gremio necesita **al menos 2 miembros**: si no, **no se puede crear**.
+
+      ```wollok
+      new Mago(nombre = "Merlín", poder = 100)
+      new Gremio(miembros = [...])
+      gremio.poder()
+      gremio.lider()
+      gremio.ganar(puntos)
+      mago.reserva()
+      ```
+    hint: |
+      ¿Qué debería responder un mago cuando le preguntás su líder? Si los dos entienden `lider()`,
+      el gremio no tiene que preguntar qué es cada miembro. Para validar al crear, usá
+      `method initialize()`.
+    initial: |
+      class Mago {
+        const property nombre
+        const property poder
+        var property reserva = 0
+      }
+      class Gremio {
+        const miembros = []
+      }
+    test: |
+      describe "Gremios" {
+        const merlin = new Mago(nombre = "Merlín", poder = 100)
+        const morgana = new Mago(nombre = "Morgana", poder = 80)
+        const gandalf = new Mago(nombre = "Gandalf", poder = 150)
+        const saruman = new Mago(nombre = "Saruman", poder = 60)
+
+        test "El poder es la suma de los miembros" {
+          assert.equals(180, new Gremio(miembros = [merlin, morgana]).poder())
+        }
+        test "El líder es el más poderoso" {
+          assert.equals(merlin, new Gremio(miembros = [merlin, morgana]).lider())
+        }
+        test "Si el más poderoso es un gremio, el líder es el líder de ese gremio" {
+          const interno = new Gremio(miembros = [merlin, morgana])
+          const externo = new Gremio(miembros = [interno, gandalf])
+          assert.equals(330, externo.poder())
+          assert.equals(merlin, externo.lider())
+        }
+        test "Lo que gana el gremio va al líder" {
+          const gremio = new Gremio(miembros = [saruman, gandalf])
+          gremio.ganar(40)
+          assert.equals(40, gandalf.reserva())
+          assert.equals(0, saruman.reserva())
+        }
+        test "Lo que gana un gremio de gremios va al líder final" {
+          const externo = new Gremio(miembros = [new Gremio(miembros = [merlin, morgana]), gandalf])
+          externo.ganar(10)
+          assert.equals(10, merlin.reserva())
+        }
+        test "No se puede crear un gremio de un solo miembro" {
+          assert.throwsException({ new Gremio(miembros = [merlin]) })
+        }
+      }
+    solution: |
+      class Mago {
+        const property nombre
+        const property poder
+        var property reserva = 0
+        method lider() = self
+        method ganar(puntos) { reserva += puntos }
+      }
+      class Gremio {
+        const miembros = []
+        method initialize() {
+          if (miembros.size() < 2)
+            throw new DomainException(message = "Un gremio necesita al menos 2 miembros")
+        }
+        method poder() = miembros.sum({ m => m.poder() })
+        method lider() = miembros.max({ m => m.poder() }).lider()
+        method ganar(puntos) { self.lider().ganar(puntos) }
+      }
+    explanation: |
+      El truco es `mago.lider() = self`. Con eso, `miembros.max(...).lider()` funciona para
+      cualquier miembro y la recursión termina sola en un mago. Es la pregunta B3 del
+      recuperatorio: **no hace falta modificar nada** para que un gremio tenga gremios, porque el
+      gremio ya solo les manda mensajes que ambos entienden.
+
+      `initialize()` se ejecuta al final del `new`. Lanzar una excepción ahí impide que exista un
+      objeto inválido.
+  - name: "HSS: opinar sobre una temática"
+    description: |
+      En un programa de TV, los panelistas opinan sobre temáticas y ganan puntos estrella:
+
+      - En general, opinar suma **1**.
+      - Un panelista **deportivo** que opina sobre una temática **deportiva** suma **5**.
+      - Una **celebridad** que opina sobre una temática de **farándula en la que está
+        involucrada** suma tantos puntos como involucrados tenga la temática.
+
+      Además, una temática es **interesante** según su tipo:
+
+      - Filosófica: si su título tiene más de 20 palabras.
+      - Farándula: si tiene 3 o más involucrados.
+      - Deportiva: si su título contiene "Messi".
+      - Económica: nunca.
+
+      ```wollok
+      new Panelista(), new Deportivo(), new Celebridad()
+      new Filosofica(titulo = "..."), new Deportiva(titulo = "..."), new Economica(titulo = "...")
+      new Farandula(titulo = "...", involucrados = [celebridad, otro])
+      panelista.opinarSobre(tematica)
+      panelista.puntosEstrella()
+      tematica.esInteresante()
+      ```
+    hint: |
+      El resultado depende del panelista **y** de la temática. El panelista le pregunta a la
+      temática (`tematica.recibirOpinionDe(self)`), y la temática le contesta con un mensaje que
+      dice de qué tipo es (`panelista.opinarSobreDeportes()`). Strings: `words()`, `contains()`.
+    initial: |
+      class Panelista {
+        var property puntosEstrella = 0
+      }
+    test: |
+      describe "Hablemos sin saber" {
+        const comun = new Panelista()
+        const deportivo = new Deportivo()
+        const celebridad = new Celebridad()
+        const futbol = new Deportiva(titulo = "La final con Messi")
+        const economia = new Economica(titulo = "El dólar")
+        const chisme = new Farandula(titulo = "Escándalo", involucrados = [celebridad, comun, deportivo])
+        const otroChisme = new Farandula(titulo = "Separación", involucrados = [comun])
+
+        test "Un panelista común suma 1 en cualquier temática" {
+          comun.opinarSobre(futbol)
+          comun.opinarSobre(chisme)
+          assert.equals(2, comun.puntosEstrella())
+        }
+        test "Un deportivo suma 5 en deportes" {
+          deportivo.opinarSobre(futbol)
+          assert.equals(5, deportivo.puntosEstrella())
+        }
+        test "Un deportivo suma 1 en otras temáticas" {
+          deportivo.opinarSobre(economia)
+          assert.equals(1, deportivo.puntosEstrella())
+        }
+        test "Una celebridad involucrada suma la cantidad de involucrados" {
+          celebridad.opinarSobre(chisme)
+          assert.equals(3, celebridad.puntosEstrella())
+        }
+        test "Una celebridad no involucrada suma 1" {
+          celebridad.opinarSobre(otroChisme)
+          assert.equals(1, celebridad.puntosEstrella())
+        }
+        test "Una celebridad en deportes suma 1" {
+          celebridad.opinarSobre(futbol)
+          assert.equals(1, celebridad.puntosEstrella())
+        }
+        test "Temáticas interesantes" {
+          assert.that(futbol.esInteresante())
+          assert.notThat(new Deportiva(titulo = "Boca campeón").esInteresante())
+          assert.that(chisme.esInteresante())
+          assert.notThat(otroChisme.esInteresante())
+          assert.notThat(economia.esInteresante())
+        }
+        test "Una filosófica es interesante con más de 20 palabras" {
+          const corta = "uno dos tres cuatro cinco seis siete ocho nueve diez"
+          assert.notThat(new Filosofica(titulo = corta + " " + corta).esInteresante())
+          assert.that(new Filosofica(titulo = corta + " " + corta + " once").esInteresante())
+        }
+      }
+    solution: |
+      class Panelista {
+        var property puntosEstrella = 0
+        method sumar(puntos) { puntosEstrella += puntos }
+        method opinarSobre(tematica) { tematica.recibirOpinionDe(self) }
+        method opinarEnGeneral() { self.sumar(1) }
+        method opinarSobreDeportes() { self.opinarEnGeneral() }
+        method opinarSobreFarandula(tematica) { self.opinarEnGeneral() }
+      }
+      class Deportivo inherits Panelista {
+        override method opinarSobreDeportes() { self.sumar(5) }
+      }
+      class Celebridad inherits Panelista {
+        override method opinarSobreFarandula(tematica) {
+          if (tematica.involucra(self)) self.sumar(tematica.cantidadInvolucrados())
+          else super(tematica)
+        }
+      }
+      class Tematica {
+        const property titulo
+        method esInteresante()
+        method recibirOpinionDe(panelista) { panelista.opinarEnGeneral() }
+      }
+      class Filosofica inherits Tematica {
+        override method esInteresante() = titulo.words().size() > 20
+      }
+      class Deportiva inherits Tematica {
+        override method esInteresante() = titulo.contains("Messi")
+        override method recibirOpinionDe(panelista) { panelista.opinarSobreDeportes() }
+      }
+      class Farandula inherits Tematica {
+        const involucrados = []
+        method involucra(alguien) = involucrados.contains(alguien)
+        method cantidadInvolucrados() = involucrados.size()
+        override method esInteresante() = self.cantidadInvolucrados() >= 3
+        override method recibirOpinionDe(panelista) { panelista.opinarSobreFarandula(self) }
+      }
+      class Economica inherits Tematica {
+        override method esInteresante() = false
+      }
+    explanation: |
+      **Doble despacho:** el primer mensaje (`opinarSobre`) elige por el tipo de panelista. El
+      segundo (`recibirOpinionDe`) elige por el tipo de temática y "avisa" su tipo con el nombre
+      del mensaje de vuelta. Ningún objeto pregunta la clase del otro.
+
+      La farándula se pasa a sí misma (`opinarSobreFarandula(self)`) porque la celebridad
+      necesita preguntarle si está involucrada. En la solución con nota 10 del parcial real, el
+      alumno pasaba un **número** en lugar de la temática y la celebridad se rompía. Conviene
+      revisar qué espera recibir cada mensaje.

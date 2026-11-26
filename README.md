@@ -21,7 +21,7 @@ This is a fork of mumuki-laboratory that:
 
 ## Escritorio en Rust
 
-La nueva aplicación de escritorio permite abrir guías y editar sin levantar Rails. En macOS, Windows y Linux utiliza el tema original del laboratorio y su navegación por libro, capítulo y guía. Incluye una guía inicial y abre el catálogo PDEP desde SQLite. Consultá las [instrucciones de instalación, evaluación y migración del progreso](desktop/README.md).
+La nueva aplicación de escritorio permite abrir guías y editar sin levantar Rails. En macOS, Windows y Linux utiliza el tema original del laboratorio y su navegación por libro, capítulo y guía. Abre el libro **Objetos: recuperatorio y final** (parciales y finales de Paradigmas resueltos por dificultad, con verdadero o falso justificado y ejercicios de Wollok), incluye una guía inicial de Haskell y abre el catálogo PDEP desde SQLite. Consultá las [instrucciones de instalación, evaluación y migración del progreso](desktop/README.md).
 
 ## Principles
 

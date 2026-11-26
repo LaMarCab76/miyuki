@@ -255,9 +255,9 @@ async function evaluate(action) {
 }
 function catalogMenu(){
   const orgs=catalog.organizations.map(o=>`<option value="${o.id}" ${catalog.book.org_id===o.id?'selected':''}>${escape(o.name)}</option>`).join('');
-  dialog('Catálogo',`<p>${catalog.external?'Catálogo SQLite abierto':'Guía inicial incluida'} · ${escape(catalog.book.name)}</p>
+  dialog('Catálogo',`<p>${catalog.external?'Catálogo SQLite abierto':'Catálogo incluido'} · ${escape(catalog.book.name)}</p>
     <label>Organización <select id="org">${orgs}</select></label>
-    <div class="actions">${button('Abrir catálogo SQLite…','open',true)}${catalog.external?button('Importar progreso de Electron…','import')+button('Volver a la guía inicial','starter'):''}${button('Cerrar','close')}</div>`);
+    <div class="actions">${button('Abrir catálogo SQLite…','open',true)}${catalog.external?button('Importar progreso de Electron…','import')+button('Volver al catálogo incluido','starter'):''}${button('Cerrar','close')}</div>`);
 }
 async function refresh() {
   catalog=await invoke('overview');

@@ -1,0 +1,207 @@
+id: 23
+chapter: 2
+name: Excepciones y validaciones
+description: |
+  Todos los parciales tienen una orden que a veces no se puede cumplir: subir a una expedición,
+  comprar sin saldo, publicar una noticia mal escrita, plantar sin lugar. Hay tres cosas que se
+  evalúan:
+
+  1. Que la orden **falle con una excepción** y no termine "bien" en silencio.
+  2. Que se valide **antes** de cualquier efecto: Wollok no deshace lo que ya pasó.
+  3. Que la validación esté en el objeto que tiene la información.
+exercises:
+  - name: El efecto que quedó a medias
+    description: |
+      ```wollok
+      class Persona {
+        var property dinero = 100
+        const property cosas = []
+        method comprar(cosa) {
+          dinero -= cosa.precio()
+          if (dinero < 0) self.error("No le alcanza")
+          cosas.add(cosa)
+        }
+      }
+      ```
+
+      Una persona con 100 intenta comprar una cosa de 150. Después de la excepción, ¿cómo
+      queda?
+    choices:
+      - "Con dinero -50 y sin la cosa: la excepción no deshace la resta."
+      - "Con dinero 100 y sin la cosa: la excepción vuelve todo atrás."
+      - "Con dinero -50 y con la cosa."
+      - "Con dinero 100 y con la cosa."
+    answer: "Con dinero -50 y sin la cosa: la excepción no deshace la resta."
+    explanation: |
+      Una excepción **corta** el método, pero no vuelve el estado atrás: no hay transacciones.
+      Por eso se valida primero (`validarCompra(cosa)`) y después se producen los efectos. Este
+      error convierte en inconsistente a cualquier objeto que siga usándose después del fallo.
+  - name: ¿Excepción o devolver false?
+    description: |
+      Un vikingo intenta subir a una expedición y no puede. ¿Cuál es el mejor diseño?
+    choices:
+      - "expedicion.subir(vikingo) lanza una excepción si no puede. Si alguien quiere preguntar antes, hay una consulta aparte: puedeSubir(vikingo)."
+      - "expedicion.subir(vikingo) devuelve true si pudo y false si no."
+      - "expedicion.subir(vikingo) no hace nada si no puede. Después se revisa la lista."
+      - "expedicion.subir(vikingo) imprime un mensaje de error por consola."
+    answer: "expedicion.subir(vikingo) lanza una excepción si no puede. Si alguien quiere preguntar antes, hay una consulta aparte: puedeSubir(vikingo)."
+    explanation: |
+      **Separar órdenes de consultas.** Una orden produce un efecto y, si no puede, lanza una
+      excepción. Una consulta devuelve un valor y no modifica nada. Devolver un booleano desde
+      una orden obliga a quien llama a acordarse de revisarlo. Si no lo revisa, el error pasa
+      inadvertido. Es el mismo problema del punto 4a del parcial de las barbies.
+  - name: "Sueños: el sueño múltiple es todo o nada"
+    description: |
+      Una persona tiene un sueldo, carreras que quiere estudiar, carreras completadas, hijos y
+      felicidonios. Para **cumplir** un sueño primero se valida, después se realiza y se suman
+      sus felicidonios.
+
+      - **`Recibirse(carrera, felicidonios)`**: falla si la persona no quiere estudiar esa
+        carrera o si ya la completó. Al realizarse, agrega la carrera a las completadas.
+      - **`ConseguirLaburo(sueldo, felicidonios)`**: falla si el sueldo es menor que el de la
+        persona. Al realizarse, la persona pasa a tener ese sueldo.
+      - **`Adoptar(cantidad, felicidonios)`**: falla si la persona ya tiene hijos. Al
+        realizarse, suma esa cantidad de hijos.
+      - **`SuenioMultiple(suenios)`**: si **alguno** de sus sueños no se puede cumplir, no se
+        cumple **ninguno**. Sus felicidonios son la suma de los de sus sueños.
+
+      ```wollok
+      const persona = new Persona(sueldo = 1000, carrerasQueQuiere = ["medicina"])
+      suenio.cumplir(persona)
+      persona.carrerasCompletadas()
+      persona.sueldo()
+      persona.hijos()
+      persona.felicidonios()
+      ```
+
+      La persona está en la Biblioteca.
+    hint: |
+      Separá `validar(persona)` de `realizar(persona)`. El múltiple valida **todos** antes de
+      realizar **alguno**. Podés poner `cumplir` una sola vez en una superclase.
+    extra: |
+      class Persona {
+        var property sueldo
+        const property carrerasQueQuiere = []
+        const property carrerasCompletadas = []
+        var property hijos = 0
+        var property felicidonios = 0
+        method completar(carrera) { carrerasCompletadas.add(carrera) }
+        method sumarHijos(cantidad) { hijos += cantidad }
+        method sumarFelicidonios(cantidad) { felicidonios += cantidad }
+      }
+    initial: |
+      class Recibirse {
+        const carrera
+        const felicidonios
+        method cumplir(persona) {
+          persona.completar(carrera)
+          persona.sumarFelicidonios(felicidonios)
+        }
+      }
+    test: |
+      describe "Sueños" {
+        const persona = new Persona(sueldo = 1000, carrerasQueQuiere = ["medicina", "derecho"])
+
+        test "Recibirse completa la carrera y suma felicidonios" {
+          new Recibirse(carrera = "medicina", felicidonios = 50).cumplir(persona)
+          assert.equals(["medicina"], persona.carrerasCompletadas())
+          assert.equals(50, persona.felicidonios())
+        }
+        test "No se puede recibir de una carrera que no quiere" {
+          assert.throwsException({ new Recibirse(carrera = "arquitectura", felicidonios = 50).cumplir(persona) })
+          assert.equals(0, persona.felicidonios())
+        }
+        test "No se puede recibir dos veces de la misma carrera" {
+          const suenio = new Recibirse(carrera = "medicina", felicidonios = 50)
+          suenio.cumplir(persona)
+          assert.throwsException({ suenio.cumplir(persona) })
+          assert.equals(50, persona.felicidonios())
+        }
+        test "Un laburo con menos sueldo falla" {
+          assert.throwsException({ new ConseguirLaburo(sueldo = 500, felicidonios = 10).cumplir(persona) })
+          assert.equals(1000, persona.sueldo())
+        }
+        test "Conseguir laburo cambia el sueldo" {
+          new ConseguirLaburo(sueldo = 2000, felicidonios = 10).cumplir(persona)
+          assert.equals(2000, persona.sueldo())
+          assert.equals(10, persona.felicidonios())
+        }
+        test "Adoptar suma hijos, pero no si ya tiene" {
+          new Adoptar(cantidad = 2, felicidonios = 100).cumplir(persona)
+          assert.equals(2, persona.hijos())
+          assert.throwsException({ new Adoptar(cantidad = 1, felicidonios = 100).cumplir(persona) })
+          assert.equals(2, persona.hijos())
+        }
+        test "Un sueño múltiple válido cumple todos y suma todos los felicidonios" {
+          new SuenioMultiple(suenios = [
+            new Recibirse(carrera = "derecho", felicidonios = 50),
+            new ConseguirLaburo(sueldo = 3000, felicidonios = 10)
+          ]).cumplir(persona)
+          assert.equals(["derecho"], persona.carrerasCompletadas())
+          assert.equals(3000, persona.sueldo())
+          assert.equals(60, persona.felicidonios())
+        }
+        test "Si un sueño del múltiple falla, no se cumple ninguno" {
+          const multiple = new SuenioMultiple(suenios = [
+            new Recibirse(carrera = "derecho", felicidonios = 50),
+            new ConseguirLaburo(sueldo = 3000, felicidonios = 10),
+            new ConseguirLaburo(sueldo = 1, felicidonios = 10)
+          ])
+          assert.throwsException({ multiple.cumplir(persona) })
+          assert.that(persona.carrerasCompletadas().isEmpty())
+          assert.equals(1000, persona.sueldo())
+          assert.equals(0, persona.felicidonios())
+        }
+      }
+    solution: |
+      class Suenio {
+        const property felicidonios
+        method validar(persona)
+        method realizar(persona)
+        method cumplir(persona) {
+          self.validar(persona)
+          self.realizar(persona)
+          persona.sumarFelicidonios(self.felicidonios())
+        }
+      }
+      class Recibirse inherits Suenio {
+        const carrera
+        override method validar(persona) {
+          if (!persona.carrerasQueQuiere().contains(carrera))
+            throw new DomainException(message = "No quiere estudiar " + carrera)
+          if (persona.carrerasCompletadas().contains(carrera))
+            throw new DomainException(message = "Ya se recibió de " + carrera)
+        }
+        override method realizar(persona) { persona.completar(carrera) }
+      }
+      class ConseguirLaburo inherits Suenio {
+        const sueldo
+        override method validar(persona) {
+          if (sueldo < persona.sueldo())
+            throw new DomainException(message = "Gana menos que ahora")
+        }
+        override method realizar(persona) { persona.sueldo(sueldo) }
+      }
+      class Adoptar inherits Suenio {
+        const cantidad
+        override method validar(persona) {
+          if (persona.hijos() > 0)
+            throw new DomainException(message = "Ya tiene hijos")
+        }
+        override method realizar(persona) { persona.sumarHijos(cantidad) }
+      }
+      class SuenioMultiple inherits Suenio(felicidonios = 0) {
+        const suenios = []
+        override method felicidonios() = suenios.sum({ s => s.felicidonios() })
+        override method validar(persona) { suenios.forEach({ s => s.validar(persona) }) }
+        override method realizar(persona) { suenios.forEach({ s => s.realizar(persona) }) }
+      }
+    explanation: |
+      - `cumplir` es un **método plantilla**: validar → realizar → sumar.
+      - El sueño múltiple es un **Composite** que redefine los pasos. Como valida a todos antes de
+        realizar alguno, el estado nunca queda a medias.
+      - Fijate en `self.felicidonios()` dentro de `cumplir`: si dijera `felicidonios` (el
+        atributo), el múltiple sumaría 0. Usar mensajes en lugar de atributos es lo que permite
+        redefinir.
+      - `inherits Suenio(felicidonios = 0)` le da valor al atributo heredado que el múltiple no
+        usa.

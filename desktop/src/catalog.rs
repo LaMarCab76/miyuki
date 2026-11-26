@@ -14,6 +14,7 @@ pub fn open(path: Option<&Path>) -> Result<Connection> {
         let db = Connection::open_in_memory().map_err(error)?;
         db.execute_batch(include_str!("starter.sql"))
             .map_err(error)?;
+        crate::content::load(&db)?;
         db
     };
     db.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;")

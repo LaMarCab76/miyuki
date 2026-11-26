@@ -1,0 +1,236 @@
+id: 22
+chapter: 2
+name: Herencia, super y método plantilla
+description: |
+  La herencia sirve cuando el tipo **no cambia** y las variantes comparten un algoritmo. El
+  error que más se corrige: redefinir el método completo y copiar la lógica, en lugar de
+  redefinir **solo la parte que varía** (un hook) o de extender con `super`.
+exercises:
+  - name: ¿Qué hace super?
+    description: |
+      ```wollok
+      class A {
+        method total() = self.base() + 1
+        method base() = 1
+      }
+      class B inherits A {
+        override method total() = super() * 10
+        override method base() = 5
+      }
+      ```
+
+      ¿Qué devuelve `new B().total()`?
+    choices:
+      - "60"
+      - "20"
+      - "11"
+      - "15"
+    answer: "60"
+    hint: |
+      `super()` ejecuta el método de la superclase, pero ¿quién es `self` adentro de ese método?
+    explanation: |
+      `super()` busca el método `total` empezando por la superclase, pero **`self` sigue siendo
+      el objeto B**. Por eso `self.base()` vuelve a buscarse desde B y da 5: `(5 + 1) * 10 = 60`.
+      Este es el mecanismo del método plantilla: la superclase escribe el algoritmo y las
+      subclases completan los pasos.
+  - name: Redefinir el hook, no el método
+    description: |
+      *"Ventus usa la llave al revés: usa el poder mágico de la llave para el ataque físico."*
+      (Kingdom Objects)
+
+      ```wollok
+      class Heroe {
+        const fuerza
+        var property llave
+        method potenciaFisica() = fuerza + llave.poderFisico()
+        method atacarFisicamente(enemigo) {
+          enemigo.recibirAtaqueFisico(self.potenciaFisica())
+        }
+      }
+      ```
+
+      ¿Qué redefine `Ventus`?
+    choices:
+      - "Solo potenciaFisica(): override method potenciaFisica() = fuerza + llave.poderMagico()."
+      - "atacarFisicamente(enemigo), copiándolo y cambiando el cálculo de adentro."
+      - "Los dos, para que quede claro que Ventus es distinto."
+      - "Ninguno: se agrega un if (self == ventus) dentro de potenciaFisica()."
+    answer: "Solo potenciaFisica(): override method potenciaFisica() = fuerza + llave.poderMagico()."
+    explanation: |
+      Es textual de la corrección: *"Se podría haber reimplementado cómo el héroe calcula su
+      potencial ofensivo… De esta manera, se repite toda la lógica de ataque"*. Se redefine lo
+      **mínimo que varía**. `atacarFisicamente` ya usa `self.potenciaFisica()`, así que funciona
+      solo para Ventus. Para usar `fuerza` desde la subclase, el atributo tiene que ser accesible
+      (en Wollok las subclases ven los atributos de la superclase).
+  - name: "Grim Fandango: paquetes de viaje"
+    description: |
+      El costo de un paquete para un alma es su **valor básico** multiplicado por los **años que
+      le reduce** el viaje, con un **máximo de 350**.
+
+      - **Tren:** reduce 4 años.
+      - **Bote:** reduce las acciones buenas del alma divididas 50, con un máximo de 2.
+      - **Crucero:** reduce el doble que el bote.
+      - **Palo con brújula:** reduce 0,05 años, pero su costo es su valor básico, **sin máximo**.
+
+      Del enunciado: un alma con 70 acciones buenas y un bote de valor 100 → 140. Un tren de
+      valor 150 → 600, que queda en 350.
+
+      ```wollok
+      new Tren(valorBasico = 150).costo(alma)
+      new Bote(valorBasico = 100)
+      new Crucero(valorBasico = 100)
+      new PaloConBrujula(valorBasico = 500)
+      paquete.aniosQueReduce(alma)
+      ```
+
+      El alma está en la Biblioteca.
+    hint: |
+      El costo depende del alma, así que es `costo(alma)`, no un getter. `costo` se escribe una
+      vez en la superclase y llama a un `aniosQueReduce(alma)` abstracto.
+    extra: |
+      class Alma {
+        const property accionesBuenas
+      }
+    initial: |
+      class Paquete {
+      }
+    test: |
+      describe "Paquetes" {
+        const alma = new Alma(accionesBuenas = 70)
+        const santa = new Alma(accionesBuenas = 200)
+
+        test "El tren reduce 4 años y se topea en 350" {
+          assert.equals(4, new Tren(valorBasico = 150).aniosQueReduce(alma))
+          assert.equals(350, new Tren(valorBasico = 150).costo(alma))
+          assert.equals(200, new Tren(valorBasico = 50).costo(alma))
+        }
+        test "El bote reduce acciones / 50" {
+          assert.equals(140, new Bote(valorBasico = 100).costo(alma))
+        }
+        test "El bote reduce como máximo 2 años" {
+          assert.equals(2, new Bote(valorBasico = 100).aniosQueReduce(santa))
+        }
+        test "El crucero reduce el doble que el bote" {
+          assert.equals(2.8, new Crucero(valorBasico = 100).aniosQueReduce(alma))
+          assert.equals(280, new Crucero(valorBasico = 100).costo(alma))
+        }
+        test "El crucero también respeta el máximo de 350" {
+          assert.equals(350, new Crucero(valorBasico = 100).costo(santa))
+        }
+        test "El palo con brújula cuesta su valor básico, sin máximo" {
+          assert.equals(0.05, new PaloConBrujula(valorBasico = 500).aniosQueReduce(alma))
+          assert.equals(500, new PaloConBrujula(valorBasico = 500).costo(alma))
+        }
+      }
+    solution: |
+      class Paquete {
+        const property valorBasico
+        method aniosQueReduce(alma)
+        method costo(alma) = (valorBasico * self.aniosQueReduce(alma)).min(350)
+      }
+      class Tren inherits Paquete {
+        override method aniosQueReduce(alma) = 4
+      }
+      class Bote inherits Paquete {
+        override method aniosQueReduce(alma) = (alma.accionesBuenas() / 50).min(2)
+      }
+      class Crucero inherits Bote {
+        override method aniosQueReduce(alma) = super(alma) * 2
+      }
+      class PaloConBrujula inherits Paquete {
+        override method aniosQueReduce(alma) = 0.05
+        override method costo(alma) = valorBasico
+      }
+    explanation: |
+      - `Paquete` es **abstracta**: `aniosQueReduce(alma)` no tiene cuerpo. Wollok no deja hacer
+        `new Paquete(...)`.
+      - `costo` es el método plantilla. El tope de 350 está una sola vez.
+      - `Crucero inherits Bote` y usa `super(alma) * 2`: si cambia la regla del bote, el crucero
+        se actualiza solo. Ojo: `super` lleva los mismos argumentos que el método.
+      - El palo redefine `costo` porque **su regla es otra**, no para copiar la de arriba.
+  - name: "Plantaciones: la palmera"
+    description: |
+      Un árbol frutal:
+
+      - Es **joven** si tiene 3 años o menos. Un árbol joven no da ingresos.
+      - Si no es joven, su ingreso es `precioFruta * frutas`, con `frutas = 30 + edad * 5`.
+      - Solo puede crecer en terrenos al aire libre.
+
+      Agregá la **palmera tropical**: da el doble de frutas, es joven hasta los 5 años y además
+      solo crece en terrenos **ricos**.
+
+      ```wollok
+      new ArbolFrutal(edad = 4, precioFruta = 10).ingreso()
+      new Palmera(edad = 6, precioFruta = 10).ingreso()
+      planta.puedeCrecerEn(terreno)
+      ```
+
+      Los terrenos están en la Biblioteca.
+    hint: |
+      Escribí el árbol frutal en términos de mensajes chicos (`edadJoven()`, `frutas()`) para que
+      la palmera redefina solo esos.
+    extra: |
+      class Terreno {
+        const property esAlAireLibre
+        const property esRico
+      }
+    initial: |
+      class ArbolFrutal {
+        const edad
+        const precioFruta
+        method ingreso() = if (edad <= 3) 0 else precioFruta * (30 + edad * 5)
+        method puedeCrecerEn(terreno) = terreno.esAlAireLibre()
+      }
+    test: |
+      describe "Árboles frutales" {
+        const campoRico = new Terreno(esAlAireLibre = true, esRico = true)
+        const campoPobre = new Terreno(esAlAireLibre = true, esRico = false)
+        const invernadero = new Terreno(esAlAireLibre = false, esRico = true)
+
+        test "Un árbol de 3 años es joven y no da ingresos" {
+          assert.equals(0, new ArbolFrutal(edad = 3, precioFruta = 10).ingreso())
+        }
+        test "Un árbol de 4 años da precio * (30 + 4 * 5)" {
+          assert.equals(500, new ArbolFrutal(edad = 4, precioFruta = 10).ingreso())
+        }
+        test "El árbol crece al aire libre, sea rico o no" {
+          const arbol = new ArbolFrutal(edad = 4, precioFruta = 10)
+          assert.that(arbol.puedeCrecerEn(campoPobre))
+          assert.notThat(arbol.puedeCrecerEn(invernadero))
+        }
+        test "Una palmera de 5 años todavía es joven" {
+          assert.equals(0, new Palmera(edad = 5, precioFruta = 10).ingreso())
+        }
+        test "Una palmera de 6 años da el doble de frutas" {
+          assert.equals(1200, new Palmera(edad = 6, precioFruta = 10).ingreso())
+        }
+        test "La palmera necesita aire libre y terreno rico" {
+          const palmera = new Palmera(edad = 6, precioFruta = 10)
+          assert.that(palmera.puedeCrecerEn(campoRico))
+          assert.notThat(palmera.puedeCrecerEn(campoPobre))
+          assert.notThat(palmera.puedeCrecerEn(invernadero))
+        }
+      }
+    solution: |
+      class ArbolFrutal {
+        const property edad
+        const precioFruta
+        method edadJoven() = 3
+        method esJoven() = edad <= self.edadJoven()
+        method frutas() = 30 + edad * 5
+        method ingreso() = if (self.esJoven()) 0 else precioFruta * self.frutas()
+        method puedeCrecerEn(terreno) = terreno.esAlAireLibre()
+      }
+      class Palmera inherits ArbolFrutal {
+        override method edadJoven() = 5
+        override method frutas() = super() * 2
+        override method puedeCrecerEn(terreno) = super(terreno) && terreno.esRico()
+      }
+    explanation: |
+      Para que la subclase cambie solo lo que varía, primero hay que **partir la superclase en
+      mensajes chicos**. El `3` dentro del `if` y la fórmula de frutas eran imposibles de
+      redefinir sin copiar `ingreso`.
+
+      `super(terreno) && ...` es la forma típica de **agregar una condición** a la de la
+      superclase (en Noticias de ayer: un reportaje es sensacionalista si cumple lo general
+      `&&` es a "Dibu Martínez").

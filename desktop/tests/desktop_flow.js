@@ -8,6 +8,11 @@
     throw new Error('Tiempo agotado: '+document.body.innerText.slice(-650));
   };
   for (const id of ['principles-ok','license-ok','accept']) document.getElementById(id).click();
+  // The built-in catalog opens on the Objects book. The Haskell guide is organization 1.
+  (await waitFor(() => document.querySelector('.book-header') && document.querySelector('[data-action=catalog]'))).click();
+  const org = await waitFor(() => document.getElementById('org'));
+  org.value = '1';
+  org.dispatchEvent(new Event('change', {bubbles: true}));
   (await waitFor(() => document.querySelector('.actions [data-guide="1"]'))).click();
   (await waitFor(() => document.querySelector('.progress-listing button[data-ex="3"]'))).click();
   const cm = await waitFor(() => document.querySelector('.CodeMirror')?.CodeMirror);

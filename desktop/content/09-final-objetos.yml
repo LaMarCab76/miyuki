@@ -1,0 +1,579 @@
+id: 41
+chapter: 4
+name: "Final: la parte de objetos"
+description: |
+  En 10 de los 13 finales de 2024 y 2025 la parte de objetos tiene el mismo formato: un código
+  que **funciona pero está mal diseñado**, verdaderos o falsos justificados y una **solución
+  superadora**. Varias consignas se repiten casi iguales entre fechas (peajes y parque de
+  diversiones, líneas telefónicas y streaming, calendario).
+
+  Los verdaderos o falsos que más aparecen:
+
+  - "Hace falta una superclase para que sean polimórficos." Casi siempre es falso.
+  - "Se puede agregar un tipo nuevo sin modificar código."
+  - "Se puede cambiar de tipo en tiempo de ejecución."
+  - "Si falla a mitad de camino, el estado queda consistente."
+  - "Hay lógica repetida" y "la responsabilidad está bien asignada".
+
+  Recordá la advertencia de todos los finales: *"Respuestas en exceso generales son tan malas
+  como incompletas"*. Justificá con el código concreto.
+exercises:
+  - name: "Peajes: ¿hace falta Vehiculo?"
+    description: |
+      *(Final 03/08/2024. El del 14/12/2024 es igual, con un parque de diversiones.)*
+
+      Los autos pagan $10 por eje y los camiones $20 por eje. Se paga con Pass (descuenta un
+      peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
+      diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
+      Debajo de cada una hay tres subclases: `AutoConPass`, `AutoConSube`, `AutoConEfectivo`,
+      `CamionConPass`, etc., que definen `pagarPeaje()`.
+
+      ```wollok
+      class Autopista {
+        const vehiculos = []
+        var saldo = 0
+        method cobrarPeaje() { vehiculos.forEach({ v => self.cobrarleA(v) }) }
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+      ```
+
+      **V o F:** La clase `Vehiculo` es necesaria para que la autopista pueda tratar a todos los
+      vehículos por igual.
+    choices:
+      - "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
+      - "Verdadero: sin una superclase común no se pueden poner en la misma lista."
+      - "Verdadero: el polimorfismo requiere herencia."
+      - "Falso: porque Wollok no permite clases abstractas."
+    answer: "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
+    explanation: |
+      Wollok tiene **tipado dinámico**: el polimorfismo depende de qué mensajes entiende cada
+      objeto, no de su clase. Una superclase se justifica para **reutilizar código**, no para
+      "habilitar" el polimorfismo.
+  - name: "Peajes: cambiar de medio de pago"
+    description: |
+      Con el mismo diseño de seis subclases:
+
+      **V o F:** Un auto que paga con Sube no puede pasarse a Pass.
+    choices:
+      - "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
+      - "Falso: alcanza con crear un AutoConPass con los mismos datos."
+      - "Falso: se puede redefinir pagarPeaje() en tiempo de ejecución."
+      - "Verdadero: porque los autos no pueden tener Pass, solo los camiones."
+    answer: "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
+    explanation: |
+      Crear otro objeto no es "pasarse": la autopista y cualquier otro que conociera al auto
+      siguen apuntando al viejo. Además, con herencia simple hay **explosión combinatoria**: cada
+      tipo de vehículo nuevo suma tres clases, y cada medio de pago nuevo suma una por tipo de
+      vehículo. Con composición (el vehículo *tiene* un medio de pago), un tipo nuevo es una
+      clase y un medio nuevo es otra.
+  - name: "Peajes: ¿queda consistente?"
+    description: |
+      **V o F:** Si `pagarPeaje()` falla porque el Pass no tiene peajes disponibles, el sistema
+      queda consistente.
+    choices:
+      - "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
+      - "Verdadero: la excepción deshace la suma del saldo."
+      - "Verdadero: porque forEach se detiene y no cobra a nadie."
+      - "Falso: porque los demás vehículos no pagan."
+    answer: "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
+    explanation: |
+      Ninguna excepción vuelve atrás los efectos. El orden de las instrucciones **es** parte del
+      diseño: primero lo que puede fallar (el pago, que valida) y después el resto. Ojo: los
+      vehículos anteriores de la lista sí pagaron. Eso es correcto, porque cada cobro es
+      independiente.
+  - name: "Peajes: la solución superadora"
+    description: |
+      Rehacé el diseño con composición:
+
+      - `new Auto(ejes = 2, medioDePago = m)` paga $10 por eje. `new Camion(ejes = 3, medioDePago = m)` paga $20 por eje.
+      - `new Pass(peajes = 3)`: cada pago descuenta un peaje. Sin peajes, falla.
+      - `new Efectivo(dinero = 100)`: descuenta el monto. Si no alcanza, falla.
+      - `new Sube(saldo = 100)`: descuenta el monto más un 10 %. Si no alcanza, falla. El 10 % no
+        va a la autopista.
+      - Un vehículo puede cambiar de medio de pago: `vehiculo.medioDePago(otro)`.
+      - `autopista.cobrarleA(vehiculo)` cobra la tarifa y la suma al saldo de la autopista. Si el
+        pago falla, el saldo no cambia.
+
+      ```wollok
+      const autopista = new Autopista()
+      autopista.cobrarleA(vehiculo)
+      autopista.saldo()
+      ```
+    hint: |
+      ¿Quién paga? El vehículo le delega a su medio de pago: `medioDePago.pagar(monto)`. Cada
+      medio valida antes de descontar.
+    initial: |
+      class Autopista {
+        var property saldo = 0
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+    test: |
+      describe "Autopista" {
+        const autopista = new Autopista()
+
+        test "Un auto de 2 ejes paga 20 en efectivo" {
+          const plata = new Efectivo(dinero = 100)
+          autopista.cobrarleA(new Auto(ejes = 2, medioDePago = plata))
+          assert.equals(20, autopista.saldo())
+          assert.equals(80, plata.dinero())
+        }
+        test "Un camión de 3 ejes paga 60 y la Sube cobra el 10 % extra" {
+          const sube = new Sube(saldo = 100)
+          autopista.cobrarleA(new Camion(ejes = 3, medioDePago = sube))
+          assert.equals(60, autopista.saldo())
+          assert.equals(34, sube.saldo())
+        }
+        test "El Pass descuenta un peaje" {
+          const pass = new Pass(peajes = 3)
+          autopista.cobrarleA(new Auto(ejes = 2, medioDePago = pass))
+          assert.equals(2, pass.peajes())
+          assert.equals(20, autopista.saldo())
+        }
+        test "Si el pago falla, la autopista no suma nada" {
+          const auto = new Auto(ejes = 2, medioDePago = new Pass(peajes = 0))
+          assert.throwsException({ autopista.cobrarleA(auto) })
+          assert.equals(0, autopista.saldo())
+        }
+        test "El efectivo que no alcanza no se descuenta" {
+          const plata = new Efectivo(dinero = 10)
+          assert.throwsException({ autopista.cobrarleA(new Auto(ejes = 2, medioDePago = plata)) })
+          assert.equals(10, plata.dinero())
+        }
+        test "La Sube necesita cubrir también el 10 %" {
+          const sube = new Sube(saldo = 21)
+          assert.throwsException({ autopista.cobrarleA(new Auto(ejes = 2, medioDePago = sube)) })
+          assert.equals(21, sube.saldo())
+        }
+        test "Un auto puede pasarse de Sube a Pass" {
+          const auto = new Auto(ejes = 2, medioDePago = new Sube(saldo = 0))
+          const pass = new Pass(peajes = 1)
+          auto.medioDePago(pass)
+          autopista.cobrarleA(auto)
+          assert.equals(0, pass.peajes())
+        }
+      }
+    solution: |
+      class Vehiculo {
+        const ejes
+        var property medioDePago
+        method tarifaPorEje()
+        method tarifa() = ejes * self.tarifaPorEje()
+        method pagar(monto) { medioDePago.pagar(monto) }
+      }
+      class Auto inherits Vehiculo {
+        override method tarifaPorEje() = 10
+      }
+      class Camion inherits Vehiculo {
+        override method tarifaPorEje() = 20
+      }
+      class Pass {
+        var property peajes
+        method pagar(monto) {
+          if (peajes == 0) throw new DomainException(message = "No quedan peajes")
+          peajes -= 1
+        }
+      }
+      class Efectivo {
+        var property dinero
+        method pagar(monto) {
+          if (dinero < monto) throw new DomainException(message = "No alcanza el dinero")
+          dinero -= monto
+        }
+      }
+      class Sube {
+        var property saldo
+        method pagar(monto) {
+          const total = monto * 1.1
+          if (saldo < total) throw new DomainException(message = "No alcanza el saldo")
+          saldo -= total
+        }
+      }
+      class Autopista {
+        var property saldo = 0
+        method cobrarleA(vehiculo) {
+          const tarifa = vehiculo.tarifa()
+          vehiculo.pagar(tarifa)
+          saldo += tarifa
+        }
+      }
+    explanation: |
+      - **Dos ejes, dos mecanismos:** el tipo de vehículo no cambia (herencia, con
+        `tarifaPorEje()` como hook). El medio de pago sí cambia (composición).
+      - En la autopista, **primero se paga** y después se suma.
+      - Agregar "mayores" o "adolescentes" (la pregunta 3 del final del parque) es **una clase
+        nueva**. En el diseño original eran una clase más tres subclases por cada tipo.
+      - Acá `Vehiculo` sí tiene sentido: no para el polimorfismo, sino porque **comparte código**
+        (`tarifa`, `pagar`, los atributos).
+  - name: "Publicidades: ¿son polimórficas?"
+    description: |
+      *(Final 24/02/2024)*
+
+      ```wollok
+      class PublicidadNoTradicional {
+        method costo() { ... }
+      }
+      class PublicidadTradicional {
+        method costo(cliente) { ... }
+      }
+      ```
+
+      **V o F:** Sería fácil agregar `costoTotal()` al cliente, porque todas las publicidades
+      entienden `costo`.
+    choices:
+      - "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
+      - "Verdadero: las dos tienen un método que se llama costo."
+      - "Verdadero: Wollok ignora los parámetros que sobran."
+      - "Falso: porque no heredan de una misma clase."
+    answer: "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
+    explanation: |
+      Un mensaje se identifica por **nombre y aridad**. Para que sean polimórficas, las dos
+      tienen que entender `costo(cliente)`, aunque la no tradicional no use el parámetro. Así
+      `cliente.costoTotal() = publicidades.sum({ p => p.costo(self) })` funciona para todas.
+  - name: "Calendario: preguntar el tipo"
+    description: |
+      *(Finales 18/10/2024 y 15/02/2025, idénticos)*
+
+      ```wollok
+      class Calendario {
+        var eventos
+        method estaLibre(fecha) = eventos.all({ e =>
+          e.esRecordatorio() or (not e.esRecordatorio() and e.fecha() != fecha) })
+      }
+      class EventoDiaCompleto {
+        var property fecha
+        method esRecordatorio() { return false }
+      }
+      class Recordatorio {
+        method esRecordatorio() { return true }
+      }
+      ```
+
+      **V o F:** Se puede agregar un evento de varios días (con la lista de días que ocupa) sin
+      modificar `Calendario`.
+    choices:
+      - "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
+      - "Verdadero: alcanza con que el evento nuevo entienda esRecordatorio()."
+      - "Verdadero: all funciona con cualquier colección."
+      - "Falso: primero hay que crear una superclase Evento."
+    answer: "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
+    explanation: |
+      `esRecordatorio()` es preguntar el tipo con otro nombre. El calendario toma una decisión que
+      le corresponde al evento (*tell, don't ask*). La solución:
+      `estaLibre(fecha) = eventos.all({ e => !e.ocupa(fecha) })`. El evento de día completo
+      responde `fecha == f`, el recordatorio responde `false` y el de varios días responde
+      `dias.contains(f)`. Sin superclase.
+  - name: "Calendario: la solución"
+    description: |
+      Reescribí el calendario para que funcione con eventos de un día, recordatorios (que nunca
+      ocupan el día) y eventos de **varios días**, sin preguntar tipos.
+
+      ```wollok
+      new EventoDiaCompleto(fecha = new Date(day = 1, month = 3, year = 2025))
+      new Recordatorio()
+      new EventoVariosDias(dias = [fecha1, fecha2])
+      new Calendario(eventos = [...]).estaLibre(fecha)
+      ```
+    initial: |
+      class Calendario {
+        var eventos
+        method estaLibre(fecha) = eventos.all({ e =>
+          e.esRecordatorio() or (not e.esRecordatorio() and e.fecha() != fecha) })
+      }
+      class EventoDiaCompleto {
+        var property fecha
+        method esRecordatorio() { return false }
+      }
+      class Recordatorio {
+        method esRecordatorio() { return true }
+      }
+    test: |
+      describe "Calendario" {
+        const lunes = new Date(day = 3, month = 3, year = 2025)
+        const martes = new Date(day = 4, month = 3, year = 2025)
+        const miercoles = new Date(day = 5, month = 3, year = 2025)
+
+        test "Un evento de día completo ocupa su fecha" {
+          const calendario = new Calendario(eventos = [new EventoDiaCompleto(fecha = lunes)])
+          assert.notThat(calendario.estaLibre(lunes))
+          assert.that(calendario.estaLibre(martes))
+        }
+        test "Un recordatorio nunca ocupa" {
+          assert.that(new Calendario(eventos = [new Recordatorio()]).estaLibre(lunes))
+        }
+        test "Un evento de varios días ocupa todos sus días" {
+          const calendario = new Calendario(eventos = [new EventoVariosDias(dias = [lunes, martes])])
+          assert.notThat(calendario.estaLibre(lunes))
+          assert.notThat(calendario.estaLibre(martes))
+          assert.that(calendario.estaLibre(miercoles))
+        }
+        test "Sin eventos, está libre" {
+          assert.that(new Calendario(eventos = []).estaLibre(lunes))
+        }
+      }
+    solution: |
+      class Calendario {
+        const eventos = []
+        method estaLibre(fecha) = eventos.all({ e => !e.ocupa(fecha) })
+      }
+      class EventoDiaCompleto {
+        const property fecha
+        method ocupa(unaFecha) = fecha == unaFecha
+      }
+      class Recordatorio {
+        method ocupa(unaFecha) = false
+      }
+      class EventoVariosDias {
+        const dias = []
+        method ocupa(unaFecha) = dias.contains(unaFecha)
+      }
+    explanation: |
+      Cada evento responde la misma pregunta (`ocupa(fecha)`) a su manera. El calendario ya no
+      cambia cuando aparece un tipo de evento nuevo. Las fechas en Wollok se comparan por valor
+      con `==`.
+  - name: "Jugadores: ¿hay efecto?"
+    description: |
+      *(Final 22/02/2025)*
+
+      ```wollok
+      method jugadoresBuenos() {
+        var buenos = []
+        jugadores.forEach({ jug =>
+          if (jug.esArquero() && jug.atajaPenales()) { buenos.add(jug) }
+          if (jug.esDefensor() && jug.marcaMucho()) { buenos.add(jug) }
+          if (jug.esMediocampista() && jug.marcaMucho() && jug.pasaBien()) { buenos.add(jug) }
+        })
+        return buenos
+      }
+      ```
+
+      ¿Qué afirmación es correcta?
+    choices:
+      - "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
+      - "Produce efecto sobre el equipo porque usa add."
+      - "Es declarativo porque usa forEach, que es de orden superior."
+      - "Para agregar delanteros alcanza con modificar Jugador."
+    answer: "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
+    explanation: |
+      `add` modifica una lista **local**, así que el equipo no cambia: no hay efecto observable.
+      Igual es una consulta escrita como un algoritmo. La versión superadora es
+      `jugadores.filter({ j => j.esBueno() })`, con `jugador.esBueno() = posicion.esBueno(self)`.
+      La posición es un objeto (composición, porque puede cambiar), y el mediocampista reutiliza
+      al defensor con `defensor.esBueno(j) && j.pasaBien()`.
+  - name: "Ferretería: polimorfismo con una implementación"
+    description: |
+      *(Final 01/03/2025)*
+
+      ```wollok
+      class Producto {
+        var origen
+        method precio() = self.precioBase() * origen.indice()
+      }
+      class Herramienta inherits Producto {
+        method precioBase() = peso * 10
+      }
+      class MaterialDeConstruccion inherits Producto {
+        var property precioBase
+      }
+      ```
+
+      **V o F:** Hay polimorfismo en `precio()`, aunque tenga una única implementación.
+    choices:
+      - "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
+      - "Falso: para que haya polimorfismo tiene que haber al menos dos implementaciones de precio()."
+      - "Falso: el polimorfismo solo existe entre objetos bien conocidos."
+      - "Verdadero: porque Producto es una clase abstracta."
+    answer: "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
+    explanation: |
+      Es el método plantilla otra vez. Herramientas y materiales son polimórficos para quien les
+      pide `precio()`, aunque el método esté escrito una vez. En el mismo final: "si se agregan
+      cosas para las que estas clases no sirven, la clase nueva **debe** heredar de Producto" es
+      **falso**, porque el polimorfismo no depende de la herencia. Y la herramienta profesional
+      se resuelve con `override method precio() = super() + 10000`.
+  - name: "Críticos: preferencias combinables"
+    description: |
+      *(Final 19/07/2025)* Todos los críticos exigen que el restaurante esté premiado, y además:
+
+      - `variedad`: más de 50 platos;
+      - `light`: todos los platos tienen menos de 300 calorías;
+      - `new Combinada(preferencias = [...])`: todas sus preferencias se cumplen.
+
+      Tiene que ser fácil agregar preferencias. El código original usaba un string
+      `preferencia` y una cadena de `if`.
+
+      ```wollok
+      new Critico(preferencia = light).leGusta(restaurant)
+      ```
+
+      Los restaurantes y los platos están en la Biblioteca.
+    hint: |
+      ¿Qué es lo común a todos los críticos? Eso va en el crítico. Lo que varía va en la
+      preferencia.
+    extra: |
+      class Restaurant {
+        const property platos = []
+        const property esPremiado = true
+      }
+      class Plato {
+        const property calorias
+      }
+    initial: |
+      class Critico {
+        var property preferencia = "variedad"
+        method leGusta(restaurant) {
+          if (preferencia == "variedad") return restaurant.platos().size() > 50 && restaurant.esPremiado()
+          if (preferencia == "light") return restaurant.platos().filter({ p => p.calorias() >= 300 }).size() == 0 && restaurant.esPremiado()
+          return restaurant.platos().filter({ p => p.calorias() >= 300 }).size() == 0 && restaurant.platos().size() > 50 && restaurant.esPremiado()
+        }
+      }
+    test: |
+      describe "Críticos" {
+        const liviano = new Plato(calorias = 100)
+        const pesado = new Plato(calorias = 300)
+        const muchos = (1 .. 51).map({ i => liviano })
+        const ensaladeria = new Restaurant(platos = [liviano, liviano])
+        const bodegon = new Restaurant(platos = [liviano, pesado])
+        const buffet = new Restaurant(platos = muchos)
+        const buffetSinPremio = new Restaurant(platos = muchos, esPremiado = false)
+
+        test "Variedad pide más de 50 platos" {
+          const critico = new Critico(preferencia = variedad)
+          assert.that(critico.leGusta(buffet))
+          assert.notThat(critico.leGusta(ensaladeria))
+        }
+        test "Light pide todos los platos de menos de 300 calorías" {
+          const critico = new Critico(preferencia = light)
+          assert.that(critico.leGusta(ensaladeria))
+          assert.notThat(critico.leGusta(bodegon))
+        }
+        test "Sin premio no le gusta a nadie" {
+          assert.notThat(new Critico(preferencia = variedad).leGusta(buffetSinPremio))
+        }
+        test "La combinada exige todas sus preferencias" {
+          const critico = new Critico(preferencia = new Combinada(preferencias = [variedad, light]))
+          assert.that(critico.leGusta(buffet))
+          assert.notThat(critico.leGusta(ensaladeria))
+        }
+        test "Se puede cambiar de preferencia" {
+          const critico = new Critico(preferencia = variedad)
+          critico.preferencia(light)
+          assert.that(critico.leGusta(ensaladeria))
+        }
+      }
+    solution: |
+      class Critico {
+        var property preferencia
+        method leGusta(restaurant) = restaurant.esPremiado() && preferencia.cumple(restaurant)
+      }
+      object variedad {
+        method cumple(restaurant) = restaurant.platos().size() > 50
+      }
+      object light {
+        method cumple(restaurant) = restaurant.platos().all({ p => p.calorias() < 300 })
+      }
+      class Combinada {
+        const preferencias = []
+        method cumple(restaurant) = preferencias.all({ p => p.cumple(restaurant) })
+      }
+    explanation: |
+      Problemas del original, como los pide el final:
+
+      - Strings con `if` en lugar de polimorfismo.
+      - Lógica repetida (`esPremiado()` en cada rama y la condición light dos veces).
+      - La combinación estaba **fija** en variedad + light.
+      - `filter(...).size() == 0` en lugar de `all`.
+
+      `Combinada` es un **Composite** de preferencias: puede combinar cualquier preferencia,
+      incluso otras combinadas. Una preferencia nueva es un objeto nuevo.
+  - name: "Pollos: el mismo problema en objetos"
+    description: |
+      *(Final 06/12/2025: el mismo dominio en los tres paradigmas.)*
+
+      Se aplica un medicamento a todos los pollos del criadero:
+
+      - `vacuna`: sana al pollo y le suma 10 de peso.
+      - `new Antibiotico(dosis = 5)`: lo sana y le resta tanto peso como la dosis.
+      - `new Pastilla(color = "verde")`: agrega el color al principio de la descripción.
+
+      Tiene que ser fácil agregar y quitar medicamentos. La clase `Pollo` es la del final y está
+      en la Biblioteca.
+
+      ```wollok
+      const criadero = new Criadero(pollos = [pollo1, pollo2])
+      criadero.suministrar(vacuna)
+      ```
+    extra: |
+      class Pollo {
+        var property peso = 100
+        var property estaSano = false
+        var property descripcion = "cocó"
+        method sanar() { estaSano = true }
+        method aumentarPeso(incremento) { peso += incremento }
+        method agregarDescripcion(agregado) { descripcion = agregado + descripcion }
+      }
+    initial: |
+      class Criadero {
+        const pollos = []
+      }
+    test: |
+      describe "Criadero" {
+        const pollito = new Pollo()
+        const gallina = new Pollo(peso = 300)
+        const criadero = new Criadero(pollos = [pollito, gallina])
+
+        test "La vacuna sana y engorda 10 a todos" {
+          criadero.suministrar(vacuna)
+          assert.that(pollito.estaSano())
+          assert.that(gallina.estaSano())
+          assert.equals(110, pollito.peso())
+          assert.equals(310, gallina.peso())
+        }
+        test "El antibiótico sana y resta la dosis" {
+          criadero.suministrar(new Antibiotico(dosis = 5))
+          assert.that(pollito.estaSano())
+          assert.equals(95, pollito.peso())
+        }
+        test "La pastilla agrega el color a la descripción" {
+          criadero.suministrar(new Pastilla(color = "verde"))
+          assert.equals("verdecocó", pollito.descripcion())
+          assert.notThat(pollito.estaSano())
+        }
+      }
+    solution: |
+      class Criadero {
+        const pollos = []
+        method suministrar(medicamento) {
+          pollos.forEach({ pollo => medicamento.aplicar(pollo) })
+        }
+      }
+      object vacuna {
+        method aplicar(pollo) {
+          pollo.sanar()
+          pollo.aumentarPeso(10)
+        }
+      }
+      class Antibiotico {
+        const dosis
+        method aplicar(pollo) {
+          pollo.sanar()
+          pollo.aumentarPeso(-dosis)
+        }
+      }
+      class Pastilla {
+        const color
+        method aplicar(pollo) { pollo.agregarDescripcion(color) }
+      }
+    explanation: |
+      **La comparación que pide el final:** en funcional, un medicamento es una **función**
+      `Pollo -> Pollo` (`vacuna = aumentarPeso 10 . sanar`) y `map` devuelve pollos **nuevos**.
+      En objetos, es un **objeto polimórfico** que entiende `aplicar(pollo)` y **modifica** al
+      pollo, y `forEach` se usa porque hay efecto. En los dos casos, agregar un medicamento no
+      toca el código existente: en funcional es una función más y en objetos, un objeto más.
+
+      La vacuna es un objeto bien conocido porque no tiene datos propios. El antibiótico y la
+      pastilla son clases porque cada uno tiene su dosis o su color.

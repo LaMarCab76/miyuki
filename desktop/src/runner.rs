@@ -218,7 +218,15 @@ fn wollok(input: &[u8]) -> Result<Value> {
     serde_json::from_slice(&out.stdout).map_err(error)
 }
 fn normalize(body: &Value, action: &str, request: &Value) -> Result<Value> {
-    let tests = body["testResults"].as_array().cloned().unwrap_or_default();
+    let mut tests = body["testResults"].as_array().cloned().unwrap_or_default();
+    // Wollok-TS reports test names with their source quotes.
+    for t in &mut tests {
+        if let Some(title) = t["title"].as_str() {
+            if let Some(inner) = title.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+                t["title"] = json!(inner);
+            }
+        }
+    }
     let out = body["out"].as_str().unwrap_or("");
     let mut status = if action == "test" && !tests.is_empty() {
         if tests.iter().all(|t| t["status"] == "passed")

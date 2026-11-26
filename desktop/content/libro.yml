@@ -1,0 +1,29 @@
+name: "Objetos: recuperatorio y final"
+description: |
+  Práctica de Paradigmas de Programación (UTN FRBA) armada a partir de los parciales de objetos
+  de pdep.com.ar, los parciales 2024 (Scarpa y Calvo, Spigariol y Sanzo, Dodino y Contardo, Matos,
+  Fernandes) y los finales 2024 y 2025.
+
+  No hay ejercicios de sintaxis: cada uno apunta a **la decisión de diseño que el parcial
+  evalúa** y que más se equivoca. Las preguntas de verdadero o falso se responden con la
+  justificación, como en el examen: hay varias opciones con la misma palabra (Verdadero o Falso),
+  pero solo una justificación correcta.
+
+  Las preguntas de opción se corrigen al instante. Los ejercicios de Wollok usan el evaluador
+  local (Docker): la primera vez tocá **Preparar evaluador**.
+chapters:
+  - name: "Tu recuperatorio: Barbie"
+    description: |
+      El parcial de las barbies resuelto paso a paso: diagramas dinámicos, los verdaderos o falsos y
+      el código que corrige cada problema.
+  - name: Las dificultades de siempre
+    description: |
+      Lo que aparece en casi todos los parciales: cambiar de comportamiento en tiempo de ejecución,
+      herencia con `super` y métodos plantilla, excepciones, colecciones declarativas y composite.
+  - name: Parciales integradores
+    description: |
+      Versiones recortadas de parciales reales, centradas en su punto difícil.
+  - name: Final
+    description: |
+      Las preguntas de objetos del final (criticar y corregir código) y las de comparación entre
+      paradigmas.

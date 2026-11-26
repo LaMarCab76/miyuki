@@ -1,0 +1,387 @@
+id: 21
+chapter: 2
+name: Cambiar de comportamiento en tiempo de ejecución
+description: |
+  Aparece en casi todos los parciales: la casta de un vikingo, el tipo de línea de Pdepfoni, la
+  categoría de un mago, el abono de PdeP Entertainment, la estrategia de un agente en Grim
+  Fandango, el modo de Roxas en Kingdom Objects.
+
+  La regla: **si algo puede cambiar mientras el objeto vive, no puede ser su clase**. Se modela
+  con un atributo que apunta a otro objeto (Strategy o State) y se le delega el comportamiento.
+exercises:
+  - name: ¿Herencia o composición?
+    description: |
+      *"Un oficinista que llega a 3 estrellas pasa a ser espía. Los jefes pueden ser de cualquiera
+      de los dos tipos."* (Danger Zone)
+
+      ¿Cómo se modela el puesto?
+    choices:
+      - "Con composición: el empleado tiene un puesto (espía u oficinista) que puede reemplazarse."
+      - "Con herencia: Espia y Oficinista heredan de Empleado, y Jefe hereda de los dos."
+      - "Con herencia: cuando llega a 3 estrellas se crea un Espia nuevo con los mismos datos."
+      - "Con un atributo esEspia (booleano) y un if en cada método."
+    answer: "Con composición: el empleado tiene un puesto (espía u oficinista) que puede reemplazarse."
+    explanation: |
+      Hay dos señales: el puesto **cambia** y se **combina** con otra característica (ser jefe).
+      Con herencia habría que crear un objeto nuevo (se pierde la identidad) o tener herencia
+      múltiple (Wollok no la tiene). Con un booleano y `if`, cada tipo nuevo obliga a tocar todos
+      los métodos. Con composición, Jefe puede heredar de Empleado y el puesto sigue siendo
+      intercambiable: son **dos ejes**, uno con herencia y otro con composición.
+  - name: "¿Objeto bien conocido o instancia?"
+    description: |
+      *"Los comensales pueden usar el criterio alternado: aceptan una comida, rechazan la siguiente,
+      aceptan la otra..."* (El Asadito)
+
+      Moni y Facu usan el criterio alternado. ¿Cómo se modela?
+    choices:
+      - "Con una clase Alternado: cada comensal tiene su propia instancia, porque el criterio guarda estado."
+      - "Con un objeto bien conocido alternado, compartido por todos."
+      - "Con un atributo en el comensal que diga si la última la aceptó, y un if en ofrecer."
+      - "Con dos objetos bien conocidos, aceptar y rechazar, que el comensal intercambia en cada comida."
+    answer: "Con una clase Alternado: cada comensal tiene su propia instancia, porque el criterio guarda estado."
+    explanation: |
+      Un objeto bien conocido es **uno solo**. Si guarda estado (si la última la aceptó), Moni y
+      Facu se pisarían. Sirve un objeto bien conocido cuando la estrategia no tiene estado
+      (vegetariano) o cuando ese estado es el mismo para todos (el umbral de calorías de la OMS).
+      Cuando cada uno necesita el suyo, hace falta una clase. Lo mismo pasa con el abono vip de
+      PdeP Entertainment: cada asistente tiene su propio porcentaje de descuento.
+  - name: "Danger Zone: el oficinista ascendido"
+    description: |
+      Un empleado tiene salud, habilidades y un **puesto**.
+
+      - Está **incapacitado** si su salud es menor que la salud crítica del puesto. La del espía
+        es 15. La del oficinista es `40 - 5 * estrellas`.
+      - Puede usar una habilidad si no está incapacitado y la tiene.
+      - Cuando **completa una misión** (`completarMision(mision)`):
+        - el espía aprende las habilidades de la misión que no tenía;
+        - el oficinista gana una estrella, y con 3 estrellas **pasa a ser espía**.
+
+      La misión está en la Biblioteca. Interfaz de las pruebas:
+
+      ```wollok
+      new Empleado(salud = 30, habilidades = ["disfraz"], puesto = espia)
+      new Empleado(salud = 30, puesto = new Oficinista())
+      empleado.estaIncapacitado()
+      empleado.puedeUsar(habilidad)
+      empleado.completarMision(mision)
+      empleado.puesto()
+      ```
+    hint: |
+      El puesto necesita datos del empleado para algunas cosas (sus habilidades) y el empleado
+      necesita al puesto para otras. Pasá el empleado por parámetro:
+      `puesto.completarMision(self, mision)`.
+    extra: |
+      class Mision {
+        const property habilidades = []
+      }
+    initial: |
+      class Empleado {
+        var property salud
+        const property habilidades = []
+      }
+    test: |
+      describe "Danger Zone" {
+        const mision = new Mision(habilidades = ["disfraz", "manejo"])
+
+        test "El espía con salud 14 está incapacitado" {
+          assert.that(new Empleado(salud = 14, puesto = espia).estaIncapacitado())
+        }
+        test "El oficinista sin estrellas está incapacitado con salud 39" {
+          assert.that(new Empleado(salud = 39, puesto = new Oficinista()).estaIncapacitado())
+        }
+        test "Un oficinista con 2 estrellas tiene salud crítica 30" {
+          const empleado = new Empleado(salud = 30, puesto = new Oficinista(estrellas = 2))
+          assert.notThat(empleado.estaIncapacitado())
+        }
+        test "Para usar una habilidad tiene que tenerla y no estar incapacitado" {
+          const sano = new Empleado(salud = 50, habilidades = ["disfraz"], puesto = espia)
+          const herido = new Empleado(salud = 10, habilidades = ["disfraz"], puesto = espia)
+          assert.that(sano.puedeUsar("disfraz"))
+          assert.notThat(sano.puedeUsar("manejo"))
+          assert.notThat(herido.puedeUsar("disfraz"))
+        }
+        test "El espía aprende las habilidades que no tenía, sin repetirlas" {
+          const empleado = new Empleado(salud = 50, habilidades = ["disfraz"], puesto = espia)
+          empleado.completarMision(mision)
+          assert.equals(#{"disfraz", "manejo"}, empleado.habilidades().asSet())
+          assert.equals(2, empleado.habilidades().size())
+        }
+        test "El oficinista suma una estrella y no aprende habilidades" {
+          const empleado = new Empleado(salud = 50, puesto = new Oficinista(estrellas = 1))
+          empleado.completarMision(mision)
+          assert.equals(2, empleado.puesto().estrellas())
+          assert.that(empleado.habilidades().isEmpty())
+        }
+        test "Con la tercera estrella el oficinista pasa a ser espía" {
+          const empleado = new Empleado(salud = 50, puesto = new Oficinista(estrellas = 2))
+          empleado.completarMision(mision)
+          assert.equals(espia, empleado.puesto())
+          empleado.completarMision(mision)
+          assert.that(empleado.puedeUsar("manejo"))
+        }
+      }
+    solution: |
+      class Empleado {
+        var property salud
+        const property habilidades = []
+        var property puesto
+
+        method estaIncapacitado() = salud < puesto.saludCritica()
+        method puedeUsar(habilidad) = !self.estaIncapacitado() && habilidades.contains(habilidad)
+        method aprender(habilidad) {
+          if (!habilidades.contains(habilidad)) habilidades.add(habilidad)
+        }
+        method completarMision(mision) {
+          puesto.completarMision(self, mision)
+        }
+      }
+      object espia {
+        method saludCritica() = 15
+        method completarMision(empleado, mision) {
+          mision.habilidades().forEach({ h => empleado.aprender(h) })
+        }
+      }
+      class Oficinista {
+        var property estrellas = 0
+        method saludCritica() = 40 - 5 * estrellas
+        method completarMision(empleado, mision) {
+          estrellas += 1
+          if (estrellas >= 3) empleado.puesto(espia)
+        }
+      }
+    explanation: |
+      - `espia` es un objeto bien conocido porque no tiene estado. `Oficinista` es una clase
+        porque cada uno tiene sus propias estrellas.
+      - El ascenso es **cambiar la referencia** (`empleado.puesto(espia)`): el empleado sigue
+        siendo el mismo objeto, con su salud y sus habilidades.
+      - El puesto recibe al empleado por parámetro para poder modificarlo. Así no hace falta que
+        el puesto conozca a su empleado para siempre.
+  - name: "Torneo de magos: categorías"
+    description: |
+      Un mago tiene poder, resistencia, energía y una **categoría que puede cambiar**. Cuando un
+      mago desafía a otro y lo **vence**, le roba puntos de energía, que van a la reserva del
+      atacante.
+
+      | Categoría | Es vencido si... | Pierde |
+      | --- | --- | --- |
+      | `aprendiz` | su resistencia es menor que el poder del atacante | la mitad de su energía |
+      | `veterano` | el poder del atacante es al menos 1,5 veces su resistencia | la cuarta parte |
+      | `inmortal` | nunca | nada |
+
+      Si el atacante no vence, no pasa nada. Interfaz:
+
+      ```wollok
+      new Mago(poder = 100, resistencia = 50, energia = 80, categoria = aprendiz)
+      atacante.desafiar(desafiado)
+      mago.energia()
+      mago.reserva()
+      mago.categoria(veterano)
+      ```
+    hint: |
+      ¿Quién sabe si un mago es vencido? Depende de la categoría, pero la categoría necesita datos
+      del mago. Separá la consulta (`esVencidoPor`, `puntosQuePierde`) del efecto.
+    initial: |
+      class Mago {
+      }
+    test: |
+      describe "Torneo de magos" {
+        const atacante = new Mago(poder = 100, resistencia = 10, energia = 0, categoria = aprendiz)
+
+        test "Un aprendiz menos resistente que el poder del atacante pierde la mitad de su energía" {
+          const victima = new Mago(poder = 1, resistencia = 99, energia = 80, categoria = aprendiz)
+          atacante.desafiar(victima)
+          assert.equals(40, victima.energia())
+          assert.equals(40, atacante.reserva())
+        }
+        test "Un aprendiz igual de resistente no es vencido" {
+          const victima = new Mago(poder = 1, resistencia = 100, energia = 80, categoria = aprendiz)
+          atacante.desafiar(victima)
+          assert.equals(80, victima.energia())
+          assert.equals(0, atacante.reserva())
+        }
+        test "Un veterano es vencido con 1,5 veces su resistencia y pierde un cuarto" {
+          const victima = new Mago(poder = 1, resistencia = 60, energia = 80, categoria = veterano)
+          atacante.desafiar(victima)
+          assert.equals(60, victima.energia())
+          assert.equals(20, atacante.reserva())
+        }
+        test "Un veterano con más resistencia no es vencido" {
+          const victima = new Mago(poder = 1, resistencia = 70, energia = 80, categoria = veterano)
+          atacante.desafiar(victima)
+          assert.equals(80, victima.energia())
+        }
+        test "Un inmortal nunca es vencido" {
+          const victima = new Mago(poder = 1, resistencia = 1, energia = 80, categoria = inmortal)
+          atacante.desafiar(victima)
+          assert.equals(80, victima.energia())
+        }
+        test "La categoría puede cambiar" {
+          const victima = new Mago(poder = 1, resistencia = 1, energia = 80, categoria = inmortal)
+          victima.categoria(aprendiz)
+          atacante.desafiar(victima)
+          assert.equals(40, victima.energia())
+        }
+        test "La reserva acumula varios desafíos" {
+          atacante.desafiar(new Mago(poder = 1, resistencia = 1, energia = 80, categoria = aprendiz))
+          atacante.desafiar(new Mago(poder = 1, resistencia = 1, energia = 40, categoria = veterano))
+          assert.equals(50, atacante.reserva())
+        }
+      }
+    solution: |
+      class Mago {
+        const property poder
+        const property resistencia
+        var property energia
+        var property reserva = 0
+        var property categoria
+
+        method esVencidoPor(poderAtacante) = categoria.esVencido(self, poderAtacante)
+        method puntosQuePierde() = categoria.puntosQuePierde(self)
+        method perder(puntos) { energia -= puntos }
+        method ganar(puntos) { reserva += puntos }
+
+        method desafiar(otro) {
+          if (otro.esVencidoPor(poder)) {
+            const puntos = otro.puntosQuePierde()
+            otro.perder(puntos)
+            self.ganar(puntos)
+          }
+        }
+      }
+      object aprendiz {
+        method esVencido(mago, poderAtacante) = mago.resistencia() < poderAtacante
+        method puntosQuePierde(mago) = mago.energia() / 2
+      }
+      object veterano {
+        method esVencido(mago, poderAtacante) = poderAtacante >= 1.5 * mago.resistencia()
+        method puntosQuePierde(mago) = mago.energia() / 4
+      }
+      object inmortal {
+        method esVencido(mago, poderAtacante) = false
+        method puntosQuePierde(mago) = 0
+      }
+    explanation: |
+      - La categoría es un **Strategy**: el mago le delega la decisión y le pasa los datos que
+        necesita (`self`).
+      - El orden importa: primero se **calculan** los puntos y después se aplican. Si se resta
+        primero y se pregunta después, el atacante gana menos.
+      - El mismo `desafiar` va a funcionar con un gremio como desafiado, si el gremio entiende
+        `esVencidoPor`, `puntosQuePierde` y `perder` (ver la guía de Composite).
+  - name: "Kingdom Objects: los modos de Roxas"
+    description: |
+      Un héroe tiene fuerza y un **modo**:
+
+      | Modo | Ataque físico | Hechizo |
+      | --- | --- | --- |
+      | `tranquilo` | fuerza | poder base |
+      | `valiente` | +50 % | −20 % |
+      | `sabio` | −70 % | +200 % |
+
+      - Después de **5 ataques físicos consecutivos** pasa a valiente.
+      - Después de **5 hechizos consecutivos** pasa a sabio.
+      - Empieza tranquilo.
+
+      Interfaz:
+
+      ```wollok
+      const roxas = new Heroe(fuerza = 8)
+      roxas.potenciaFisica()           // consulta
+      roxas.potenciaMagica(poderBase)  // consulta
+      roxas.atacarFisicamente()        // efecto
+      roxas.lanzarHechizo(poderBase)   // efecto
+      roxas.modo()
+      ```
+    hint: |
+      Dos trampas de la corrección real: "+50 %" es multiplicar por **1,5**, no por 0,5. Y
+      "consecutivos" significa que un hechizo **reinicia** el contador de ataques físicos, y al
+      revés.
+    initial: |
+      class Heroe {
+        const fuerza
+      }
+    test: |
+      describe "Roxas" {
+        const roxas = new Heroe(fuerza = 8)
+
+        method atacar(veces) { veces.times({ i => roxas.atacarFisicamente() }) }
+        method hechizar(veces) { veces.times({ i => roxas.lanzarHechizo(5) }) }
+
+        test "Tranquilo pega su fuerza y su poder base" {
+          assert.equals(8, roxas.potenciaFisica())
+          assert.equals(5, roxas.potenciaMagica(5))
+        }
+        test "Con 4 ataques físicos sigue tranquilo" {
+          self.atacar(4)
+          assert.equals(tranquilo, roxas.modo())
+        }
+        test "Con 5 ataques físicos consecutivos pasa a valiente" {
+          self.atacar(5)
+          assert.equals(valiente, roxas.modo())
+          assert.equals(12, roxas.potenciaFisica())
+          assert.equals(4, roxas.potenciaMagica(5))
+        }
+        test "Un hechizo en el medio corta la racha física" {
+          self.atacar(3)
+          roxas.lanzarHechizo(5)
+          self.atacar(3)
+          assert.equals(tranquilo, roxas.modo())
+        }
+        test "Con 5 hechizos consecutivos pasa a sabio" {
+          self.hechizar(5)
+          assert.equals(sabio, roxas.modo())
+          assert.equals(15, roxas.potenciaMagica(5))
+          assert.equals(2.4, roxas.potenciaFisica())
+        }
+        test "Un ataque físico en el medio corta la racha de hechizos" {
+          self.hechizar(4)
+          roxas.atacarFisicamente()
+          self.hechizar(4)
+          assert.equals(tranquilo, roxas.modo())
+        }
+        test "De valiente puede pasar a sabio" {
+          self.atacar(5)
+          self.hechizar(5)
+          assert.equals(sabio, roxas.modo())
+        }
+      }
+    solution: |
+      class Heroe {
+        const fuerza
+        var property modo = tranquilo
+        var fisicosSeguidos = 0
+        var hechizosSeguidos = 0
+
+        method potenciaFisica() = fuerza * modo.multiplicadorFisico()
+        method potenciaMagica(poderBase) = poderBase * modo.multiplicadorMagico()
+
+        method atacarFisicamente() {
+          hechizosSeguidos = 0
+          fisicosSeguidos += 1
+          if (fisicosSeguidos >= 5) modo = valiente
+        }
+        method lanzarHechizo(poderBase) {
+          fisicosSeguidos = 0
+          hechizosSeguidos += 1
+          if (hechizosSeguidos >= 5) modo = sabio
+        }
+      }
+      object tranquilo {
+        method multiplicadorFisico() = 1
+        method multiplicadorMagico() = 1
+      }
+      object valiente {
+        method multiplicadorFisico() = 1.5
+        method multiplicadorMagico() = 0.8
+      }
+      object sabio {
+        method multiplicadorFisico() = 0.3
+        method multiplicadorMagico() = 3
+      }
+    explanation: |
+      En la corrección de este parcial se marcaron exactamente estos errores: multiplicadores
+      escritos como variación (`-0.7` en lugar de `1 - 0.7`) y no reiniciar el contador del otro
+      tipo de acción.
+
+      Los modos solo tienen los **multiplicadores**: la fórmula del ataque está una vez en el
+      héroe. Si cada modo reescribiera el ataque completo, se repetiría la lógica (otra observación
+      de la corrección, en el caso de Ventus).

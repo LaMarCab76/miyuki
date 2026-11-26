@@ -20,7 +20,7 @@ FOREIGN KEY ("guide_id")
   REFERENCES "guides" ("id")
 );
 INSERT INTO books(id,name) VALUES(1,'Paradigmas de programación');
-INSERT INTO organizations(id,name,book_id) VALUES(1,'base',1);
+INSERT INTO organizations(id,name,book_id) VALUES(1,'Funcional · guía inicial',1);
 INSERT INTO topics(id,name) VALUES(1,'Programación funcional');
 INSERT INTO chapters(id,number,book_id,topic_id) VALUES(1,1,1,1);
 INSERT INTO guides(id,name,description,slug) VALUES(1,'Funciones y tipos','Primeros pasos para pensar en funciones.','miyuki/funciones-y-tipos');

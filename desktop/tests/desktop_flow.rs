@@ -19,6 +19,8 @@ fn main() {
         if let tauri::RunEvent::Ready=event{
             if let Some(path)=&pdep{miyuki_desktop::open_test_catalog(app,path.clone()).unwrap();}
             let pdep=pdep.is_some();
+            // MIYUKI_UI_FLOW=objetos walks the built-in Objects book without any runner.
+            let objetos=std::env::var("MIYUKI_UI_FLOW").as_deref()==Ok("objetos");
             let handle=app.clone();
             thread::spawn(move||{
                 let w=handle.get_webview_window("main").unwrap();
@@ -33,7 +35,7 @@ fn main() {
                         if let Ok(state)=serde_json::from_str::<serde_json::Value>(&value){
                             let screen=format!("{} {}",state["screen"],state["step"]);
                             if screen!=previous_screen { eprintln!("Pantalla de prueba: {screen}");previous_screen=screen; }
-                            if state["ready"]==true && !started{w.eval(if pdep {include_str!("catalog_flow.js")} else {include_str!("desktop_flow.js")}).unwrap();started=true;}
+                            if state["ready"]==true && !started{w.eval(if pdep {include_str!("catalog_flow.js")} else if objetos {include_str!("objetos_flow.js")} else {include_str!("desktop_flow.js")}).unwrap();started=true;}
                             if let Some(result)=state["result"].as_str(){eprintln!("Native UI: {result}");
                                 if result=="ok" && std::env::var_os("MIYUKI_UI_INSPECT").is_some(){
                                     eprintln!("Window ready, pid={}",std::process::id());

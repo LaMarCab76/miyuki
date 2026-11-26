@@ -1,0 +1,423 @@
+id: 12
+chapter: 1
+name: "Barbie: el código corregido"
+description: |
+  Los puntos 3, 5 y 7 del parcial: corregir el código de las barbies, completar las fiestas y
+  agregar los grupos. Cada ejercicio se concentra en un problema. Cuando el código de los puntos
+  anteriores ya no es lo que se evalúa, aparece en la pestaña **Biblioteca** y no lo tenés que
+  reescribir.
+exercises:
+  - name: Profesiones que cambian
+    description: |
+      Corregí el código para que una barbie **pueda cambiar de profesión** y pueda **no tener
+      ninguna** (brillo 0).
+
+      - La presidenta tiene brillo 100, más 5 por cada año que fue presidenta.
+      - La sirena tiene su propio brillo (60 si no se indica otro).
+      - La astronauta tiene 10 por cada misión cumplida.
+      - Alan es único y su brillo es siempre 1.
+
+      Las pruebas usan esta interfaz:
+
+      ```wollok
+      const barbie = new Barbie()           // sin profesión
+      barbie.profesion(new Presidenta(aniosPresidenta = 2))
+      barbie.profesion(new Sirena(brillo = 80))
+      barbie.profesion(new Astronauta(cantMisiones = 3))
+      barbie.brillo()
+      alan.brillo()
+      fiesta.agregarInvitado(barbie)
+      fiesta.invitados()
+      ```
+    hint: |
+      La profesión no es la clase de la barbie: es **un objeto que la barbie conoce**. ¿Qué objeto
+      puede representar "sin profesión" para que la barbie no tenga que preguntar con un if?
+    initial: |
+      class Presidenta {
+        var aniosPresidenta = 0
+        method brillo() = 100 + 5 * aniosPresidenta
+      }
+      class Sirena {
+        var brillo = 60
+        method brillo() = brillo
+      }
+      class Astronauta {
+        var cantMisiones = 0
+        method brillo() = 10 * cantMisiones
+      }
+      object alan {
+        method brillo() = 1
+      }
+      class Barbie {
+        method brillo() = 0
+      }
+      class Fiesta {
+        const invitados = []
+        method agregarInvitado(inv) {
+          invitados.add(inv)
+        }
+      }
+    test: |
+      describe "Barbies con profesión intercambiable" {
+        const barbie = new Barbie()
+        const fiesta = new Fiesta()
+
+        test "Una barbie sin profesión no brilla" {
+          assert.equals(0, barbie.brillo())
+        }
+        test "Una presidenta de 2 años brilla 110" {
+          barbie.profesion(new Presidenta(aniosPresidenta = 2))
+          assert.equals(110, barbie.brillo())
+        }
+        test "Una sirena brilla lo que indica su profesión" {
+          barbie.profesion(new Sirena(brillo = 80))
+          assert.equals(80, barbie.brillo())
+        }
+        test "Una sirena sin brillo indicado brilla 60" {
+          barbie.profesion(new Sirena())
+          assert.equals(60, barbie.brillo())
+        }
+        test "Una astronauta de 3 misiones brilla 30" {
+          barbie.profesion(new Astronauta(cantMisiones = 3))
+          assert.equals(30, barbie.brillo())
+        }
+        test "Alan brilla 1" {
+          assert.equals(1, alan.brillo())
+        }
+        test "Si cambia de profesión estando en una fiesta, la fiesta ve el cambio" {
+          barbie.profesion(new Sirena(brillo = 80))
+          fiesta.agregarInvitado(barbie)
+          barbie.profesion(new Astronauta(cantMisiones = 3))
+          assert.equals(30, fiesta.invitados().first().brillo())
+          assert.that(fiesta.invitados().contains(barbie))
+        }
+      }
+    solution: |
+      class Presidenta {
+        var property aniosPresidenta = 0
+        method brillo() = 100 + 5 * aniosPresidenta
+      }
+      class Sirena {
+        const brillo = 60
+        method brillo() = brillo
+      }
+      class Astronauta {
+        var property cantMisiones = 0
+        method brillo() = 10 * cantMisiones
+      }
+      object sinProfesion {
+        method brillo() = 0
+      }
+      object alan {
+        method brillo() = 1
+      }
+      class Barbie {
+        var property profesion = sinProfesion
+        method brillo() = profesion.brillo()
+      }
+      class Fiesta {
+        const property invitados = []
+        method agregarInvitado(inv) {
+          invitados.add(inv)
+        }
+      }
+    explanation: |
+      - **Composición:** la barbie *tiene* una profesión (`var property profesion`) y le
+        **delega** el brillo. Cambiar de profesión es cambiar una referencia, y la barbie sigue
+        siendo el mismo objeto: por eso la fiesta ve el cambio.
+      - **Null Object:** `sinProfesion` es un objeto que entiende `brillo()` y devuelve 0. Así no
+        hace falta un `if (profesion == null)`.
+      - Las profesiones no heredan de nada: son polimórficas para la barbie porque todas entienden
+        `brillo()`.
+  - name: "Fiesta épica, declarativa"
+    description: |
+      Una fiesta es **épica** cuando todos sus invitados tienen **más de 50** de brillo. Reescribí
+      `esEpica()` de forma declarativa.
+
+      Las barbies y alan están en la Biblioteca.
+    hint: |
+      ¿Qué mensaje de colección pregunta si *todos* cumplen algo? Revisá el borde: ¿un invitado
+      con brillo 50 la deja épica?
+    extra: &barbies |
+      class Presidenta {
+        var property aniosPresidenta = 0
+        method brillo() = 100 + 5 * aniosPresidenta
+      }
+      class Sirena {
+        const brillo = 60
+        method brillo() = brillo
+      }
+      class Astronauta {
+        var property cantMisiones = 0
+        method brillo() = 10 * cantMisiones
+      }
+      object sinProfesion {
+        method brillo() = 0
+      }
+      object alan {
+        method brillo() = 1
+        method esFashion() = false
+      }
+      class Barbie {
+        var property profesion = sinProfesion
+        method brillo() = profesion.brillo()
+        method esFashion() = self.brillo() > 0
+      }
+    initial: |
+      class Fiesta {
+        const property invitados = []
+        method agregarInvitado(inv) {
+          invitados.add(inv)
+        }
+        method esEpica() {
+          var epica = true
+          invitados.forEach({ inv =>
+            if (inv.brillo() < 50) epica = false
+          })
+          return epica
+        }
+      }
+    test: |
+      describe "Fiesta épica" {
+        const fiesta = new Fiesta()
+        const sirena = new Barbie(profesion = new Sirena(brillo = 80))
+        const presidenta = new Barbie(profesion = new Presidenta())
+
+        test "Con todos los invitados de más de 50 de brillo es épica" {
+          fiesta.agregarInvitado(sirena)
+          fiesta.agregarInvitado(presidenta)
+          assert.that(fiesta.esEpica())
+        }
+        test "Con alan no es épica" {
+          fiesta.agregarInvitado(sirena)
+          fiesta.agregarInvitado(alan)
+          assert.notThat(fiesta.esEpica())
+        }
+        test "Un invitado con brillo exactamente 50 no la deja épica" {
+          fiesta.agregarInvitado(sirena)
+          fiesta.agregarInvitado(new Barbie(profesion = new Astronauta(cantMisiones = 5)))
+          assert.notThat(fiesta.esEpica())
+        }
+      }
+    solution: |
+      class Fiesta {
+        const property invitados = []
+        method agregarInvitado(inv) {
+          invitados.add(inv)
+        }
+        method esEpica() = invitados.all({ inv => inv.brillo() > 50 })
+      }
+    explanation: |
+      `all` expresa **qué** se pregunta y no **cómo** recorrer. Además desaparecen la variable
+      bandera y el efecto dentro del `forEach`. Una consulta no debería modificar nada, ni siquiera
+      una variable local.
+
+      Ojo con una fiesta vacía: `all` sobre una colección vacía es `true`. Si el enunciado lo
+      pidiera de otra forma, habría que decirlo explícitamente.
+  - name: Tipos de fiesta
+    description: |
+      Agregá los requisitos de admisión y que `agregarInvitado` **falle** cuando el invitado no
+      puede entrar:
+
+      - `new Fiesta()`: entra cualquiera.
+      - `new FiestaExclusiva(brilloMinimo = 100)`: solo quienes tengan al menos ese brillo.
+      - `new FiestaConCupo(cupo = 2)`: solo si no se supera el cupo.
+      - `new FiestaVip()`: solo invitados fashion. Las barbies fashion tienen brillo mayor a 0. Alan
+        no es fashion.
+
+      Las barbies (con `esFashion()`) y alan están en la Biblioteca.
+    hint: |
+      `agregarInvitado` se escribe una sola vez, en Fiesta, y le pregunta a `self.admite(inv)`.
+      Cada subclase redefine **solo** `admite`.
+    extra: *barbies
+    initial: |
+      class Fiesta {
+        const property invitados = []
+        method agregarInvitado(inv) {
+          invitados.add(inv)
+        }
+        method esEpica() = invitados.all({ inv => inv.brillo() > 50 })
+      }
+    test: |
+      describe "Tipos de fiesta" {
+        const sirena = new Barbie(profesion = new Sirena(brillo = 80))
+        const presidenta = new Barbie(profesion = new Presidenta())
+        const desocupada = new Barbie()
+
+        test "A la fiesta común entra cualquiera" {
+          const fiesta = new Fiesta()
+          fiesta.agregarInvitado(alan)
+          fiesta.agregarInvitado(desocupada)
+          assert.equals(2, fiesta.invitados().size())
+        }
+        test "La exclusiva admite a quien tiene el brillo mínimo" {
+          const fiesta = new FiestaExclusiva(brilloMinimo = 100)
+          fiesta.agregarInvitado(presidenta)
+          assert.equals([presidenta], fiesta.invitados())
+        }
+        test "La exclusiva rechaza con una excepción y no agrega" {
+          const fiesta = new FiestaExclusiva(brilloMinimo = 100)
+          assert.throwsException({ fiesta.agregarInvitado(sirena) })
+          assert.that(fiesta.invitados().isEmpty())
+        }
+        test "Con cupo 2, el tercero no entra" {
+          const fiesta = new FiestaConCupo(cupo = 2)
+          fiesta.agregarInvitado(sirena)
+          fiesta.agregarInvitado(alan)
+          assert.throwsException({ fiesta.agregarInvitado(presidenta) })
+          assert.equals(2, fiesta.invitados().size())
+        }
+        test "La vip admite barbies fashion" {
+          const fiesta = new FiestaVip()
+          fiesta.agregarInvitado(sirena)
+          assert.equals([sirena], fiesta.invitados())
+        }
+        test "La vip rechaza a alan" {
+          assert.throwsException({ new FiestaVip().agregarInvitado(alan) })
+        }
+        test "La vip rechaza a una barbie sin profesión" {
+          assert.throwsException({ new FiestaVip().agregarInvitado(desocupada) })
+        }
+      }
+    solution: |
+      class Fiesta {
+        const property invitados = []
+        method admite(inv) = true
+        method agregarInvitado(inv) {
+          if (!self.admite(inv)) {
+            throw new DomainException(message = "El invitado no puede entrar a esta fiesta")
+          }
+          invitados.add(inv)
+        }
+        method esEpica() = invitados.all({ inv => inv.brillo() > 50 })
+      }
+      class FiestaExclusiva inherits Fiesta {
+        const brilloMinimo
+        override method admite(inv) = inv.brillo() >= brilloMinimo
+      }
+      class FiestaConCupo inherits Fiesta {
+        const cupo
+        override method admite(inv) = self.invitados().size() < cupo
+      }
+      class FiestaVip inherits Fiesta {
+        override method admite(inv) = inv.esFashion()
+      }
+    explanation: |
+      - **Template method:** `agregarInvitado` está una sola vez y delega en `admite`. Agregar un
+        tipo de fiesta nuevo no toca el código existente.
+      - **Validar antes del efecto:** la excepción corta el método antes del `add`, así que la
+        fiesta nunca queda en un estado inválido.
+      - `const brilloMinimo` sin valor inicial obliga a indicarlo en el `new`.
+      - ¿Herencia o composición? Acá alcanza con herencia porque una fiesta **no cambia** de tipo.
+        Si el enunciado dijera que una fiesta puede pasar de común a vip, habría que usar
+        composición (`var requisito`), como con las profesiones.
+  - name: Grupos
+    description: |
+      Los invitados pueden ir en **grupo**:
+
+      - Un grupo cuenta como **una sola persona** en el cupo.
+      - Su brillo es el **doble de la suma** del brillo de sus integrantes.
+      - Es fashion si tiene **más** integrantes fashion que no fashion.
+
+      Se crea con `new Grupo(integrantes = [...])`. Todo lo anterior está en la Biblioteca y
+      **no se puede modificar**: escribí solo lo nuevo.
+    hint: |
+      Si la fiesta solo les manda `brillo()` y `esFashion()` a sus invitados, ¿qué tiene que
+      entender un grupo?
+    extra: |
+      class Presidenta {
+        var property aniosPresidenta = 0
+        method brillo() = 100 + 5 * aniosPresidenta
+      }
+      class Sirena {
+        const brillo = 60
+        method brillo() = brillo
+      }
+      class Astronauta {
+        var property cantMisiones = 0
+        method brillo() = 10 * cantMisiones
+      }
+      object sinProfesion {
+        method brillo() = 0
+      }
+      object alan {
+        method brillo() = 1
+        method esFashion() = false
+      }
+      class Barbie {
+        var property profesion = sinProfesion
+        method brillo() = profesion.brillo()
+        method esFashion() = self.brillo() > 0
+      }
+      class Fiesta {
+        const property invitados = []
+        method admite(inv) = true
+        method agregarInvitado(inv) {
+          if (!self.admite(inv)) {
+            throw new DomainException(message = "El invitado no puede entrar a esta fiesta")
+          }
+          invitados.add(inv)
+        }
+        method esEpica() = invitados.all({ inv => inv.brillo() > 50 })
+      }
+      class FiestaExclusiva inherits Fiesta {
+        const brilloMinimo
+        override method admite(inv) = inv.brillo() >= brilloMinimo
+      }
+      class FiestaConCupo inherits Fiesta {
+        const cupo
+        override method admite(inv) = self.invitados().size() < cupo
+      }
+      class FiestaVip inherits Fiesta {
+        override method admite(inv) = inv.esFashion()
+      }
+    initial: |
+      class Grupo {
+      }
+    test: |
+      describe "Grupos" {
+        const sirena = new Barbie(profesion = new Sirena(brillo = 80))
+        const presidenta = new Barbie(profesion = new Presidenta(aniosPresidenta = 2))
+        const desocupada = new Barbie()
+
+        test "El brillo de un grupo es el doble de la suma" {
+          assert.equals(380, new Grupo(integrantes = [sirena, presidenta]).brillo())
+        }
+        test "Con más fashion que no fashion, el grupo es fashion" {
+          assert.that(new Grupo(integrantes = [sirena, presidenta, alan]).esFashion())
+        }
+        test "Con empate, el grupo no es fashion" {
+          assert.notThat(new Grupo(integrantes = [sirena, alan]).esFashion())
+        }
+        test "Un grupo cuenta como uno en el cupo" {
+          const fiesta = new FiestaConCupo(cupo = 1)
+          fiesta.agregarInvitado(new Grupo(integrantes = [sirena, presidenta, alan]))
+          assert.throwsException({ fiesta.agregarInvitado(desocupada) })
+        }
+        test "La vip admite un grupo fashion y rechaza uno que no lo es" {
+          const fiesta = new FiestaVip()
+          fiesta.agregarInvitado(new Grupo(integrantes = [sirena, presidenta]))
+          assert.throwsException({ fiesta.agregarInvitado(new Grupo(integrantes = [alan, desocupada])) })
+        }
+        test "Un grupo de grupos también funciona" {
+          const chico = new Grupo(integrantes = [sirena])
+          assert.equals(2 * (160 + 1), new Grupo(integrantes = [chico, alan]).brillo())
+        }
+      }
+    solution: |
+      class Grupo {
+        const integrantes = []
+        method brillo() = 2 * integrantes.sum({ inv => inv.brillo() })
+        method esFashion() {
+          const fashion = integrantes.count({ inv => inv.esFashion() })
+          return fashion > integrantes.size() - fashion
+        }
+      }
+    explanation: |
+      **Composite:** `Grupo` entiende la misma interfaz que un invitado individual (`brillo()`,
+      `esFashion()`), así que la fiesta lo trata igual. En la lista ocupa un solo lugar, así que
+      el cupo lo cuenta como 1 sin hacer nada especial. Como los integrantes también pueden ser
+      grupos, la estructura se anida sola.
+
+      Esta es la respuesta al punto 6: **no hizo falta modificar nada**. Fue posible porque la
+      fiesta depende de mensajes, no de clases.

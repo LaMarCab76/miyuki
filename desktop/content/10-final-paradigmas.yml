@@ -1,0 +1,243 @@
+id: 42
+chapter: 4
+name: "Final: funcional, lógico y comparación"
+description: |
+  Para aprobar el final hace falta la mitad de los puntos **en cada paradigma**. Esta guía junta
+  las preguntas conceptuales de funcional y lógico que más se repiten en 2024 y 2025, y las de
+  comparación entre paradigmas.
+
+  Todas salen de finales reales. Las respuestas corrigen algunos errores de las resoluciones que
+  circulan (por ejemplo, la evaluación diferida en la función `f` del 24/02/2024).
+exercises:
+  - name: "Lazy: ¿termina con listas infinitas?"
+    description: |
+      *(Final 24/02/2024)*
+
+      ```haskell
+      f h = (>15) . sum . filter h . head . map snd
+      ```
+
+      **V o F:** `f` no termina si se le pasan listas infinitas.
+    choices:
+      - "Falso: por evaluación diferida, head solo necesita el primer par. Solo no termina si la lista de números de ese primer par es infinita, porque sum la necesita entera."
+      - "Verdadero: map recorre toda la lista antes de que head pueda tomar el primero."
+      - "Verdadero: Haskell evalúa primero los argumentos."
+      - "Falso: sum termina siempre, porque corta cuando pasa 15."
+    answer: "Falso: por evaluación diferida, head solo necesita el primer par. Solo no termina si la lista de números de ese primer par es infinita, porque sum la necesita entera."
+    explanation: |
+      Con evaluación diferida (*lazy*), cada función pide solo lo que necesita. `head . map snd`
+      genera un único elemento. `sum` no corta: necesita **toda** la lista de números. Respondé
+      siempre distinguiendo los escenarios: qué lista es infinita y qué función la consume. La
+      resolución que circula de este final dice "Verdadero", y es incorrecta.
+  - name: "Lazy: el medicamento para la varicela"
+    description: |
+      *(Final 27/07/2024)*
+
+      ```haskell
+      cura sintoma = filter (/= sintoma)
+      amoxicilina = cura "infeccion"
+      bicarbonato = cura "picazon"
+      ibuprofeno = cura "dolor" . cura "hinchazon"
+      todosLosMedicamentos = [amoxicilina, bicarbonato, ibuprofeno]
+      varicela = repeat "picazon"
+      curaTodosLos sintomas medicamento = medicamento sintomas == []
+      mejorMedicamentoPara sintomas = find (curaTodosLos sintomas) todosLosMedicamentos
+      ```
+
+      ¿Qué pasa con `mejorMedicamentoPara varicela`?
+    choices:
+      - "No termina: la amoxicilina se descarta enseguida, pero bicarbonato filtra infinitos \"picazon\" y nunca produce un elemento ni llega al final."
+      - "No termina, por culpa de la amoxicilina: tiene que recorrer toda la lista infinita."
+      - "Devuelve bicarbonato, porque cura la picazón."
+      - "Error de tipos: no se puede comparar una lista infinita con []."
+    answer: "No termina: la amoxicilina se descarta enseguida, pero bicarbonato filtra infinitos \"picazon\" y nunca produce un elemento ni llega al final."
+    explanation: |
+      `amoxicilina varicela` produce `"picazon" : ...` de inmediato, y para `== []` alcanza con
+      ver que hay un primer elemento: da `False` enseguida. En cambio, `bicarbonato varicela` es
+      un `filter` que descarta todo para siempre: nunca sabe si la lista está vacía. Si se agrega
+      `sugestion sintomas = []` **al principio** de la lista, `find` lo devuelve sin evaluar el
+      resto. (La resolución que circula culpa a la amoxicilina, y es incorrecto.)
+  - name: Tipos de una función de orden superior
+    description: |
+      ```haskell
+      cura sintoma = filter (/= sintoma)
+      ```
+
+      ¿Cuál es el tipo más general de `cura`?
+    choices:
+      - "cura :: Eq a => a -> [a] -> [a]"
+      - "cura :: String -> [String] -> [String]"
+      - "cura :: a -> [a] -> [a]"
+      - "cura :: Eq a => a -> [a] -> Bool"
+    answer: "cura :: Eq a => a -> [a] -> [a]"
+    explanation: |
+      `(/= sintoma)` exige `Eq`. `filter` con un solo argumento devuelve una función
+      `[a] -> [a]`: aplicación parcial. `String` es un caso particular. En el final piden "el
+      tipo", y el más general es el que suma. Para `Medicamento` conviene un alias:
+      `type Medicamento = [String] -> [String]`.
+  - name: "¿Tipa?"
+    description: |
+      *(Final 03/08/2024)*
+
+      ```haskell
+      alguien = [tieneBoliches, barato]
+      destinosElegidos requisitos destinos = filter (f requisitos) destinos
+      f requisitos destino = any destino requisitos
+      ```
+
+      ¿Qué pasa con `f`?
+    choices:
+      - "No tipa: any espera una función como primer argumento y destino es un dato. Se corrige con any ($ destino) requisitos o any (\\r -> r destino) requisitos."
+      - "Tipa y funciona: elige los destinos que cumplen algún requisito."
+      - "No tipa porque any no acepta listas de funciones."
+      - "Tipa, pero no termina con listas infinitas de destinos."
+    answer: "No tipa: any espera una función como primer argumento y destino es un dato. Se corrige con any ($ destino) requisitos o any (\\r -> r destino) requisitos."
+    explanation: |
+      `($ destino)` es la aplicación parcial de `$`: "aplicar a destino". Y sobre el nombre `f`:
+      una función así es **poco expresiva** (el nombre no dice nada), aunque sea declarativa. La
+      expresividad y la declaratividad son criterios **distintos**.
+  - name: "Prolog: la variable libre en el forall"
+    description: |
+      *(Finales 15/02/2025 y 22/02/2025: aparece con otros nombres en 4 finales)*
+
+      Un cliente es **obsesivo** si solo compra productos de una marca.
+
+      ```prolog
+      obsesivo(C) :- cliente(C), forall(compro(C, P), marca(P, Marca)).
+      ```
+
+      ¿Cuál es el problema?
+    choices:
+      - "Marca no está ligada antes del forall: para cada producto puede ser una marca distinta, así que todos los clientes resultan obsesivos."
+      - "No es inversible en C."
+      - "El forall necesita un findall adentro."
+      - "Ninguno: el forall exige que todos los productos sean de la misma Marca."
+    answer: "Marca no está ligada antes del forall: para cada producto puede ser una marca distinta, así que todos los clientes resultan obsesivos."
+    explanation: |
+      Una variable que no está ligada **antes** del `forall` se liga de nuevo en cada prueba del
+      consecuente. Hay que generarla primero:
+      `obsesivo(C) :- compro(C, P), marca(P, M), forall(compro(C, O), marca(O, M)).` Las otras
+      versiones del final ligaban **otra** variable (el producto en lugar de la marca) o dejaban
+      libre a C (no inversible).
+  - name: "Prolog: ¿42 es una banda rockera?"
+    description: |
+      *(Final 03/08/2024)*
+
+      ```prolog
+      rockera(Banda) :-
+        findall(Tema, (toca(Tema, Banda), genero(Tema, G), G \= rock), Temas),
+        length(Temas, 0).
+      ```
+
+      ¿Qué responde `rockera(42)`?
+    choices:
+      - "true: no hay temas de 42 que no sean rock, así que la lista está vacía. Falta un generador como toca(_, Banda) antes."
+      - "false: 42 no es una banda."
+      - "Error: 42 no es un átomo."
+      - "No termina."
+    answer: "true: no hay temas de 42 que no sean rock, así que la lista está vacía. Falta un generador como toca(_, Banda) antes."
+    explanation: |
+      Además, `rockera(B)` con la variable libre da `false`: el `findall` junta los temas no rock
+      de **todas** las bandas. No es inversible. La versión declarativa:
+      `rockera(B) :- toca(_, B), forall(toca(T, B), genero(T, rock)).` El combo
+      `findall` + `length(_, 0)` es un antipatrón que aparece en 3 finales: se reemplaza por
+      `forall` o por `not`.
+  - name: "Prolog: not sin generador"
+    description: |
+      *(Final 19/07/2025)*
+
+      ```prolog
+      laPasoMal(P) :- not((subioA(P, J), disfruto(P, J))).
+      ```
+
+      ¿Qué pasa con la consulta `laPasoMal(P)`?
+    choices:
+      - "Da false: el not se prueba con P libre, y como alguien disfrutó algo, falla. Hay que generar P antes: subioA(P, _)."
+      - "Devuelve todas las personas que no disfrutaron nada."
+      - "Error: not no puede recibir dos condiciones."
+      - "Da true para todas las personas de la base."
+    answer: "Da false: el not se prueba con P libre, y como alguien disfrutó algo, falla. Hay que generar P antes: subioA(P, _)."
+    explanation: |
+      `not` y `forall` **no ligan** variables: solo pueden responder sí o no. Para que el
+      predicado sea inversible, las variables de la consulta se generan **antes**.
+  - name: Universo cerrado
+    description: |
+      *(Final 19/07/2025)*
+
+      La base dice que Brunilda subió al simulador de los Simpsons, pero no dice que lo haya
+      disfrutado. ¿Qué hay que agregar para expresar que Brunilda **no** lo disfrutó?
+    choices:
+      - "Nada: por el principio de universo cerrado, lo que no está en la base (ni se deduce) es falso."
+      - "El hecho no(disfruto(brunilda, simulador(simpsons)))."
+      - "El hecho disfruto(brunilda, simulador(simpsons), false)."
+      - "Una regla con not que lo excluya."
+    answer: "Nada: por el principio de universo cerrado, lo que no está en la base (ni se deduce) es falso."
+    explanation: |
+      En Prolog no se escriben hechos negativos. El universo cerrado también explica respuestas
+      raras como `rockera(42)`: lo que no se conoce, no existe.
+  - name: Polimorfismo en los tres paradigmas
+    description: |
+      *(Final 07/12/2024: el mismo comité de videojuegos en los tres paradigmas)*
+
+      Los jugadores evalúan videojuegos de formas distintas (Juan: Nintendo o plataformas; María:
+      lanzado después de 2015) y se piden los juegos que aprueban **todos**. ¿Dónde está el
+      polimorfismo en cada paradigma?
+    choices:
+      - "Funcional: preferencias como funciones Videojuego -> Bool, que se usan igual. Objetos: jugadores que entienden el mismo mensaje. Lógico: functores distintos (desarrolladora(nintendo), genero(plataformas)) con una cláusula de cumple por cada uno."
+      - "Solo en objetos, porque el polimorfismo requiere mensajes."
+      - "Funcional: con type classes. Objetos: con herencia. Lógico: no existe."
+      - "En los tres, con if o guardas que preguntan qué jugador es."
+    answer: "Funcional: preferencias como funciones Videojuego -> Bool, que se usan igual. Objetos: jugadores que entienden el mismo mensaje. Lógico: functores distintos (desarrolladora(nintendo), genero(plataformas)) con una cláusula de cumple por cada uno."
+    explanation: |
+      Polimorfismo es **tratar distinto cosas distintas con el mismo código que las usa**. En
+      funcional, `all (any (\p -> p juego)) jugadores` no sabe qué función es cada una. En objetos,
+      el comité manda `aprueba(juego)` sin saber quién es. En lógico, `cumple(Pref, Juego)` tiene
+      una cláusula por functor y el `forall` que lo usa no cambia.
+  - name: Efecto contra inmutabilidad
+    description: |
+      *(Final 06/12/2025)*
+
+      En funcional: `suministrar vacuna pollos = map vacuna pollos`. En objetos:
+      `criadero.suministrar(vacuna)` hace `pollos.forEach({ p => vacuna.aplicar(p) })`.
+
+      ¿Cuál es la diferencia central?
+    choices:
+      - "En funcional no hay efecto: map devuelve pollos nuevos y los originales no cambian. En objetos los mismos pollos cambian su estado, y por eso se usa forEach."
+      - "Ninguna: los dos modifican la lista de pollos."
+      - "En objetos no hay efecto porque forEach devuelve una lista nueva."
+      - "En funcional los pollos cambian, pero la lista no."
+    answer: "En funcional no hay efecto: map devuelve pollos nuevos y los originales no cambian. En objetos los mismos pollos cambian su estado, y por eso se usa forEach."
+    explanation: |
+      En funcional, un medicamento es una transformación `Pollo -> Pollo`
+      (`vacuna = aumentarPeso 10 . sanar`, con composición y aplicación parcial). En objetos, es
+      un objeto que entiende `aplicar(pollo)` y le **ordena** cambiar. Las dos soluciones son
+      extensibles, por motivos distintos: orden superior en un caso y polimorfismo en el otro.
+  - name: Cambiar en tiempo de ejecución
+    description: |
+      "Una línea puede cambiar de plan en cualquier momento conservando sus datos." ¿Cómo se
+      piensa esto en cada paradigma?
+    choices:
+      - "En objetos: composición; el objeto conserva su identidad y cambia a qué plan apunta. En funcional no hay estado: se construye una línea nueva con otro plan."
+      - "En los tres paradigmas se resuelve con herencia."
+      - "En objetos se crea una línea nueva de otra clase, igual que en funcional."
+      - "En funcional se modifica el campo plan de la línea original."
+    answer: "En objetos: composición; el objeto conserva su identidad y cambia a qué plan apunta. En funcional no hay estado: se construye una línea nueva con otro plan."
+    explanation: |
+      La **identidad** y el **estado** son propios de objetos. En funcional,
+      `linea { plan = otro }` produce otro valor y nadie "ve" el cambio. Por eso el V/F "un
+      objeto puede cambiar de clase" es siempre falso: lo que cambia es una referencia.
+  - name: Expresividad y declaratividad
+    description: |
+      ¿Cuál de estas afirmaciones es correcta?
+    choices:
+      - "Son criterios distintos: un código puede ser declarativo (dice qué, no cómo) y poco expresivo (nombres como f, h o x que no comunican)."
+      - "Son sinónimos: lo declarativo siempre es expresivo."
+      - "Un código con orden superior es siempre más expresivo."
+      - "La expresividad depende de la cantidad de líneas."
+    answer: "Son criterios distintos: un código puede ser declarativo (dice qué, no cómo) y poco expresivo (nombres como f, h o x que no comunican)."
+    explanation: |
+      En los finales aparece como "¿es más expresiva? ¿es más declarativa?" sobre dos versiones.
+      La **declaratividad** mira cuánto detalle algorítmico hay. La **expresividad** mira si se
+      entiende la intención (nombres, abstracciones). La versión "más breve" de la banda del
+      01/03/2025 era más declarativa, menos expresiva y además **incorrecta**: el `forall` tenía
+      invertidos el antecedente y el consecuente.

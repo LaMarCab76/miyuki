@@ -1,8 +1,11 @@
-use crate::{catalog, error, Result};
+use crate::{catalog, content, error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+
+const ORG_EXTERNAL: &str = "organization";
+const ORG_STARTER: &str = "starter-organization";
 
 pub struct Lab {
     pub user: Connection,
@@ -27,23 +30,34 @@ impl Lab {
             1 => (),
             _ => return Err(format!("Versión de progreso incompatible: {version}")),
         }
+        let org = content::ORG_ID;
         let catalog = catalog::open(None)?;
-        let book = catalog::book(&catalog, 1)?;
+        let book = catalog::book(&catalog, org)?;
         let mut lab = Self {
             catalog,
             book,
             user,
-            scope: "starter:1".into(),
-            org: 1,
+            scope: format!("starter:{org}"),
+            org,
             path: None,
             busy: false,
         };
-        if let Some(path) = lab.pref("catalog")? {
+        let saved =
+            |key| -> Result<Option<i64>> { Ok(lab.pref(key)?.and_then(|s| s.parse().ok())) };
+        match lab.pref("catalog")? {
             // Keep the desktop usable if an external volume was disconnected.
-            let path = PathBuf::from(path);
-            let org = lab.pref("organization")?.and_then(|s| s.parse().ok());
-            if path.is_file() {
-                let _ = lab.select(Some(path), org);
+            Some(path) => {
+                let org = saved(ORG_EXTERNAL)?;
+                let path = PathBuf::from(path);
+                if path.is_file() {
+                    let _ = lab.select(Some(path), org);
+                }
+            }
+            None => {
+                // Older versions stored the built-in organization under the external key.
+                if let Some(org) = saved(ORG_STARTER)? {
+                    let _ = lab.select(None, Some(org));
+                }
             }
         }
         Ok(lab)
@@ -61,7 +75,7 @@ impl Lab {
             return Err("Esperá a que termine la evaluación.".into());
         }
         let db = catalog::open(path.as_deref())?;
-        let org=match org {Some(id)=>id,None=>db.query_row("SELECT id FROM organizations WHERE book_id IS NOT NULL ORDER BY (name='base') DESC,id LIMIT 1",[],|r|r.get(0)).map_err(error)?};
+        let org=match org {Some(id)=>id,None if path.is_none()=>content::ORG_ID,None=>db.query_row("SELECT id FROM organizations WHERE book_id IS NOT NULL ORDER BY (name='base') DESC,id LIMIT 1",[],|r|r.get(0)).map_err(error)?};
         let book = catalog::book(&db, org)?;
         let path_string = path.as_deref().map(|p| p.to_string_lossy().into_owned());
         let tx = self.user.transaction().map_err(error)?;
@@ -76,8 +90,15 @@ impl Lab {
                 .map_err(error)?;
         }
         tx.execute(
-            "INSERT OR REPLACE INTO preferences VALUES ('organization',?)",
-            [org.to_string()],
+            "INSERT OR REPLACE INTO preferences VALUES (?,?)",
+            params![
+                if path.is_some() {
+                    ORG_EXTERNAL
+                } else {
+                    ORG_STARTER
+                },
+                org.to_string()
+            ],
         )
         .map_err(error)?;
         tx.commit().map_err(error)?;
