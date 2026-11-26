@@ -96,6 +96,9 @@ function showBook() {
   const last = book.exercises.find(e => e.id === Number(catalog.last)) || book.exercises[0];
   const chapters = book.chapters.map(c =>
     `<section class="chapter-container"><h3>${c.number}. ${link(c.name, `data-chapter="${c.id}"`)}</h3><div class="text-box">${c.description}</div></section>`).join('');
+  const others = catalog.external ? [] : catalog.organizations.filter(o => o.id !== book.org_id);
+  const switcher = others.length ? `<p class="other-books">Otros libros incluidos: ${others.map(o =>
+    `<button class="btn btn-secondary" data-org="${o.id}">${escape(o.name)}</button>`).join(' ')}</p>` : '';
   const complements = book.guides.filter(g => g.chapter_id == null).map(g =>
     `<p>${link(g.name, `data-guide="${g.id}"`)}</p>`).join('');
   main.innerHTML = `<div class="col-lg-8 offset-lg-2">
@@ -105,7 +108,7 @@ function showBook() {
     <p>🌟 Si estás aprendiendo con este software, te pedimos que le des una estrella a estos proyectos y sigas sus novedades.</p>
     <p>💬 También te esperamos en el canal de <a target="_blank" href="https://discord.gg/Ak4ee7fcSM">Discord de Miyuki</a>.</p></blockquote></section>
     ${last ? `<div class="actions"><button class="btn btn-complementary" data-guide="${last.guide}">${catalog.last ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button></div>` : ''}
-    <h2>Capítulos</h2>${chapters}${complements ? '<h3>Apéndices</h3>'+complements : ''}</div>`;
+    ${switcher}<h2>Capítulos</h2>${chapters}${complements ? '<h3>Apéndices</h3>'+complements : ''}</div>`;
 }
 function showChapter(id) {
   const chapter = catalog.book.chapters.find(c => c.id === id);
@@ -321,6 +324,7 @@ document.addEventListener('click',event=>{
   if(b.dataset.chapter) perform('chapter',Number(b.dataset.chapter));
   else if(b.dataset.ex) perform('exercise',Number(b.dataset.ex));
   else if(b.dataset.guide) perform('guide',Number(b.dataset.guide));
+  else if(b.dataset.org) perform('org',Number(b.dataset.org));
   else if(b.dataset.action) perform(b.dataset.action);
 
 });

@@ -77,14 +77,24 @@ fn objetos_book_is_the_default_and_complete() {
     )
     .unwrap();
     // A profile from the previous version opens the new book, not its former starter organization.
-    let lab = Lab::new(user).unwrap();
+    let mut lab = Lab::new(user).unwrap();
     assert_eq!(lab.scope, format!("starter:{}", content::ORG_ID));
-    let guides = content::guides().unwrap();
-    let total: usize = guides.iter().map(|g| g.exercises.len()).sum();
-    assert_eq!(lab.book.guides.len(), guides.len());
-    assert_eq!(lab.book.exercises.len(), total);
-    assert!(lab.book.guides.iter().all(|g| g.chapter_id.is_some()));
-    for g in &guides {
+    assert_eq!(lab.book.name, "Objetos: recuperatorio");
+    // Each built-in book is its own organization with only its own guides.
+    for source in content::BOOKS {
+        lab.select(None, Some(source.id)).unwrap();
+        let guides = source.guides().unwrap();
+        let total: usize = guides.iter().map(|g| g.exercises.len()).sum();
+        assert_eq!(
+            lab.book.guides.len(),
+            guides.len(),
+            "{}",
+            source.organization
+        );
+        assert_eq!(lab.book.exercises.len(), total, "{}", source.organization);
+        assert!(lab.book.guides.iter().all(|g| g.chapter_id.is_some()));
+    }
+    for g in &content::guides().unwrap() {
         for (i, e) in g.exercises.iter().enumerate() {
             let id = content::exercise_id(g.id, i + 1);
             let ex = catalog::exercise(&lab.catalog, id).unwrap();

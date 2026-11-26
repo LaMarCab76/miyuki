@@ -1,4 +1,4 @@
-// Built-in practice book. Each guide lives in a YAML file under desktop/content so it can be
+// Built-in practice books. Each guide lives in a YAML file under desktop/content so it can be
 // edited without touching SQL. The loader writes it into the in-memory starter catalog.
 use rusqlite::{params, Connection};
 use serde::Deserialize;
@@ -6,23 +6,44 @@ use serde_json::json;
 
 use crate::{error, Result};
 
-pub const BOOK_ID: i64 = 2;
+/// The recuperatorio book opens by default. Its organization keeps the original id so saved
+/// progress stays attached.
 pub const ORG_ID: i64 = 2;
 const WOLLOK: i64 = 2;
 const TEXT: i64 = 3;
 
-const BOOK: &str = include_str!("../content/libro.yml");
-pub const GUIDES: &[&str] = &[
-    include_str!("../content/01-recu-barbie-teoria.yml"),
-    include_str!("../content/02-recu-barbie-codigo.yml"),
-    include_str!("../content/03-cambio-de-comportamiento.yml"),
-    include_str!("../content/04-herencia-y-super.yml"),
-    include_str!("../content/05-excepciones.yml"),
-    include_str!("../content/06-colecciones.yml"),
-    include_str!("../content/07-composite-y-polimorfismo.yml"),
-    include_str!("../content/08-parciales-integradores.yml"),
-    include_str!("../content/09-final-objetos.yml"),
-    include_str!("../content/10-final-paradigmas.yml"),
+pub struct Source {
+    /// Book and organization id. Chapters use id * 100 + position.
+    pub id: i64,
+    pub organization: &'static str,
+    book: &'static str,
+    pub guides: &'static [&'static str],
+}
+pub const BOOKS: &[Source] = &[
+    Source {
+        id: ORG_ID,
+        organization: "Objetos · recuperatorio",
+        book: include_str!("../content/recuperatorio/libro.yml"),
+        guides: &[
+            include_str!("../content/recuperatorio/01-recu-barbie-teoria.yml"),
+            include_str!("../content/recuperatorio/02-recu-barbie-codigo.yml"),
+            include_str!("../content/recuperatorio/03-cambio-de-comportamiento.yml"),
+            include_str!("../content/recuperatorio/04-herencia-y-super.yml"),
+            include_str!("../content/recuperatorio/05-excepciones.yml"),
+            include_str!("../content/recuperatorio/06-colecciones.yml"),
+            include_str!("../content/recuperatorio/07-composite-y-polimorfismo.yml"),
+            include_str!("../content/recuperatorio/08-parciales-integradores.yml"),
+        ],
+    },
+    Source {
+        id: 3,
+        organization: "Final · todos los paradigmas",
+        book: include_str!("../content/final/libro.yml"),
+        guides: &[
+            include_str!("../content/final/09-final-objetos.yml"),
+            include_str!("../content/final/10-final-paradigmas.yml"),
+        ],
+    },
 ];
 
 #[derive(Deserialize)]
@@ -78,47 +99,69 @@ impl Exercise {
     }
 }
 
+impl Source {
+    pub fn guides(&self) -> Result<Vec<Guide>> {
+        self.guides
+            .iter()
+            .map(|g| serde_yaml::from_str(g).map_err(error))
+            .collect()
+    }
+}
+/// Every built-in guide, across books.
+#[cfg(test)]
 pub fn guides() -> Result<Vec<Guide>> {
-    GUIDES
-        .iter()
-        .map(|g| serde_yaml::from_str(g).map_err(error))
-        .collect()
+    let mut all = vec![];
+    for source in BOOKS {
+        all.extend(source.guides()?);
+    }
+    Ok(all)
 }
 pub fn exercise_id(guide: i64, number: usize) -> i64 {
     guide * 100 + number as i64
 }
 
+fn execute(db: &Connection, sql: &str, p: &[&dyn rusqlite::ToSql]) -> Result<()> {
+    db.execute(sql, p).map(|_| ()).map_err(error)
+}
 pub fn load(db: &Connection) -> Result<()> {
-    let book: Book = serde_yaml::from_str(BOOK).map_err(error)?;
-    let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| db.execute(sql, p).map(|_| ()).map_err(error);
+    let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| execute(db, sql, p);
     run(
         "INSERT INTO languages(id,name,extension,queriable) VALUES(?1,'wollok','wlk',1),(?2,'text','txt',0)",
         params![WOLLOK, TEXT],
     )?;
+    for source in BOOKS {
+        load_book(db, source)?;
+    }
+    Ok(())
+}
+fn load_book(db: &Connection, source: &Source) -> Result<()> {
+    let run = |sql: &str, p: &[&dyn rusqlite::ToSql]| execute(db, sql, p);
+    let book: Book = serde_yaml::from_str(source.book).map_err(error)?;
     run(
         "INSERT INTO books(id,name,description,locale) VALUES(?,?,?,'es')",
-        params![BOOK_ID, book.name, book.description],
+        params![source.id, book.name, book.description],
     )?;
     run(
-        "INSERT INTO organizations(id,name,book_id) VALUES(?,'Objetos · recuperatorio y final',?)",
-        params![ORG_ID, BOOK_ID],
+        "INSERT INTO organizations(id,name,book_id) VALUES(?,?,?)",
+        params![source.id, source.organization, source.id],
     )?;
+    let topic_of = |chapter: i64| source.id * 100 + chapter;
     for (i, c) in book.chapters.iter().enumerate() {
-        let id = 100 + i as i64;
+        let id = topic_of(i as i64 + 1);
         run(
             "INSERT INTO topics(id,name,description,locale) VALUES(?,?,?,'es')",
             params![id, c.name, c.description],
         )?;
         run(
             "INSERT INTO chapters(id,number,book_id,topic_id) VALUES(?,?,?,?)",
-            params![id, i + 1, BOOK_ID, id],
+            params![id, i + 1, source.id, id],
         )?;
     }
-    for g in guides()? {
+    for g in source.guides()? {
         if g.chapter < 1 || g.chapter as usize > book.chapters.len() {
             return Err(format!("{}: capítulo inexistente", g.name));
         }
-        let topic = 99 + g.chapter;
+        let topic = topic_of(g.chapter);
         let lesson: i64 = db
             .query_row(
                 "SELECT count(*)+1 FROM lessons WHERE topic_id=?",

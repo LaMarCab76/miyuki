@@ -19,6 +19,8 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 .book-header { text-align: center; }
 .book-header img { max-height: 75px; }
 .book-header h2 { margin: 10px 0 15px; font-size: 35px; }
+.other-books { text-align: center; }
+.other-books .btn { margin: 4px; }
 .text-box { text-align: justify; overflow-wrap: anywhere; }
 .actions { text-align: center; margin: 20px 0; }
 .progress-listing { columns: 200px 3; list-style: none; }

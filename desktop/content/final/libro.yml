@@ -1,0 +1,21 @@
+name: "Final de Paradigmas"
+description: |
+  Práctica para el final de Paradigmas de Programación (UTN FRBA), armada a partir de los 13
+  finales de 2024 y 2025 y de las resoluciones que circulan.
+
+  Para aprobar hace falta completar el 60 % del examen y sacar al menos la mitad de los puntos
+  **en cada paradigma**. Las preguntas siguen los formatos que más se repiten: código que
+  funciona pero está mal diseñado, verdaderos o falsos justificados, evaluación diferida,
+  inversibilidad y comparación entre paradigmas.
+
+  Las preguntas de opción se corrigen al instante. Los ejercicios de Wollok usan el evaluador
+  local (Docker): la primera vez tocá **Preparar evaluador**.
+chapters:
+  - name: Objetos en el final
+    description: |
+      Las consignas de objetos que se repiten entre fechas, con sus verdaderos o falsos y la
+      solución superadora en Wollok.
+  - name: Funcional, lógico y comparación
+    description: |
+      Las preguntas conceptuales de Haskell y Prolog que más aparecen, y las que comparan los tres
+      paradigmas sobre un mismo problema.
