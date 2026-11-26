@@ -19,6 +19,10 @@ This is a fork of mumuki-laboratory that:
   * [Provides a desktop installer](./packager/README.md)
 
 
+## Escritorio en Rust
+
+La nueva aplicación de escritorio permite abrir guías y editar sin levantar Rails. En macOS, Windows y Linux utiliza el tema original del laboratorio y su navegación por libro, capítulo y guía. Incluye una guía inicial y abre el catálogo PDEP desde SQLite. Consultá las [instrucciones de instalación, evaluación y migración del progreso](desktop/README.md).
+
 ## Principles
 
 This project is both [free](https://www.gnu.org/philosophy/free-sw.html), [open](https://opensource.org/osd) software, but also [ethical software](https://ethicalsource.dev/what-we-believe/).

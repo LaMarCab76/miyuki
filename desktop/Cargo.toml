@@ -1,0 +1,33 @@
+[package]
+name = "miyuki-desktop"
+version = "0.1.1"
+edition = "2021"
+license-file = "../LICENSE"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rfd = "0.15"
+regex = "1"
+pulldown-cmark = "0.13"
+ammonia = "4"
+
+[profile.release]
+strip = true
+lto = "thin"
+
+[features]
+ui-test = []
+
+[[test]]
+name = "desktop_flow"
+path = "tests/desktop_flow.rs"
+harness = false
+required-features = ["ui-test"]

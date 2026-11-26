@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Miyuki · Laboratorio</title>
+  <link rel="stylesheet" href="classic/css/mumuki-styles.css">
+  <link rel="stylesheet" href="codemirror.min.css">
+  <link rel="stylesheet" href="laboratory.css">
+  <script defer src="codemirror.min.js"></script>
+  <script defer src="haskell.min.js"></script><script defer src="prolog.js"></script>
+  <script defer src="wollok.js"></script><script defer src="shell.min.js"></script>
+  <script defer src="xml.min.js"></script><script defer src="javascript.min.js"></script>
+  <script defer src="css.min.js"></script><script defer src="htmlmixed.min.js"></script>
+  <script defer src="files.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+  <header class="container px-0">
+    <nav class="navbar mu-navbar" aria-label="Navegación del laboratorio">
+      <div class="container-fluid mu-navbar-breadcrumb-container">
+        <div class="mu-navbar-breadcrumb"><ul id="breadcrumbs" class="mu-breadcrumb-list"></ul></div>
+      </div>
+    </nav>
+  </header>
+  <div id="notice" class="container text-danger" role="alert"></div>
+  <main class="container mb-5" id="main" tabindex="-1"></main>
+  <footer class="footer">
+    <div class="mu-footer container">
+      <div class="mu-footer-row">
+        <div class="mu-footer-copyright">Miyuki · <a href="https://mumuki.org/">Mumuki</a></div>
+        <div class="mu-footer-terms"><button data-action="catalog" class="link-button">Catálogo</button> · <button data-action="about" class="link-button">Acerca de Miyuki</button></div>
+      </div>
+    </div>
+  </footer>
+  <dialog class="panel" id="panel"></dialog>
+</body>
+</html>

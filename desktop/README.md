@@ -1,0 +1,55 @@
+# Escritorio Miyuki
+
+Miyuki usa Tauri 2, Rust, SQLite y el editor CodeMirror del laboratorio. Incluye una guía Haskell de seis ejercicios. Podés abrir el libro PDEP completo desde **Catálogo → Abrir catálogo SQLite…**. La distribución proporciona [la base PDEP](../dists/pdep/README.md) por separado.
+
+La interfaz utiliza la hoja distribuida con `mumuki-styles` 3.1.0, la misma versión que el laboratorio Rails. El CSS y las fuentes están incluidos en el paquete.
+
+## Usar o compilar
+
+Abrí el paquete correspondiente a tu sistema. Para compilar desde las fuentes, instalá Rust estable y las [dependencias de Tauri del sistema operativo](https://v2.tauri.app/start/prerequisites/). Desde la raíz del repositorio:
+
+```sh
+cargo run --locked --manifest-path desktop/Cargo.toml
+```
+
+Para generar un instalador, entrá en `desktop` y ejecutá uno de estos comandos con Node 22 y npm:
+
+| Sistema | Comando en su máquina de compilación |
+| --- | --- |
+| macOS | `npx --yes @tauri-apps/cli@2.12.6 build --bundles app -- --locked` |
+| Windows | `npx --yes @tauri-apps/cli@2.12.6 build --bundles nsis -- --locked` |
+| Linux Debian/Ubuntu | `npx --yes @tauri-apps/cli@2.12.6 build --bundles deb -- --locked` |
+
+Los paquetes aparecen en `desktop/target/release/bundle`. El flujo de GitHub Actions «Escritorio Rust» también prepara artefactos de prueba de las tres plataformas. La distribución Electron continúa disponible para quienes usen el despliegue anterior.
+
+## Trabajar con el laboratorio
+
+Elegí el libro, la guía y el ejercicio. Miyuki guarda el borrador mientras escribís y conserva por separado la última solución enviada. El catálogo se abre en modo de solo lectura. El progreso se identifica por ruta de catálogo y organización. Conservá esa ruta al actualizar tu base. Desde **Catálogo** podés cambiar de organización. La interfaz de escritorio está en español.
+
+Podés navegar, editar, confirmar lecturas y resolver preguntas de elección con regla de igualdad sin iniciar Docker. Para evaluar código, instalá Docker con el complemento Compose y arrancá su motor. El primer envío ofrece **Iniciar evaluador** cuando falta el servicio. Después de la preparación, volvé a enviar la solución. La descarga inicial necesita Internet.
+
+| Lenguaje | Evaluación |
+| --- | --- |
+| Haskell, Prolog, Bash, HTML | Imágenes del mantenedor de Miyuki y sus workers en un daemon Docker anidado dedicado. Se arrancan por lenguaje. |
+| Texto | Las opciones con regla de igualdad simple se corrigen en Rust. Las demás consignas usan el runner de texto. |
+| Wollok | Intérprete Wollok-TS 4.3.0 en un contenedor efímero, con red desactivada, sin carpetas del host y con límites de CPU, memoria y tiempo. La primera preparación construye la imagen a partir de los archivos incluidos en el instalador. |
+
+El daemon anidado requiere que Docker admita contenedores privilegiados. Sus workers comparten únicamente volúmenes del proyecto. Los servicios HTTP se publican en loopback en los puertos 3030 a 3034. La subred de Compose se puede cambiar con `MIYUKI_RUNNER_SUBNET` si coincide con una red existente. Desde el repositorio podés detener los servicios del escritorio conservando las imágenes y los volúmenes:
+
+```sh
+docker compose -p miyuki-desktop -f desktop/runners.yml stop
+```
+
+El escritorio cubre los tipos de ejercicios y editores presentes en PDEP. Los catálogos con extensiones JavaScript propias, editores `custom` o `free_form`, o evaluación docente, requieren el laboratorio web.
+
+## Recuperar el progreso de Electron
+
+1. En la versión Electron de este checkout, abrí el laboratorio con el perfil habitual y elegí **Ayuda → Exportar progreso para el escritorio Rust…**. Para un instalador anterior, ejecutá Electron desde `packager` con el mismo perfil para acceder al menú nuevo.
+2. En el escritorio Rust, abrí el mismo catálogo, seleccioná la organización y elegí **Catálogo → Importar progreso de Electron…**.
+3. Revisá los conteos. La importación recupera entradas incógnitas, omite registros inválidos y preserva las respuestas locales existentes. Se puede repetir. Antes de cada importación genera una copia SQLite y muestra su ubicación.
+
+Los datos del nuevo escritorio viven en el directorio de datos de la aplicación `org.mumuki.miyuki.desktop`, en `progress.sqlite3`. Para restaurar una copia, cerrá Miyuki, conservá una copia del archivo actual y reemplazalo por el respaldo elegido. La base del curso y el perfil de Electron se conservan por separado.
+
+## Verificación
+
+`cargo test --locked --manifest-path desktop/Cargo.toml` cubre persistencia, aislamiento por organización, importación y estados de evaluación. Con el catálogo PDEP en `MIYUKI_TEST_CATALOG`, los runners listos y la imagen local de Wollok construida, `cargo test --locked --manifest-path desktop/Cargo.toml --lib -- --include-ignored` agrega las pruebas de integración. El test optativo `cargo test --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow` abre una WebView nativa con un perfil de prueba. Usa Haskell real si no se indica catálogo, y un ejercicio de elección real de PDEP si se indica la base.

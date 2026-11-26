@@ -1,0 +1,109 @@
+name: miyuki-desktop
+services:
+  miyuki-dind:
+    image: docker:20-dind
+    privileged: true
+    command: ["dockerd", "--host=unix:///runner/docker.sock"]
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+      DOCKER_HOST: unix:///runner/docker.sock
+    volumes:
+      - jobs:/tmp
+      - socket:/runner
+      - workers:/var/lib/docker
+    healthcheck:
+      test: ["CMD", "docker", "info"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  haskell:
+    image: flbulgarelli/miyuki-haskell-runner
+    platform: linux/amd64
+    depends_on:
+      miyuki-dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///runner/docker.sock
+    volumes:
+      - jobs:/tmp
+      - socket:/runner
+    ports:
+      - "127.0.0.1:3030:3030"
+    command: ["bundle", "exec", "puma", "-p", "3030"]
+  bash:
+    image: flbulgarelli/miyuki-bash-runner
+    platform: linux/amd64
+    depends_on:
+      miyuki-dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///runner/docker.sock
+    volumes:
+      - jobs:/tmp
+      - socket:/runner
+    ports:
+      - "127.0.0.1:3031:3031"
+    command: ["bundle", "exec", "puma", "-p", "3031"]
+  html:
+    image: flbulgarelli/miyuki-html-runner
+    platform: linux/amd64
+    depends_on:
+      miyuki-dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///runner/docker.sock
+    volumes:
+      - jobs:/tmp
+      - socket:/runner
+    ports:
+      - "127.0.0.1:3032:3032"
+    # The legacy iframe renderer fails on Hexp::TextNode under Ruby 3.2.
+    # Keep its DOM and script grading hooks; the desktop displays plain output.
+    command:
+      - bundle
+      - exec
+      - ruby
+      - -e
+      - |
+        require_relative 'lib/html_runner'
+        class HtmlTestDomHook
+          def render_html(actual)
+            actual
+          end
+          def render_fail_html(actual, expected)
+            "Resultado obtenido:\n#{actual}\nResultado esperado:\n#{expected}"
+          end
+        end
+        load Gem.bin_path('puma', 'puma')
+      - --
+      - -p
+      - "3032"
+  prolog:
+    image: flbulgarelli/miyuki-prolog-runner
+    platform: linux/amd64
+    depends_on:
+      miyuki-dind:
+        condition: service_healthy
+    environment:
+      DOCKER_HOST: unix:///runner/docker.sock
+    volumes:
+      - jobs:/tmp
+      - socket:/runner
+    ports:
+      - "127.0.0.1:3033:3033"
+    command: ["bundle", "exec", "puma", "-p", "3033"]
+  text:
+    image: flbulgarelli/miyuki-text-runner
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:3034:3034"
+    command: ["bundle", "exec", "puma", "-p", "3034"]
+volumes:
+  jobs:
+  workers:
+  socket:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: "${MIYUKI_RUNNER_SUBNET:-172.29.241.0/28}"

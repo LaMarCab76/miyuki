@@ -1,0 +1,43 @@
+name: Escritorio Rust
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'vendor/**'
+      - '.github/workflows/desktop-rust.yml'
+      - 'LICENSE'
+      - 'PRINCIPLES'
+      - 'AUTHORS'
+      - 'agpl-3.0.txt'
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            bundle: app
+          - os: windows-latest
+            bundle: nsis
+          - os: ubuntu-24.04
+            bundle: deb
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - working-directory: desktop
+        run: cargo test --locked
+      - working-directory: desktop
+        run: npx --yes @tauri-apps/cli@2.12.6 build --bundles ${{ matrix.bundle }} -- --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Miyuki-${{ runner.os }}
+          path: desktop/target/release/bundle/

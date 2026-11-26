@@ -1,0 +1,82 @@
+/* Desktop bindings for the laboratory views. The base theme is mumuki-styles 3.1.0. */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+#main { flex: 1; }
+#main img { max-width: 100%; height: auto; }
+[hidden] { display: none !important; }
+.link-button, .hint-box summary {
+  color: #3498db;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+  cursor: pointer;
+}
+.link-button:hover { text-decoration: underline; }
+.mu-navbar-breadcrumb .brand button { color: #0b465d; }
+.mu-navbar-breadcrumb .last { overflow-wrap: anywhere; }
+.mu-navbar-breadcrumb button { font-size: inherit; }
+.mu-breadcrumb-list { flex-wrap: wrap; }
+.book-header { text-align: center; }
+.book-header img { max-height: 75px; }
+.book-header h2 { margin: 10px 0 15px; font-size: 35px; }
+.text-box { text-align: justify; overflow-wrap: anywhere; }
+.actions { text-align: center; margin: 20px 0; }
+.progress-listing { columns: 200px 3; list-style: none; }
+.progress-listing li { break-inside: avoid; }
+.progress-listing .status-icon { margin: 0 4px; }
+.progress-list-flex { display: flex; margin: 0 0 20px; }
+.progress-list-flex button {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  padding: 0;
+  border: 1px solid white;
+  background: #e9ecef;
+}
+.progress-list-flex .active { outline: 1px solid #0b465d; }
+.progress-list-flex .success { background: #5cb85c; }
+.exercise-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.exercise-title i { color: #0b465d; }
+.hint-box { margin-bottom: 20px; }
+.hint-box summary { list-style: none; }
+.mu-input-panel { margin-top: 5px; }
+.editor-code { position: relative; min-height: 300px; }
+.CodeMirror, .CodeMirror-scroll { min-height: 300px; }
+.CodeMirror { border: 1px solid #ccc; font-size: 14px; }
+.console { padding: .5em; background: #ecf0f1; border: 1px solid #ccc; border-radius: 4px; font: 14px monospace; }
+.console pre { min-height: 150px; }
+.console-form { display: flex; gap: 8px; }
+.console-form input { flex: 1; min-width: 0; }
+.option { display: flex; align-items: baseline; gap: .5em; }
+textarea, .multifile input { max-width: 100%; }
+textarea { width: 100%; min-height: 8em; }
+.results-list { list-style: none; padding-left: 10px; }
+.results-list small { display: block; }
+.bs-callout pre, .panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.footer { margin-top: 45px; }
+.panel { width: min(90%, 44rem); max-height: 85vh; padding: 1.5rem; border: 1px solid #ccc; border-radius: 4px; }
+.panel::backdrop { background: rgba(0,0,0,.45); }
+.panel label { display: block; margin: .6rem 0; }
+.panel pre { max-height: 40vh; overflow: auto; }
+.panel .actions, .exercise-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+@media (max-width: 991px) {
+  .mu-navbar .mu-navbar-breadcrumb .mu-breadcrumb-list { flex-direction: row; align-items: center; gap: .5em; }
+  .mu-input-panel { margin-bottom: 1rem; }
+}
+.panel.first-run {
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  border: 0; border-radius: 0; margin: 0; padding: 2rem max(2rem, calc((100% - 38rem) / 2));
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.first-run > pre { height: 60vh; max-height: none; overflow: auto; border: 1px solid #ccc; padding: 10px; }
+.first-run #accept, .first-run #reject { padding: 10px 20px; border: 0; color: white; background: #4caf50; }
+.first-run #reject { background: #f44336; }
+.first-run button:disabled { opacity: .5; }
+.exercise-assignment blockquote {
+  border-radius: 4px;
+  background: #cde6f7;
+  border-left: 8px solid #3498db;
+  font-size: 15px;
+  padding: 10px 20px;
+  margin: 10px 0;
+}
