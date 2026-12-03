@@ -46,7 +46,12 @@ panel.addEventListener('change', () => {
 });
 function guideEntries() { return catalog.book.exercises.filter(ex => ex.guide === guide?.id); }
 function displayStatus(id) {
-  return catalog.progress[id] ? 'Resuelto' : Object.hasOwn(catalog.progress,id) ? 'En curso' : 'Pendiente';
+  return catalog.progress[id] ? 'Resuelto' : catalog.failed.has(id) ? 'Incorrecto'
+    : Object.hasOwn(catalog.progress,id) ? 'En curso' : 'Pendiente';
+}
+async function loadOverview() {
+  catalog=await invoke('overview');
+  catalog.failed=new Set(catalog.failed);
 }
 function resetEditor() {
   if (editor) editor.toTextArea();
@@ -77,15 +82,16 @@ function languageIcon(language) {
 function exerciseList(guideId) {
   const entries = catalog.book.exercises.filter(e => e.guide === guideId);
   return '<ul class="progress-listing">' + entries.map((entry, i) => {
-    const passed = catalog.progress[entry.id];
-    return `<li><i class="status-icon ${passed ? 'fas fa-check-circle text-success' : 'far fa-circle text-secondary'}" aria-hidden="true"></i>
+    const icon = catalog.progress[entry.id] ? 'fas fa-check-circle text-success'
+      : catalog.failed.has(entry.id) ? 'fas fa-times-circle text-danger' : 'far fa-circle text-secondary';
+    return `<li><i class="status-icon ${icon}" aria-hidden="true"></i>
       <button class="link-button" data-ex="${entry.id}">${i+1}. ${escape(entry.name)}<span class="visually-hidden status">${displayStatus(entry.id)}</span></button></li>`;
   }).join('') + '</ul>';
 }
 function progressBar() {
   if (!current) return;
   $('exercise-progress').innerHTML = guideEntries().map((entry, i) =>
-    `<button data-ex="${entry.id}" class="${catalog.progress[entry.id] ? 'success' : ''} ${entry.id === current.id ? 'active' : ''}"
+    `<button data-ex="${entry.id}" class="${catalog.progress[entry.id] ? 'success' : catalog.failed.has(entry.id) ? 'danger' : ''} ${entry.id === current.id ? 'active' : ''}"
        title="${escape(entry.name)}" aria-label="${i+1}. ${escape(entry.name)} · ${displayStatus(entry.id)}"></button>`).join('');
 }
 function showBook() {
@@ -130,10 +136,14 @@ function showGuide(id) {
   const next = entries.find(e => e.id === Number(catalog.last) && !catalog.progress[e.id])
     || entries.find(e => !catalog.progress[e.id]) || entries[0];
   const started = entries.some(e => Object.hasOwn(catalog.progress, e.id));
+  const solved = entries.filter(e => catalog.progress[e.id]).length;
+  const wrong = entries.filter(e => !catalog.progress[e.id] && catalog.failed.has(e.id)).length;
+  const summary = started ? `<p class="guide-summary"><span class="text-success">✓ ${solved} correctos</span> ·
+    <span class="text-danger">× ${wrong} incorrectos</span> · ${entries.length - solved - wrong} sin responder</p>` : '';
   main.innerHTML = `<div class="exercise-title"><h1>${escape(guide.name)}</h1>${languageIcon(entries[0]?.language)}</div>
     <div class="text-box">${guide.description}</div>
     <h3>Ejercicios ${started ? link('Reiniciar guía','data-action="reset"') : ''}</h3>
-    ${exerciseList(id)}${next ? `<div class="actions"><button class="btn btn-complementary" data-ex="${next.id}">${started ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button></div>` : ''}`;
+    ${summary}${exerciseList(id)}${next ? `<div class="actions"><button class="btn btn-complementary" data-ex="${next.id}">${started ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button></div>` : ''}`;
 }
 function draftKey(scope,id) { return JSON.stringify(['miyuki-draft',scope,id]); }
 function content() {
@@ -191,20 +201,21 @@ async function showExercise(id) {
   if (canQuery) panels.push(['console-tab', 'Consola', `<div class="console"><pre id="console-log"></pre>
     <form class="console-form" id="console"><input id="query" aria-label="Consulta" autocomplete="off" required><button class="btn btn-secondary">Ejecutar</button></form></div>
     ${ex.kind==='Problem' ? '<label><input type="checkbox" id="include-solution" checked> Cargar mi solución en la consola</label>' : ''}`]);
-  if (ex.visible_extra) panels.push(['extra','Biblioteca',`<pre>${escape(ex.visible_extra)}</pre>`]);
   const tabs = panels.length < 2 ? '' : `<div class="nav nav-tabs" role="tablist">${panels.map(([id,label],i) =>
     `<button type="button" id="tab-${id}" data-tab="${id}" role="tab" aria-controls="${id}" aria-selected="${i===0}" class="nav-link ${i===0?'active':''}">${label}</button>`).join('')}</div>`;
   const columns = ex.layout === 0 ? 'col-lg-6' : 'col-12';
   main.innerHTML = `<div class="exercise-title"><h1>Ejercicio ${ex.number}: ${escape(ex.name)}</h1>${languageIcon(ex.language)}</div>
     <nav id="exercise-progress" class="progress-list-flex" aria-label="Ejercicios de la guía"></nav>
     <div class="row"><div class="${columns} exercise-assignment"><div class="text-box">${ex.description}</div>
+    ${ex.visible_extra?.trim() ? `<section class="given-code"><h4>Código ya cargado</h4>
+      <p>Este código se carga junto con tu solución: no hace falta copiarlo.</p><pre id="given-code">${escape(ex.visible_extra.trim())}</pre></section>` : ''}
     ${ex.hint ? `<details class="hint-box"><summary><i class="far fa-lightbulb"></i> ¡Dame una pista!</summary>${ex.hint}</details>` : ''}</div>
     <div class="${columns} mu-exercise-content">${tabs}${panels.map(([id,,html],i) =>
       `<section class="mu-input-panel" id="${id}" ${panels.length>1?`role="tabpanel" aria-labelledby="tab-${id}"`:''} ${i?'hidden':''}>${html}</section>`).join('')}</div></div>
     <div id="result" class="submission-results" aria-live="polite"></div>
     <div class="exercise-actions">${button('Volver a la guía','guide')}
-    ${entries[index+1] ? `<button class="btn btn-complementary" data-ex="${entries[index+1].id}">Siguiente ejercicio</button>` : ''}</div>
-    ${ex.kind!=='Reading' ? '<details><summary>Evaluador local</summary><button class="btn btn-secondary" data-action="start">Preparar evaluador</button></details>' : ''}`;
+    ${entries[index+1] ? `<button class="btn btn-complementary" data-action="next">Siguiente ejercicio</button>` : ''}</div>
+    ${ex.evaluator ? '<details><summary>Evaluador local</summary><button class="btn btn-secondary" data-action="start">Preparar evaluador</button></details>' : ''}`;
   if($('files')) files=sectionEditor($('files'),ex.comment_type,value,queueDraft);
   if ($('source') && ex.editor===0 && window.CodeMirror) {
     const modes={bash:'shell',html:'htmlmixed'};
@@ -212,6 +223,12 @@ async function showExercise(id) {
       inputStyle:'textarea',screenReaderLabel:'Editor de la solución'});
     editor.on('change',queueDraft);
     editor.setOption('extraKeys',{'Ctrl-Enter':()=>perform('test'),'Cmd-Enter':()=>perform('test'),'Esc':cm=>cm.getWrapperElement().closest('section').querySelector('button')?.focus()});
+  }
+  if ($('given-code') && window.CodeMirror) {
+    const given=$('given-code'), text=given.textContent, host=document.createElement('div');
+    given.replaceWith(host);
+    CodeMirror(host,{value:text,mode:ex.language,readOnly:true,lineNumbers:true,lineWrapping:true,
+      screenReaderLabel:'Código ya cargado'});
   }
   if (pending!==null) queueDraft();
   renderResult();progressBar();
@@ -221,11 +238,27 @@ function renderResult() {
   const r=reply;
   const tests=(r.tests||[]).map(t=>`<li>${t.status==='passed'?'✓':'×'} &nbsp; ${escape(t.title)}${t.result?`<small>${escape(t.result)}</small>`:''}</li>`).join('');
   const expectations=(r.expectations||[]).filter(e=>!e.result).map(e=>`<li>${escape(e.expectation?.binding)} · ${escape(e.expectation?.inspection)}</li>`).join('');
-  $('result').innerHTML=`<section class="bs-callout bs-callout-${r.status==='passed'?'success':r.status==='passed_with_warnings'?'warning':'danger'}"><h4>${escape(labels[r.status]||r.status)}</h4>
+  // Catalog markdown arrives sanitized from Rust, like the corollary.
+  const c=r.choice;
+  const choice=c?`<p><strong>Elegiste:</strong> ${escape(c.chosen)}</p>
+    ${c.why?`<div class="choice-feedback"><h5>Por qué no es correcta</h5>${c.why}</div>`:''}
+    ${c.answer?`<div class="choice-feedback choice-right"><h5>La respuesta correcta</h5><p>${escape(c.answer)}</p>${c.explanation||''}</div>`:''}`:'';
+  $('result').innerHTML=`<section class="bs-callout bs-callout-${r.status==='passed'?'success':r.status==='passed_with_warnings'?'warning':'danger'}"><h4>${escape(c?'Respuesta incorrecta':labels[r.status]||r.status)}</h4>
     ${current.submitted!=null && current.submitted!==content()?'<p>Resultado del último envío guardado.</p>':''}
     ${tests?`<ul class="results-list">${tests}</ul>`:''}${r.out?`<pre>${escape(r.out)}</pre>`:''}
-    ${r.feedback?`<p>${escape(r.feedback)}</p>`:''}${expectations?`<ul>${expectations}</ul>`:''}${r.detail||''}
+    ${r.feedback?`<p>${escape(r.feedback)}</p>`:''}${expectations?`<ul>${expectations}</ul>`:''}${r.detail||''}${choice}
     ${r.status==='passed'?current.exercise.corollary:''}</section>`;
+  markChoices();
+}
+// Colors the submitted option and, after a wrong answer, the correct one.
+function markChoices() {
+  const shown=reply && current.exercise.editor===3 && current.submitted===content();
+  for (const input of main.querySelectorAll('input[name=choice]')) {
+    const label=input.closest('label');
+    const right=shown && (reply.status==='passed' ? input.value===current.submitted : input.value===reply.choice?.answer);
+    label.classList.toggle('option-right',right);
+    label.classList.toggle('option-wrong',shown && reply.status!=='passed' && input.value===current.submitted);
+  }
 }
 async function evaluate(action) {
   if (!current) return;
@@ -254,6 +287,10 @@ async function evaluate(action) {
     reply=r;current.submitted=value;renderResult();
   }
   catalog.progress[current.id] ||= (action!=='query'||current.exercise.kind==='Playground') && r.status==='passed';
+  if(action==='test'){
+    if(catalog.progress[current.id]) catalog.failed.delete(current.id);
+    else if(['failed','errored'].includes(r.status)) catalog.failed.add(current.id);
+  }
   progressBar();
 }
 function catalogMenu(){
@@ -263,7 +300,7 @@ function catalogMenu(){
     <div class="actions">${button('Abrir catálogo SQLite…','open',true)}${catalog.external?button('Importar progreso de Electron…','import')+button('Volver al catálogo incluido','starter'):''}${button('Cerrar','close')}</div>`);
 }
 async function refresh() {
-  catalog=await invoke('overview');
+  await loadOverview();
   showBook();
   if(catalog.missing) notice('El catálogo anterior no está disponible. Reconectá el volumen o abrí otra copia.');
 }
@@ -282,9 +319,19 @@ async function perform(action,id) {
       case 'guide': showGuide(id??guide?.id);break;
       case 'chapter': showChapter(id);break;
       case 'exercise': await showExercise(id);break;
+      case 'next': {
+        // An answer chosen but not sent is corrected first, so its feedback is seen before moving on.
+        const ex=current.exercise, entries=guideEntries();
+        const after=entries[entries.findIndex(e=>e.id===current.id)+1];
+        if(ex.kind==='Problem' && [3,4].includes(ex.editor) && content() && content()!==current.submitted){
+          await evaluate('test');
+          $('result').scrollIntoView({behavior:'smooth',block:'start'});
+        } else if(after) await showExercise(after.id);
+        break;
+      }
       case 'test':case 'query':case 'try':case 'confirm': await evaluate(action);break;
       case 'start':
-        panel.close();notice('Preparando el evaluador en Docker…');
+        panel.close();notice('Preparando el evaluador en Docker… Si Docker Desktop está cerrado, Miyuki lo abre y espera a que arranque (puede tardar un minuto).');
         await invoke('start_runner',{language:current.exercise.language});
         notice('Evaluador listo. Ya podés volver a enviar.');break;
       case 'open': if(await invoke('choose_catalog')){panel.close();await refresh();}break;
@@ -299,7 +346,7 @@ async function perform(action,id) {
       case 'confirm-reset':
         await invoke('reset_guide',{scope:catalog.scope,guide:guide.id});
         for(const ex of guideEntries())localStorage.removeItem(draftKey(catalog.scope,ex.id));
-        panel.close();catalog=await invoke('overview');showGuide(guide.id);break;
+        panel.close();await loadOverview();showGuide(guide.id);break;
     }
   } catch(e) {
     notice(String(e));
@@ -330,7 +377,7 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('change',async event=>{
   if(event.target.id==='org') perform('org',Number(event.target.value));
-  if(event.target.name==='choice') queueDraft();
+  if(event.target.name==='choice'){queueDraft();renderResult();}
   if(event.target.id==='upload' && event.target.files[0]) {
     const field=$('source');const text=await event.target.files[0].text();
     if(field.isConnected){field.value=text;queueDraft();}

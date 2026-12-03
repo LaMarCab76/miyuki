@@ -99,18 +99,30 @@ fn objetos_book_is_the_default_and_complete() {
             let id = content::exercise_id(g.id, i + 1);
             let ex = catalog::exercise(&lab.catalog, id).unwrap();
             assert_eq!(ex.name, e.name);
+            if e.context.is_some() || !g.context.trim().is_empty() {
+                assert!(ex.description.contains("Código del enunciado"), "{}", e.name);
+            }
             if e.is_choice() {
                 assert_eq!((ex.language.as_str(), ex.editor), ("text", 3), "{}", e.name);
                 assert!(ex.choices.contains(&e.answer));
+                assert!(!ex.evaluator, "{}: se corrige sin Docker", e.name);
                 let right =
                     tauri::async_runtime::block_on(runner::run(&ex, "test", &e.answer, "", &[]))
                         .unwrap();
                 assert_eq!(right["status"], "passed", "{}", e.name);
-                let wrong = e.choices.iter().find(|c| **c != e.answer).unwrap();
-                let wrong =
-                    tauri::async_runtime::block_on(runner::run(&ex, "test", wrong, "", &[]))
-                        .unwrap();
-                assert_eq!(wrong["status"], "failed", "{}", e.name);
+                assert!(right.get("choice").is_none());
+                for c in e.choices.iter().filter(|c| c.text() != e.answer) {
+                    // Every wrong option explains the reasoning that leads to it.
+                    assert!(!c.why().trim().is_empty(), "{}: falta why en «{}»", e.name, c.text());
+                    let wrong =
+                        tauri::async_runtime::block_on(runner::run(&ex, "test", c.text(), "", &[]))
+                            .unwrap();
+                    assert_eq!(wrong["status"], "failed", "{}", e.name);
+                    let choice = &wrong["choice"];
+                    assert_eq!(choice["answer"], e.answer.as_str());
+                    assert!(!choice["why"].as_str().unwrap().is_empty(), "{}", e.name);
+                    assert_eq!(choice["explanation"], ex.corollary.as_str());
+                }
             } else {
                 assert_eq!(
                     (ex.language.as_str(), ex.editor),

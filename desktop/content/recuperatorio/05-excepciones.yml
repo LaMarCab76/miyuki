@@ -28,9 +28,23 @@ exercises:
       queda?
     choices:
       - "Con dinero -50 y sin la cosa: la excepción no deshace la resta."
-      - "Con dinero 100 y sin la cosa: la excepción vuelve todo atrás."
-      - "Con dinero -50 y con la cosa."
-      - "Con dinero 100 y con la cosa."
+      - option: "Con dinero 100 y sin la cosa: la excepción vuelve todo atrás."
+        why: |
+          Es la intuición de las transacciones de base de datos: si algo falla, se hace
+          *rollback*. Wollok no tiene eso. Cuando `self.error(...)` lanza la excepción, la línea
+          `dinero -= cosa.precio()` ya se ejecutó, y el dinero queda en -50. Por eso hay que
+          validar **antes** de restar.
+      - option: "Con dinero -50 y con la cosa."
+        why: |
+          Sería así si `self.error(...)` solo avisara y el método siguiera de largo. Pero
+          `error` **lanza** una excepción que corta `comprar` en ese punto, así que `cosas.add(cosa)`
+          nunca se ejecuta. La resta sí quedó hecha, porque estaba antes.
+      - option: "Con dinero 100 y con la cosa."
+        why: |
+          Es lo que pasaría si la validación no frenara nada y además la resta no hubiera
+          ocurrido, y ninguna de las dos cosas es cierta. El método resta primero (dinero en -50),
+          después valida y lanza la excepción, que corta antes del `add`. La persona queda sin la
+          cosa y con el dinero descontado.
     answer: "Con dinero -50 y sin la cosa: la excepción no deshace la resta."
     explanation: |
       Una excepción **corta** el método, pero no vuelve el estado atrás: no hay transacciones.
@@ -41,9 +55,24 @@ exercises:
       Un vikingo intenta subir a una expedición y no puede. ¿Cuál es el mejor diseño?
     choices:
       - "expedicion.subir(vikingo) lanza una excepción si no puede. Si alguien quiere preguntar antes, hay una consulta aparte: puedeSubir(vikingo)."
-      - "expedicion.subir(vikingo) devuelve true si pudo y false si no."
-      - "expedicion.subir(vikingo) no hace nada si no puede. Después se revisa la lista."
-      - "expedicion.subir(vikingo) imprime un mensaje de error por consola."
+      - option: "expedicion.subir(vikingo) devuelve true si pudo y false si no."
+        why: |
+          Parece cómodo porque con una sola llamada se hace y se pregunta a la vez, como en C. Pero
+          mezcla una orden con una consulta, y quien llama tiene que acordarse de revisar el
+          booleano. Si alguien escribe `expedicion.subir(vikingo)` y sigue, el fallo pasa
+          inadvertido. Una excepción, en cambio, no se puede ignorar sin querer.
+      - option: "expedicion.subir(vikingo) no hace nada si no puede. Después se revisa la lista."
+        why: |
+          Evita errores en pantalla, y eso lo hace parecer más "seguro". Pero es un fallo
+          silencioso: la orden termina "bien" sin haber hecho lo que se le pidió. Quien llama no
+          se entera, y cada uno tendría que revisar la lista de la expedición para saber si
+          funcionó, algo que le corresponde validar a la expedición.
+      - option: "expedicion.subir(vikingo) imprime un mensaje de error por consola."
+        why: |
+          Se parece a avisar del error, pero la consola no es parte del dominio. Para el objeto
+          que llamó, `subir` terminó normalmente: no puede reaccionar, y un test no puede
+          verificar que falló. Lanzar una excepción corta el flujo y le avisa de verdad al que
+          mandó el mensaje.
     answer: "expedicion.subir(vikingo) lanza una excepción si no puede. Si alguien quiere preguntar antes, hay una consulta aparte: puedeSubir(vikingo)."
     explanation: |
       **Separar órdenes de consultas.** Una orden produce un efecto y, si no puede, lanza una

@@ -28,7 +28,9 @@ Los paquetes aparecen en `desktop/target/release/bundle`. El flujo de GitHub Act
 
 Elegí el libro, la guía y el ejercicio. Miyuki guarda el borrador mientras escribís y conserva por separado la última solución enviada. El catálogo se abre en modo de solo lectura. El progreso se identifica por ruta de catálogo y organización. Conservá esa ruta al actualizar tu base. Desde **Catálogo** podés cambiar de organización. La interfaz de escritorio está en español.
 
-Podés navegar, editar, confirmar lecturas y resolver preguntas de elección con regla de igualdad sin iniciar Docker. Para evaluar código, instalá Docker con el complemento Compose y arrancá su motor. El primer envío ofrece **Iniciar evaluador** cuando falta el servicio. Después de la preparación, volvé a enviar la solución. La descarga inicial necesita Internet.
+Podés navegar, editar, confirmar lecturas y resolver preguntas de elección con regla de igualdad sin iniciar Docker; en esas preguntas no aparece el evaluador local. Una respuesta incorrecta muestra por qué la opción elegida no se sostiene, cuál es la correcta y su justificación. Si elegís una opción y pasás al siguiente ejercicio sin enviarla, Miyuki la corrige primero. La barra de progreso y la lista de la guía marcan en rojo las respuestas incorrectas.
+
+Para evaluar código, instalá Docker con el complemento Compose. El primer envío ofrece **Iniciar evaluador** cuando falta el servicio. Si Docker Desktop está cerrado, Miyuki lo abre (en macOS y Windows) y espera a que su motor responda. Después de la preparación, volvé a enviar la solución. La descarga inicial necesita Internet.
 
 | Lenguaje | Evaluación |
 | --- | --- |

@@ -37,6 +37,18 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 }
 .progress-list-flex .active { outline: 1px solid #0b465d; }
 .progress-list-flex .success { background: #5cb85c; }
+.progress-list-flex .danger { background: #d9534f; }
+.guide-summary { margin: 0 0 .5rem; }
+.option-right { color: #2e7d32; font-weight: 600; }
+.option-wrong { color: #c62828; text-decoration: line-through; }
+.choice-feedback { margin: .75rem 0; padding: .5rem .75rem; border-left: 4px solid #d9534f; background: #fdf2f2; }
+.choice-feedback.choice-right { border-color: #5cb85c; background: #f1f8f1; }
+.choice-feedback h5 { font-size: 1rem; font-weight: 600; margin: 0 0 .35rem; }
+.choice-feedback > :last-child { margin-bottom: 0; }
+.given-code { margin-bottom: 20px; }
+.given-code h4 { font-size: 1.1rem; margin-bottom: .25rem; }
+.given-code .CodeMirror, .given-code .CodeMirror-scroll { height: auto; min-height: 0; }
+.given-code .CodeMirror-scroll { max-height: 60vh; }
 .exercise-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .exercise-title i { color: #0b465d; }
 .hint-box { margin-bottom: 20px; }

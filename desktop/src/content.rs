@@ -66,6 +66,10 @@ pub struct Guide {
     pub chapter: i64,
     pub name: String,
     pub description: String,
+    /// Markdown with the code every exercise of the guide needs. It is shown inside each
+    /// exercise, so the student never has to go back to the guide to read it.
+    #[serde(default)]
+    pub context: String,
     pub exercises: Vec<Exercise>,
 }
 #[derive(Deserialize)]
@@ -78,9 +82,13 @@ pub struct Exercise {
     /// Shown once the exercise passes: the justification or the design discussion.
     #[serde(default)]
     pub explanation: String,
+    /// Code this exercise needs, when it differs from the guide's `context`. A YAML anchor lets
+    /// several exercises share it.
+    #[serde(default)]
+    pub context: Option<String>,
     /// Multiple choice: the options and the correct one, evaluated without Docker.
     #[serde(default)]
-    pub choices: Vec<String>,
+    pub choices: Vec<Choice>,
     #[serde(default)]
     pub answer: String,
     /// Wollok: starting code, code given by the statement, tests and a reference solution.
@@ -93,9 +101,44 @@ pub struct Exercise {
     #[serde(default)]
     pub solution: String,
 }
+/// An option is plain text, or text with `why`: the reasoning that leads to choosing it and
+/// why it does not hold. It is shown when a student picks that wrong option.
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Choice {
+    Plain(String),
+    Explained { option: String, why: String },
+}
+impl Choice {
+    pub fn text(&self) -> &str {
+        match self {
+            Choice::Plain(text) | Choice::Explained { option: text, .. } => text,
+        }
+    }
+    pub fn why(&self) -> &str {
+        match self {
+            Choice::Plain(_) => "",
+            Choice::Explained { why, .. } => why,
+        }
+    }
+}
 impl Exercise {
     pub fn is_choice(&self) -> bool {
         !self.choices.is_empty()
+    }
+    pub fn options(&self) -> impl Iterator<Item = &str> {
+        self.choices.iter().map(Choice::text)
+    }
+}
+fn with_context(description: &str, context: &str) -> String {
+    if context.trim().is_empty() {
+        description.into()
+    } else {
+        format!(
+            "{}\n\n#### Código del enunciado\n\n{}",
+            description.trim_end(),
+            context
+        )
     }
 }
 
@@ -174,7 +217,7 @@ fn load_book(db: &Connection, source: &Source) -> Result<()> {
             params![
                 g.id,
                 g.name,
-                g.description,
+                with_context(&g.description, &g.context),
                 format!("miyuki/objetos-{}", g.id)
             ],
         )?;
@@ -185,19 +228,25 @@ fn load_book(db: &Connection, source: &Source) -> Result<()> {
         for (i, e) in g.exercises.iter().enumerate() {
             let number = i + 1;
             let id = exercise_id(g.id, number);
+            let description =
+                with_context(&e.description, e.context.as_deref().unwrap_or(&g.context));
             if e.is_choice() {
-                if !e.choices.contains(&e.answer) {
+                if !e.options().any(|c| c == e.answer) {
                     return Err(format!(
                         "{}: la respuesta no está entre las opciones",
                         e.name
                     ));
                 }
-                let choices: Vec<_> = e.choices.iter().map(|c| json!({"value": c})).collect();
+                let choices: Vec<_> = e
+                    .choices
+                    .iter()
+                    .map(|c| json!({"value": c.text(), "why": c.why()}))
+                    .collect();
                 let rule = serde_yaml::to_string(&json!({ "equal": e.answer })).map_err(error)?;
                 run(
                     "INSERT INTO exercises(id,number,bibliotheca_id,name,description,hint,corollary,test,choices,editor,guide_id,language_id,locale)
                      VALUES(?,?,?,?,?,?,?,?,?,3,?,?,'es')",
-                    params![id, number, id, e.name, e.description, e.hint, e.explanation, rule,
+                    params![id, number, id, e.name, description, e.hint, e.explanation, rule,
                         serde_json::to_string(&choices).map_err(error)?, g.id, TEXT],
                 )?;
             } else {
@@ -212,7 +261,7 @@ fn load_book(db: &Connection, source: &Source) -> Result<()> {
                 run(
                     "INSERT INTO exercises(id,number,bibliotheca_id,name,description,hint,corollary,default_content,extra,extra_visible,test,teacher_info,editor,layout,guide_id,language_id,locale)
                      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,0,0,?,?,'es')",
-                    params![id, number, id, e.name, e.description, e.hint, corollary, e.initial,
+                    params![id, number, id, e.name, description, e.hint, corollary, e.initial,
                         e.extra, !e.extra.trim().is_empty(), e.test, e.solution, g.id, WOLLOK],
                 )?;
             }

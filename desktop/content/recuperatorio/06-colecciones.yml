@@ -18,9 +18,22 @@ exercises:
       ¿Qué hace este método?
     choices:
       - "Nada útil: filter devuelve una colección nueva y la de packs queda igual."
-      - "Deja en packs solo los que no están vencidos."
-      - "Borra de packs los que no están vencidos."
-      - "Lanza una excepción, porque filter no se puede usar dentro de un método de efecto."
+      - option: "Deja en packs solo los que no están vencidos."
+        why: |
+          Es lo que el método *quiere* hacer, y el nombre `limpiarPacks` empuja a leerlo así. Pero
+          `filter` es una consulta: arma una colección **nueva** con los no vencidos y no toca
+          `packs`. Como el resultado no se guarda en ningún lado, se descarta. Para modificar la
+          lista hace falta `packs.removeAllSuchThat({ pack => pack.estaVencido() })`.
+      - option: "Borra de packs los que no están vencidos."
+        why: |
+          Acá se mezclan dos confusiones: pensar que `filter` saca los elementos que cumplen la
+          condición, y pensar que modifica la lista. `filter` se **queda** con los que cumplen
+          (los no vencidos) y, además, los devuelve en una colección nueva. `packs` no cambia.
+      - option: "Lanza una excepción, porque filter no se puede usar dentro de un método de efecto."
+        why: |
+          No existe esa regla: una consulta se puede usar en cualquier método, tenga efecto o no.
+          `packs.filter(...)` se evalúa sin problemas y devuelve una colección. El problema es que
+          ese resultado se ignora, así que el método no hace nada útil, pero no falla.
     answer: "Nada útil: filter devuelve una colección nueva y la de packs queda igual."
     explanation: |
       `filter`, `map`, `sortedBy` y `asSet` son **consultas**: devuelven otra colección. Para
@@ -34,9 +47,22 @@ exercises:
       `conyuges.all({ c => c.casa().esRica() })`. Para un personaje soltero, ¿qué da?
     choices:
       - "true: all sobre una colección vacía es verdadero."
-      - "false: si no hay cónyuges, no puede cumplir la condición."
-      - "Lanza una excepción por colección vacía."
-      - "null"
+      - option: "false: si no hay cónyuges, no puede cumplir la condición."
+        why: |
+          En castellano, "todos sus cónyuges son ricos" suena falso para alguien sin cónyuges. Pero
+          `all` responde si **ningún** elemento incumple la condición, y en una colección vacía
+          nadie la incumple: da `true`. Si el dominio quisiera excluir a los solteros, habría que
+          agregar `!conyuges.isEmpty() && ...` a mano.
+      - option: "Lanza una excepción por colección vacía."
+        why: |
+          Es cierto que algunos mensajes fallan con una colección vacía, como `max`, `min` o
+          `anyOne`, porque no tienen ningún elemento para devolver. `all` no es uno de ellos:
+          devuelve un booleano y sobre vacío da `true`, igual que `any` da `false` y `sum` da 0.
+      - option: "null"
+        why: |
+          Quizás se piensa que, sin elementos, "no hay respuesta". Pero `all` siempre devuelve un
+          booleano: `true` o `false`. Sobre una colección vacía da `true`, por la verdad vacía:
+          no hay ningún cónyuge que no sea de una casa rica.
     answer: "true: all sobre una colección vacía es verdadero."
     explanation: |
       Es la verdad vacía de la lógica: "todos los elementos de un conjunto vacío cumplen

@@ -189,6 +189,11 @@ pub struct Exercise {
     pub initial: String,
     pub choices: Vec<String>,
     pub queriable: bool,
+    /// False when the exercise is corrected without Docker, so the UI hides the runner controls.
+    pub evaluator: bool,
+    /// For each choice, why it is wrong. Revealed only in the result of a wrong answer.
+    #[serde(skip)]
+    pub why: Vec<String>,
     #[serde(skip)]
     pub request: Value,
     #[serde(skip)]
@@ -208,14 +213,17 @@ pub fn exercise(db: &Connection, id: i64) -> Result<Exercise> {
         }
     }
     let choices = settings(s("choices")?, json!([]))?;
-    let choices = choices
+    let (choices, why) = choices
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|c| c["value"].as_str().map(String::from))
-        .collect();
+        .filter_map(|c| {
+            let value = c["value"].as_str()?;
+            Some((value.to_string(), c["why"].as_str().unwrap_or("").to_string()))
+        })
+        .unzip();
     let extra = format!("{}\n{}", s("guide_extra")?, s("extra")?);
-    Ok(Exercise {
+    let mut exercise = Exercise {
         name: s("name")?,
         description: markdown(&s("description")?),
         hint: markdown(&s("hint")?),
@@ -234,7 +242,13 @@ pub fn exercise(db: &Connection, id: i64) -> Result<Exercise> {
         initial: s("default_content")?,
         choices,
         queriable: r.get("queriable").map_err(error)?,
+        evaluator: true,
+        why,
         manual: r.get("manual_evaluation").map_err(error)?,
         request: json!({"test":s("test")?,"extra":format!("{}\n",extra.trim()),"locale":s("locale")?,"settings":config,"expectations":expectations,"custom_expectations":format!("{}\n{}",s("custom_expectations")?,s("guide_custom")?),"goal":settings(s("goal")?,Value::Null)?}),
-    })
+    };
+    exercise.evaluator = !exercise.manual
+        && exercise.kind != "Reading"
+        && crate::runner::local_choice(&exercise).is_none();
+    Ok(exercise)
 }

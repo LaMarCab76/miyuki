@@ -22,9 +22,24 @@ exercises:
       ¿Qué devuelve `new B().total()`?
     choices:
       - "60"
-      - "20"
-      - "11"
-      - "15"
+      - option: "20"
+        why: |
+          Es pensar que `super()` ejecuta el `total` de `A` "como si el objeto fuera de clase A",
+          con el `base()` de A: `(1 + 1) * 10`. Pero `super` solo cambia dónde empieza la
+          búsqueda de `total`; adentro, `self` sigue siendo el objeto `B`, y `self.base()` se
+          busca desde `B` y da 5. Queda `(5 + 1) * 10 = 60`.
+      - option: "11"
+        why: |
+          Sale de tomar `super()` como si devolviera solo el `base()` de A (1), multiplicarlo por
+          10 y sumarle el `+ 1` después. Pero `super()` ejecuta el `total` completo de `A`, que ya
+          incluye el `+ 1`, y el resultado recién ahí se multiplica por 10. Además, el `base()`
+          que usa es el de `B` (5), porque `self` sigue siendo `B`: `(5 + 1) * 10 = 60`.
+      - option: "15"
+        why: |
+          Aparece si se mezclan las piezas sin seguir el orden de evaluación, por ejemplo sumando
+          el 5 de `B` y el 10 de la multiplicación. El orden real es: `B.total` llama a
+          `super()`, que corre `self.base() + 1` con `self` = el objeto `B`, o sea `5 + 1 = 6`.
+          Recién ese 6 se multiplica por 10.
     answer: "60"
     hint: |
       `super()` ejecuta el método de la superclase, pero ¿quién es `self` adentro de ese método?
@@ -52,9 +67,24 @@ exercises:
       ¿Qué redefine `Ventus`?
     choices:
       - "Solo potenciaFisica(): override method potenciaFisica() = fuerza + llave.poderMagico()."
-      - "atacarFisicamente(enemigo), copiándolo y cambiando el cálculo de adentro."
-      - "Los dos, para que quede claro que Ventus es distinto."
-      - "Ninguno: se agrega un if (self == ventus) dentro de potenciaFisica()."
+      - option: "atacarFisicamente(enemigo), copiándolo y cambiando el cálculo de adentro."
+        why: |
+          Como el enunciado habla del "ataque físico", parece que hay que redefinir el ataque.
+          Pero lo único distinto es el cálculo de la potencia: copiar `atacarFisicamente` repite
+          toda la lógica del ataque, que es justo lo que marcó la corrección. Si mañana cambia
+          cómo se ataca, habría que acordarse de cambiarlo en dos lugares.
+      - option: "Los dos, para que quede claro que Ventus es distinto."
+        why: |
+          Redefinir de más parece más explícito, pero es código duplicado sin ninguna ganancia.
+          `atacarFisicamente` ya usa `self.potenciaFisica()`, y como `self` es Ventus, el
+          *method lookup* encuentra la versión redefinida sin hacer nada más. Se redefine solo lo
+          mínimo que varía.
+      - option: "Ninguno: se agrega un if (self == ventus) dentro de potenciaFisica()."
+        why: |
+          Evita crear una subclase, pero hace que `Heroe` pregunte quién es en lugar de dejar
+          que el polimorfismo decida. Cada héroe especial nuevo suma otro `if` al mismo método, y
+          la superclase termina conociendo a todos sus casos particulares. Para eso está el
+          `override` en la subclase.
     answer: "Solo potenciaFisica(): override method potenciaFisica() = fuerza + llave.poderMagico()."
     explanation: |
       Es textual de la corrección: *"Se podría haber reimplementado cómo el héroe calcula su

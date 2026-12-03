@@ -12,21 +12,38 @@
   const wrong=await waitFor(()=>document.querySelector('input[name="choice"][value="100"]'));
   wrong.click();
   document.querySelector('[data-action=test]').click();
-  await waitFor(()=>document.querySelector('#result h4')?.textContent==='Revisá tu solución');
+  await waitFor(()=>document.querySelector('#result h4')?.textContent==='Respuesta incorrecta');
+  // A wrong answer explains the chosen option and reveals the correct one with its reasoning.
+  const feedback=document.querySelector('#result').textContent;
+  if(!feedback.includes('Por qué no es correcta') || !feedback.includes('La respuesta correcta') || !feedback.includes('Reasignar')) throw Error('Falta la corrección: '+feedback);
+  if(!document.querySelector('label.option-wrong input[value="100"]') || !document.querySelector('label.option-right input[value="80"]')) throw Error('Faltan las marcas de las opciones');
+  if(!document.querySelector('.exercise-assignment').textContent.includes('Código del enunciado')) throw Error('Falta el código del parcial en el ejercicio');
   document.querySelector('input[name="choice"][value="80"]').click();
   document.querySelector('[data-action=test]').click();
   await waitFor(()=>document.querySelector('#result h4')?.textContent==='Ejercicio resuelto' && document.querySelector('#result').textContent.includes('Reasignar'));
   (await waitFor(()=>document.querySelector('[data-action=guide]'))).click();
   await waitFor(()=>document.querySelector('.progress-listing [data-ex="1104"] .status')?.textContent==='Resuelto');
+  // Choosing without sending and pressing «Siguiente ejercicio» corrects first.
+  (await waitFor(()=>document.querySelector('.progress-listing [data-ex="1101"]'))).click();
+  (await waitFor(()=>document.querySelector('input[name="choice"][value^="La referencia ariel contiene"]'))).click();
+  document.querySelector('[data-action=next]').click();
+  await waitFor(()=>document.querySelector('#result h4')?.textContent==='Respuesta incorrecta');
+  if(!document.querySelector('[data-ex="1101"].danger')) throw Error('La barra no marca el error');
+  document.querySelector('[data-action=next]').click();
+  await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 2'));
+  if(document.querySelector('[data-action=start]')) throw Error('Las preguntas no necesitan Docker');
+  (await waitFor(()=>document.querySelector('[data-action=guide]'))).click();
+  await waitFor(()=>document.querySelector('.progress-listing [data-ex="1101"] .status')?.textContent==='Incorrecto');
   document.querySelector('[data-action=book]').click();
   (await waitFor(()=>document.querySelector('h3 [data-chapter="201"]'))).click();
   (await waitFor(()=>document.querySelector('h4 [data-guide="12"]'))).click();
   (await waitFor(()=>document.querySelector('.progress-listing [data-ex="1202"]'))).click();
-  const cm=await waitFor(()=>document.querySelector('.CodeMirror')?.CodeMirror);
+  const cm=await waitFor(()=>document.querySelector('#solution .CodeMirror')?.CodeMirror);
   if(!cm.getValue().includes('forEach')) throw Error('Falta el código inicial');
   if(cm.getOption('mode')!=='wollok') throw Error('Modo de CodeMirror: '+cm.getOption('mode'));
-  document.querySelector('[data-tab="extra"]').click();
-  if(!document.getElementById('extra').textContent.includes('sinProfesion')) throw Error('Falta la Biblioteca');
+  // The given code stays visible next to the statement, without a tab.
+  const given=document.querySelector('.given-code .CodeMirror')?.CodeMirror;
+  if(!given || !given.getValue().includes('sinProfesion')) throw Error('Falta el código ya cargado');
   // The final is a separate book, reachable from the home page.
   document.querySelector('[data-action=book]').click();
   (await waitFor(()=>document.querySelector('[data-org="3"]'))).click();

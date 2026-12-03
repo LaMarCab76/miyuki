@@ -23,9 +23,24 @@ exercises:
       ¿Cuál es el problema principal?
     choices:
       - "No hay polimorfismo: cada tipo nuevo obliga a modificar este método. Cada paquete debería saber su propio cálculo."
-      - "Usa return en lugar de =."
-      - "Debería comparar con la clase (self.className()) en lugar de un string."
-      - "Ninguno: los if son la forma más declarativa de expresar alternativas."
+      - option: "Usa return en lugar de =."
+        why: |
+          Es un detalle de estilo que salta a la vista, pero no es un problema de diseño. En
+          Wollok, `method x() = expresión` y un método con cuerpo y `return` son equivalentes;
+          acá hay varios `if` con `return`, así que el cuerpo con llaves es válido. El problema
+          real es que el método pregunta el tipo en lugar de usar polimorfismo.
+      - option: "Debería comparar con la clase (self.className()) en lugar de un string."
+        why: |
+          Parece más robusto que un string escrito a mano, pero es el mismo error con otra forma:
+          sigue preguntando "¿de qué tipo sos?" y decidiendo con `if`. Agregar un crucero seguiría
+          obligando a modificar `costoPara`. Lo que hace falta es que `Tren`, `Bote` y los demás
+          entiendan `costoPara(alma)` cada uno a su manera.
+      - option: "Ninguno: los if son la forma más declarativa de expresar alternativas."
+        why: |
+          Una cadena de `if` se lee fácil, y eso la hace parecer declarativa. Pero acá cada `if`
+          elige comportamiento según el tipo del objeto, que es justo lo que resuelve el
+          polimorfismo. Con `if`, cada paquete nuevo obliga a tocar este método; con
+          polimorfismo, es una clase nueva y el código existente no cambia.
     answer: "No hay polimorfismo: cada tipo nuevo obliga a modificar este método. Cada paquete debería saber su propio cálculo."
     explanation: |
       Preguntar el tipo (con un string, un booleano o la clase) y decidir con `if` es lo que el

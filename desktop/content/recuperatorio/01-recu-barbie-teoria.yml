@@ -2,8 +2,12 @@ id: 11
 chapter: 1
 name: "Barbie: diagramas y verdadero o falso"
 description: |
-  Las preguntas teóricas del parcial de las barbies. Todas usan este código:
+  Las preguntas teóricas del parcial de las barbies. Todas usan el código del parcial, que también
+  aparece debajo de cada pregunta.
 
+  Antes de elegir, pensá la justificación. En el examen, un Verdadero sin la justificación
+  correcta no suma.
+context: |
   ```wollok
   class Presidenta {
     var aniosPresidenta = 0
@@ -37,18 +41,31 @@ description: |
   var fiestita = new Fiesta()
   fiestita.agregarInvitado(ariel)
   ```
-
-  Antes de elegir, pensá la justificación. En el examen, un Verdadero sin la justificación
-  correcta no suma.
 exercises:
   - name: "Diagrama dinámico: línea 1"
     description: |
       Después de `var ariel = new Sirena(brillo = 80)`, ¿qué muestra el diagrama dinámico?
     choices:
       - "La referencia ariel apunta a un objeto Sirena nuevo, y su atributo brillo apunta a 80."
-      - "La referencia ariel apunta a la clase Sirena, que ahora tiene brillo 80."
-      - "Un objeto Sirena con brillo 60: el valor de la clase pisa al que se pasa en el new."
-      - "La referencia ariel contiene el número 80."
+      - option: "La referencia ariel apunta a la clase Sirena, que ahora tiene brillo 80."
+        why: |
+          Es tentador pensar que `new Sirena(brillo = 80)` "configura" la clase, como si la
+          clase guardara el estado. Pero la clase es solo el molde: `new` crea un objeto nuevo,
+          y es ese objeto el que tiene su propio atributo `brillo`. En el diagrama dinámico las
+          clases ni siquiera aparecen. Si hicieras otro `new Sirena()`, ese tendría 60, porque
+          la clase no cambió.
+      - option: "Un objeto Sirena con brillo 60: el valor de la clase pisa al que se pasa en el new."
+        why: |
+          Este error aparece cuando se lee `var brillo = 60` como un valor fijo que manda
+          siempre. En realidad es el valor **inicial por defecto**: se usa solo si el `new` no
+          indica otro. Como acá se escribió `brillo = 80`, el objeto nace con su atributo
+          apuntando a 80 y el 60 nunca se usa.
+      - option: "La referencia ariel contiene el número 80."
+        why: |
+          Suena razonable si se confunde la referencia `ariel` con el atributo `brillo`, porque
+          el 80 es lo único "concreto" de la línea. Pero `ariel` apunta al objeto Sirena entero,
+          no a uno de sus atributos. El 80 está un nivel más adentro: es a lo que apunta el
+          atributo `brillo` de esa Sirena.
     answer: "La referencia ariel apunta a un objeto Sirena nuevo, y su atributo brillo apunta a 80."
     hint: |
       En el diagrama dinámico hay referencias (flechas) y objetos (círculos). Las clases no aparecen.
@@ -60,9 +77,25 @@ exercises:
       En el diagrama dinámico, ¿se dibuja a `alan`, aunque la consola nunca lo use?
     choices:
       - "Sí: es un objeto bien conocido. Existe desde que se carga el programa y se lo nombra directamente."
-      - "No: solo aparecen los objetos creados con new."
-      - "No: alan es una clase con una sola instancia, y las clases no se dibujan."
-      - "Sí, pero recién cuando alguien le manda un mensaje."
+      - option: "No: solo aparecen los objetos creados con new."
+        why: |
+          Es fácil pensarlo así porque en la consola todos los objetos se crean con `new`. Pero
+          `object alan` no es una clase: es un objeto bien conocido que el propio programa
+          define, y existe desde que se carga, sin ningún `new`. El diagrama dinámico muestra
+          todos los objetos vivos y sus referencias, y `alan` es uno de ellos, nombrado por su
+          referencia global.
+      - option: "No: alan es una clase con una sola instancia, y las clases no se dibujan."
+        why: |
+          Este error sale de pensar el objeto bien conocido como un "singleton" escrito con una
+          clase. En Wollok `object alan { ... }` no define ninguna clase: define directamente el
+          objeto con su comportamiento. No hay una clase que se omita del diagrama, hay un
+          objeto que sí se dibuja.
+      - option: "Sí, pero recién cuando alguien le manda un mensaje."
+        why: |
+          La idea de que se crea "al usarlo" viene de pensar en una inicialización perezosa. En
+          el modelo de la materia el objeto bien conocido existe desde que se carga el programa,
+          se le mande un mensaje o no. Que la consola nunca lo nombre no cambia que esté vivo y
+          tenga su referencia global `alan`.
     answer: "Sí: es un objeto bien conocido. Existe desde que se carga el programa y se lo nombra directamente."
     explanation: |
       `object alan` define un **objeto bien conocido**: no hay clase ni `new`. Se lo dibuja con
@@ -73,9 +106,24 @@ exercises:
       Después de `fiestita.agregarInvitado(ariel)`, ¿qué contiene la lista `invitados` de fiestita?
     choices:
       - "Una referencia al mismo objeto Sirena al que apunta ariel."
-      - "Una copia del objeto Sirena, con brillo 80."
-      - "La variable ariel."
-      - "Nada: invitados es const, así que la lista no se puede modificar."
+      - option: "Una copia del objeto Sirena, con brillo 80."
+        why: |
+          Es tentador pensar que al pasar `ariel` como argumento se copia el objeto, como cuando
+          se pasan valores en otros lenguajes. En Wollok los parámetros reciben **referencias**:
+          `inv` apunta al mismo objeto que `ariel`, e `invitados.add(inv)` agrega esa misma
+          referencia. No hay copias: si esa Sirena cambiara su brillo, la fiesta lo vería.
+      - option: "La variable ariel."
+        why: |
+          Esto aparece cuando se confunde la referencia con el objeto. En
+          `fiestita.agregarInvitado(ariel)` lo que viaja es el objeto al que apunta `ariel`, no
+          la variable en sí. La lista tiene su propia flecha hacia esa Sirena; por eso, si
+          después se reasigna `ariel`, la lista no se entera.
+      - option: "Nada: invitados es const, así que la lista no se puede modificar."
+        why: |
+          Es la confusión clásica entre referencia constante y objeto inmutable. `const
+          invitados` solo impide reasignar la referencia (`invitados = otraLista`); la lista a
+          la que apunta sigue siendo un objeto mutable. Por eso `invitados.add(inv)` funciona y
+          la lista queda con un elemento.
     answer: "Una referencia al mismo objeto Sirena al que apunta ariel."
     hint: |
       `const` impide reasignar la referencia, no cambiar el objeto al que apunta.
@@ -95,9 +143,24 @@ exercises:
       Suponé que Fiesta tiene el getter `invitados()`. ¿Qué devuelve la segunda línea?
     choices:
       - "80"
-      - "100"
-      - "60"
-      - "Error: ariel ya estaba en la fiesta"
+      - option: "100"
+        why: |
+          Es tentador pensar que, como la Sirena de la fiesta "es" ariel, al reasignar `ariel`
+          cambia también lo que hay en la lista. Pero `ariel = new Sirena(brillo = 100)` solo
+          mueve la flecha `ariel` hacia un objeto nuevo. La lista sigue apuntando a la Sirena
+          original, cuyo `brillo` nadie tocó y sigue en 80.
+      - option: "60"
+        why: |
+          Este número sale de pensar que el objeto vuelve al valor por defecto de la clase, `var
+          brillo = 60`. Nada en el código reinicia a la Sirena original: se creó con `brillo =
+          80` y nadie la modificó. El 60 solo lo tendría una Sirena creada sin indicar brillo.
+      - option: "Error: ariel ya estaba en la fiesta"
+        why: |
+          Suena razonable si se piensa que reasignar `ariel` afecta a la fiesta o que hay alguna
+          validación de duplicados. Pero la primera línea solo cambia la variable `ariel`, sin
+          mandarle ningún mensaje a `fiestita`, y `agregarInvitado` no se vuelve a llamar. La
+          segunda línea es una consulta sobre el primer invitado, que existe y entiende
+          `brillo()`.
     answer: "80"
     explanation: |
       Reasignar `ariel` mueve **esa flecha** a un objeto nuevo. La lista sigue apuntando a la
@@ -108,9 +171,25 @@ exercises:
       **V o F:** En esta solución pueden existir las barbies sin profesión.
     choices:
       - "Verdadero: new Barbie() es una barbie sin profesión, con brillo 0. Pero queda atada a eso: no puede pasar a tener profesión."
-      - "Falso: toda barbie tiene que crearse como Presidenta, Sirena o Astronauta."
-      - "Falso: Barbie no tiene atributos, así que no se puede instanciar."
-      - "Verdadero: cualquier objeto sin atributo profesión es una barbie sin profesión, incluido alan."
+      - option: "Falso: toda barbie tiene que crearse como Presidenta, Sirena o Astronauta."
+        why: |
+          Es tentador leer las tres profesiones como las únicas formas de barbie, porque son las
+          que tienen comportamiento interesante. Pero `Barbie` también es una clase concreta,
+          con `method brillo() = 0`, y nada impide hacer `new Barbie()`. Ese objeto es
+          justamente la barbie sin profesión que pide el enunciado.
+      - option: "Falso: Barbie no tiene atributos, así que no se puede instanciar."
+        why: |
+          Esto aparece cuando se piensa que una clase necesita estado para poder crear objetos.
+          Una clase sin atributos se instancia igual: el objeto tiene comportamiento (`brillo()`
+          devuelve 0) aunque no tenga estado. Lo que impediría instanciarla sería tener un
+          método abstracto, y `Barbie` no tiene ninguno.
+      - option: "Verdadero: cualquier objeto sin atributo profesión es una barbie sin profesión, incluido alan."
+        why: |
+          Es cierto que acá ningún objeto tiene un atributo `profesion`, y de ahí viene la
+          tentación. Pero eso no convierte a cualquier objeto en barbie: `alan` es un invitado
+          más, un objeto bien conocido que no es una barbie. La barbie sin profesión existe
+          porque está la clase `Barbie` y se puede hacer `new Barbie()`, no por la ausencia de
+          un atributo.
     answer: "Verdadero: new Barbie() es una barbie sin profesión, con brillo 0. Pero queda atada a eso: no puede pasar a tener profesión."
     explanation: |
       `Barbie` es una clase concreta con `brillo() = 0`, así que se puede instanciar y cumple el
@@ -120,9 +199,24 @@ exercises:
       **V o F:** Falta que `Presidenta`, `Sirena` y `Astronauta` hereden de `Barbie`.
     choices:
       - "Falso: la herencia no resuelve el problema real (cambiar de profesión) y no hace falta para el polimorfismo. A la fiesta le alcanza con que cada invitado entienda brillo()."
-      - "Verdadero: sin herencia no hay polimorfismo, y la fiesta no podría mandarles brillo()."
-      - "Verdadero: así heredan brillo() = 0 y no hay que repetirlo."
-      - "Falso: en Wollok una clase no puede heredar de una clase concreta."
+      - option: "Verdadero: sin herencia no hay polimorfismo, y la fiesta no podría mandarles brillo()."
+        why: |
+          Es la idea que traen los lenguajes con tipado estático, donde para tratar igual a dos
+          objetos tienen que compartir un tipo. Wollok tiene tipado dinámico: la fiesta le manda
+          `brillo()` a cada invitado y alcanza con que el objeto entienda ese mensaje. `alan` no
+          hereda de nadie y es tan polimórfico con una Sirena como cualquier barbie.
+      - option: "Verdadero: así heredan brillo() = 0 y no hay que repetirlo."
+        why: |
+          Suena a reutilización, pero fijate el código: `Presidenta`, `Sirena` y `Astronauta`
+          definen cada una su propio `brillo()`, así que no hay nada que heredar de `Barbie`. Y
+          aunque heredaran, el problema real seguiría: un objeto no cambia de clase, así que una
+          Presidenta nunca podría volverse Astronauta.
+      - option: "Falso: en Wollok una clase no puede heredar de una clase concreta."
+        why: |
+          Llega a Falso, pero por una regla que no existe: en Wollok se puede heredar de una
+          clase concreta (`class Sirena inherits Barbie` sería válido aunque `Barbie` tenga
+          `brillo() = 0`). La herencia sobra por otros motivos: el polimorfismo no la necesita y
+          no resuelve el cambio de profesión.
     answer: "Falso: la herencia no resuelve el problema real (cambiar de profesión) y no hace falta para el polimorfismo. A la fiesta le alcanza con que cada invitado entienda brillo()."
     hint: |
       ¿Qué necesita la fiesta de sus invitados? ¿alan hereda de algo?
@@ -136,9 +230,24 @@ exercises:
       **V o F:** En esta solución hay clases abstractas.
     choices:
       - "Falso: ninguna clase tiene métodos abstractos (sin cuerpo). Barbie define brillo() = 0 y se puede instanciar."
-      - "Verdadero: Barbie es abstracta porque representa la idea general de las otras."
-      - "Verdadero: Presidenta, Sirena y Astronauta son abstractas porque no tienen constructor."
-      - "Falso: en Wollok no existen las clases abstractas."
+      - option: "Verdadero: Barbie es abstracta porque representa la idea general de las otras."
+        why: |
+          Es tentador usar "abstracto" en el sentido cotidiano de "general". En Wollok tiene una
+          definición técnica: una clase con al menos un método sin cuerpo. `Barbie` define
+          `method brillo() = 0`, con cuerpo, y se puede hacer `new Barbie()`; además ninguna
+          clase hereda de ella, así que en el código tampoco es la generalización de nada.
+      - option: "Verdadero: Presidenta, Sirena y Astronauta son abstractas porque no tienen constructor."
+        why: |
+          Esto viene de pensar en lenguajes donde se escriben constructores explícitos. En
+          Wollok las clases no necesitan declarar un constructor: `new Sirena(brillo = 80)`
+          inicializa los atributos por nombre y alcanza. Ninguna de las tres tiene métodos sin
+          cuerpo, así que las tres son concretas.
+      - option: "Falso: en Wollok no existen las clases abstractas."
+        why: |
+          Llega a Falso, pero por una razón incorrecta. Wollok sí tiene clases abstractas:
+          alcanza con declarar un método sin cuerpo, como `method brillo()`, para que la clase
+          ya no se pueda instanciar. En esta solución no hay ninguna porque todos los métodos
+          tienen implementación.
     answer: "Falso: ninguna clase tiene métodos abstractos (sin cuerpo). Barbie define brillo() = 0 y se puede instanciar."
     explanation: |
       En Wollok una clase es abstracta cuando tiene al menos un **método abstracto**:
@@ -150,9 +259,24 @@ exercises:
       **V o F:** Con esta solución una barbie puede cambiar de profesión.
     choices:
       - "Falso: la profesión es la clase del objeto, y un objeto no cambia de clase. Crear otro objeto pierde la identidad. Hace falta composición: la barbie tiene una profesión."
-      - "Verdadero: alcanza con hacer ariel = new Presidenta()."
-      - "Falso: porque las clases no tienen setters."
-      - "Verdadero: se puede agregar a Sirena un método que devuelva una Presidenta."
+      - option: "Verdadero: alcanza con hacer ariel = new Presidenta()."
+        why: |
+          Es tentador porque después de esa línea `ariel` "es" una Presidenta. Pero eso crea un
+          **objeto nuevo** y mueve la flecha `ariel`: la Sirena original sigue igual y sigue en
+          la lista de `fiestita`. La barbie no cambió de profesión; se perdió su identidad, como
+          en la pregunta de reasignación.
+      - option: "Falso: porque las clases no tienen setters."
+        why: |
+          Llega a Falso, pero la razón no es esa: agregar setters no arreglaría nada. La
+          profesión no es un atributo que se pueda setear, es la clase del objeto, y un objeto
+          nunca cambia de clase. La salida es composición: que la barbie tenga un atributo
+          `profesion`, y ahí sí un setter tiene sentido.
+      - option: "Verdadero: se puede agregar a Sirena un método que devuelva una Presidenta."
+        why: |
+          Suena a solución porque parece "convertir" una Sirena en Presidenta. Pero ese método
+          devuelve **otro objeto**: la Sirena que está en la fiesta sigue siendo Sirena, y
+          habría que reemplazar a mano cada referencia que apunta a ella. Es el mismo problema
+          de identidad que con `ariel = new Presidenta()`.
     answer: "Falso: la profesión es la clase del objeto, y un objeto no cambia de clase. Crear otro objeto pierde la identidad. Hace falta composición: la barbie tiene una profesión."
     hint: |
       Volvé a la pregunta de identidad: ¿qué pasa con la fiesta si se crea un objeto nuevo?
@@ -176,9 +300,25 @@ exercises:
       **V o F:** Debería lanzarse una excepción en `agregarInvitado(inv)`.
     choices:
       - "Verdadero: si no se admite al invitado, el método termina bien sin hacer nada y quien lo llamó no se entera. Hay que cortar el flujo con una excepción."
-      - "Falso: alcanza con el if; el invitado simplemente no entra."
-      - "Falso: es mejor devolver false y que quien llama decida."
-      - "Verdadero: todo método que tiene un if tiene que lanzar una excepción."
+      - option: "Falso: alcanza con el if; el invitado simplemente no entra."
+        why: |
+          Es tentador porque el resultado parece correcto: la lista no se modifica. El problema
+          es que el método termina "bien" y quien lo llamó cree que el invitado entró. Una orden
+          que no se puede cumplir tiene que avisarlo cortando el flujo con una excepción, no
+          fallar en silencio.
+      - option: "Falso: es mejor devolver false y que quien llama decida."
+        why: |
+          Esto aparece cuando se trae el estilo de códigos de error. `agregarInvitado` es una
+          orden (produce un efecto); si además devuelve true o false, mezcla efecto con
+          consulta. Y nada obliga a quien llama a mirar ese booleano, así que el error puede
+          seguir pasando desapercibido; una excepción, en cambio, corta el flujo aunque nadie la
+          espere.
+      - option: "Verdadero: todo método que tiene un if tiene que lanzar una excepción."
+        why: |
+          Llega a Verdadero, pero con una regla que no existe: un `if` puede ser perfectamente
+          válido, por ejemplo en una consulta que elige entre dos valores. La excepción va acá
+          porque `agregarInvitado` es una orden que, cuando `self.admite(inv)` da false, no se
+          cumple y nadie se entera.
     answer: "Verdadero: si no se admite al invitado, el método termina bien sin hacer nada y quien lo llamó no se entera. Hay que cortar el flujo con una excepción."
     explanation: |
       Es un error silencioso: la orden "agregá este invitado" no se cumplió y nadie lo sabe. En
@@ -203,9 +343,25 @@ exercises:
       **V o F:** El método `esEpica()` tiene problemas de declaratividad.
     choices:
       - "Verdadero: recorre con forEach y pisa una variable bandera. Con invitados.all({ inv => inv.brillo() > 50 }) se dice qué se quiere. Además, con < 50 una fiesta con alguien de brillo 50 queda épica."
-      - "Falso: funciona, y por eso es declarativo."
-      - "Falso: forEach recibe un bloque, es orden superior, así que ya es declarativo."
-      - "Verdadero: el problema es usar return; los métodos con = son los declarativos."
+      - option: "Falso: funciona, y por eso es declarativo."
+        why: |
+          Es tentador confundir "funciona" con "es declarativo", pero son cosas distintas: un
+          código puede andar y estar escrito de forma imperativa. Y acá ni siquiera funciona del
+          todo: con `< 50`, una fiesta con alguien de brillo exactamente 50 queda épica, cuando
+          el enunciado pide **más de** 50. Declarativo es decir qué se quiere (`all`) en vez de
+          cómo calcularlo paso a paso con una bandera.
+      - option: "Falso: forEach recibe un bloque, es orden superior, así que ya es declarativo."
+        why: |
+          Usar orden superior no garantiza declaratividad. Lo que importa es qué hace el bloque:
+          acá el bloque de `forEach` produce un efecto, pisar la variable `epica`, y el
+          algoritmo sigue siendo "recorré y apagá la bandera". `invitados.all({ inv =>
+          inv.brillo() > 50 })` expresa directamente la condición.
+      - option: "Verdadero: el problema es usar return; los métodos con = son los declarativos."
+        why: |
+          Llega a Verdadero, pero por un motivo de sintaxis. `method x() = expr` es solo un
+          atajo de `method x() { return expr }` y no cambia nada de fondo. El problema está en
+          el `forEach` con la variable bandera `epica`, y en el `< 50` que se equivoca en el
+          borde.
     answer: "Verdadero: recorre con forEach y pisa una variable bandera. Con invitados.all({ inv => inv.brillo() > 50 }) se dice qué se quiere. Además, con < 50 una fiesta con alguien de brillo 50 queda épica."
     explanation: |
       `forEach` es para **efectos** (ordenar algo a cada elemento). Para preguntar se usan los
@@ -221,9 +377,24 @@ exercises:
       existente.
     choices:
       - "Verdadero: agregarInvitado ya delega en self.admite(inv). Cada fiesta es una subclase que redefine admite(inv), y agregarInvitado no se toca."
-      - "Falso: hay que agregar un if por cada tipo de fiesta dentro de agregarInvitado."
-      - "Falso: cada invitado tiene que saber a qué tipo de fiesta va."
-      - "Verdadero: los requisitos se pueden validar desde la consola antes de agregar."
+      - option: "Falso: hay que agregar un if por cada tipo de fiesta dentro de agregarInvitado."
+        why: |
+          Es la solución que primero se le ocurre a cualquiera, y justamente la que este diseño
+          evita. `agregarInvitado` ya delega la decisión en `self.admite(inv)`: con subclases
+          que redefinen `admite(inv)`, el polimorfismo elige la versión correcta sin ifs.
+          Agregar ifs obligaría a tocar el código existente con cada fiesta nueva.
+      - option: "Falso: cada invitado tiene que saber a qué tipo de fiesta va."
+        why: |
+          Esto aparece cuando se pone la responsabilidad en el lugar equivocado. Los requisitos
+          son de la fiesta (su brillo mínimo, su cupo, si es vip), así que es la fiesta la que
+          decide en `admite(inv)`. El invitado solo tiene que responder mensajes como `brillo()`
+          o `esFashion()`, sin saber a dónde va.
+      - option: "Verdadero: los requisitos se pueden validar desde la consola antes de agregar."
+        why: |
+          Llega a Verdadero, pero sacando la regla de dominio del modelo. Si la validación vive
+          en la consola, nada impide llamar a `agregarInvitado` sin validar, y cada uso tendría
+          que repetirla. La extensión correcta está dentro del modelo: subclases de `Fiesta` que
+          redefinen `admite(inv)`.
     answer: "Verdadero: agregarInvitado ya delega en self.admite(inv). Cada fiesta es una subclase que redefine admite(inv), y agregarInvitado no se toca."
     explanation: |
       `agregarInvitado` es un **método plantilla** (template method): define el algoritmo
@@ -239,9 +410,24 @@ exercises:
       ¿Se puede agregar este requerimiento **sin modificar el código existente**?
     choices:
       - "Sí: la fiesta solo les manda mensajes a sus invitados. Un Grupo que entienda brillo() y esFashion() es polimórfico con una barbie, y en la lista ocupa un lugar: cuenta como 1."
-      - "No: la fiesta necesita otra lista para los grupos."
-      - "No: hay que cambiar el cupo para que cuente a los integrantes."
-      - "Sí, pero solo si Grupo hereda de Barbie."
+      - option: "No: la fiesta necesita otra lista para los grupos."
+        why: |
+          Es tentador pensar que un grupo es "otra cosa" y merece su propio lugar. Pero la
+          fiesta solo les manda `brillo()` y `esFashion()` a sus invitados, sin preguntarles qué
+          son. Si `Grupo` entiende esos mensajes, entra en la misma lista `invitados` y la
+          fiesta no nota la diferencia.
+      - option: "No: hay que cambiar el cupo para que cuente a los integrantes."
+        why: |
+          Este error viene de pensar que el cupo cuenta personas físicas. El enunciado dice lo
+          contrario: el grupo cuenta como **una sola persona**. Como el grupo ocupa un único
+          elemento de `invitados`, el cupo (que mira la cantidad de invitados de la lista) ya lo
+          cuenta como 1 sin cambiar nada.
+      - option: "Sí, pero solo si Grupo hereda de Barbie."
+        why: |
+          Es la misma confusión que en la pregunta de herencia: creer que el polimorfismo
+          necesita una superclase común. Con tipado dinámico alcanza con que `Grupo` entienda
+          `brillo()` y `esFashion()`. Además un grupo no es una barbie, y `alan` ya demuestra
+          que se puede ser invitado sin heredar de nadie.
     answer: "Sí: la fiesta solo les manda mensajes a sus invitados. Un Grupo que entienda brillo() y esFashion() es polimórfico con una barbie, y en la lista ocupa un lugar: cuenta como 1."
     hint: |
       La nota al margen del parcial lo dice: "grupo es un individuo".

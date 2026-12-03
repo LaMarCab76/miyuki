@@ -20,9 +20,24 @@ exercises:
       **V o F:** `f` no termina si se le pasan listas infinitas.
     choices:
       - "Falso: por evaluación diferida, head solo necesita el primer par. Solo no termina si la lista de números de ese primer par es infinita, porque sum la necesita entera."
-      - "Verdadero: map recorre toda la lista antes de que head pueda tomar el primero."
-      - "Verdadero: Haskell evalúa primero los argumentos."
-      - "Falso: sum termina siempre, porque corta cuando pasa 15."
+      - option: "Verdadero: map recorre toda la lista antes de que head pueda tomar el primero."
+        why: |
+          Es tentador imaginar que `map snd` tiene que terminar de transformar toda la lista antes
+          de pasársela a `head`, como pasaría con evaluación ansiosa. En Haskell la evaluación es
+          diferida: `head` pide un solo elemento, y `map` produce `snd` del primer par sin mirar el
+          resto. Por eso la lista de pares puede ser infinita sin problema.
+      - option: "Verdadero: Haskell evalúa primero los argumentos."
+        why: |
+          Eso describe la evaluación ansiosa (*eager*) de la mayoría de los lenguajes, no la de
+          Haskell. Acá un argumento se evalúa recién cuando hace falta, y solo en la medida
+          necesaria: `head` fuerza un único elemento de `map snd`. Lo único que puede colgarse es
+          `sum`, si la lista de números del primer par es infinita.
+      - option: "Falso: sum termina siempre, porque corta cuando pasa 15."
+        why: |
+          Acierta con el "Falso", pero por un motivo equivocado: confunde `sum` con `(>15)`. `sum`
+          no sabe nada del 15; tiene que recorrer **toda** la lista para dar un resultado, y recién
+          después `(>15)` compara. Si la lista de números del primer par es infinita, `sum` no
+          termina, así que sí hay un escenario en el que `f` se cuelga.
     answer: "Falso: por evaluación diferida, head solo necesita el primer par. Solo no termina si la lista de números de ese primer par es infinita, porque sum la necesita entera."
     explanation: |
       Con evaluación diferida (*lazy*), cada función pide solo lo que necesita. `head . map snd`
@@ -47,9 +62,26 @@ exercises:
       ¿Qué pasa con `mejorMedicamentoPara varicela`?
     choices:
       - "No termina: la amoxicilina se descarta enseguida, pero bicarbonato filtra infinitos \"picazon\" y nunca produce un elemento ni llega al final."
-      - "No termina, por culpa de la amoxicilina: tiene que recorrer toda la lista infinita."
-      - "Devuelve bicarbonato, porque cura la picazón."
-      - "Error de tipos: no se puede comparar una lista infinita con []."
+      - option: "No termina, por culpa de la amoxicilina: tiene que recorrer toda la lista infinita."
+        why: |
+          Parece razonable que cualquier medicamento aplicado a una lista infinita la tenga que
+          recorrer entera (y es lo que dice la resolución que circula). Pero `amoxicilina varicela`
+          es `filter (/= "infeccion")` sobre infinitos `"picazon"`: el primer elemento ya pasa, y
+          `== []` solo necesita ver que hay un primer elemento para dar `False`. `find` la descarta
+          enseguida; el que se cuelga es `bicarbonato`.
+      - option: "Devuelve bicarbonato, porque cura la picazón."
+        why: |
+          Pensado desde el dominio, el bicarbonato es justo el remedio para la picazón, así que
+          parece la respuesta obvia. Pero para devolverlo, `find` necesita que
+          `bicarbonato varicela == []` dé `True`, y eso exige llegar al final de la lista.
+          `filter (/= "picazon")` sobre `repeat "picazon"` descarta elementos para siempre: nunca
+          produce uno ni llega al final, así que la comparación nunca da resultado.
+      - option: "Error de tipos: no se puede comparar una lista infinita con []."
+        why: |
+          Acá se mezcla un problema de ejecución (no terminar) con uno de tipos. Una lista infinita
+          tiene el mismo tipo que cualquier otra: `repeat "picazon" :: [String]`, y `[String]` es
+          instancia de `Eq`, así que `medicamento sintomas == []` tipa. El chequeo de tipos ocurre
+          antes de ejecutar y no sabe si una lista es infinita.
     answer: "No termina: la amoxicilina se descarta enseguida, pero bicarbonato filtra infinitos \"picazon\" y nunca produce un elemento ni llega al final."
     explanation: |
       `amoxicilina varicela` produce `"picazon" : ...` de inmediato, y para `== []` alcanza con
@@ -66,9 +98,23 @@ exercises:
       ¿Cuál es el tipo más general de `cura`?
     choices:
       - "cura :: Eq a => a -> [a] -> [a]"
-      - "cura :: String -> [String] -> [String]"
-      - "cura :: a -> [a] -> [a]"
-      - "cura :: Eq a => a -> [a] -> Bool"
+      - option: "cura :: String -> [String] -> [String]"
+        why: |
+          Es el tipo con el que se usa en el ejercicio (síntomas como `String`), y por eso tienta.
+          Pero en `cura` no hay nada que exija strings: lo único que se hace con los elementos es
+          compararlos con `/=`. El tipo más general es `Eq a => a -> [a] -> [a]`, y este es solo un
+          caso particular.
+      - option: "cura :: a -> [a] -> [a]"
+        why: |
+          La forma está bien (es la aplicación parcial de `filter`), pero falta la restricción.
+          `(/= sintoma)` usa `/=`, que pertenece a la clase `Eq`, así que `a` no puede ser cualquier
+          tipo: tiene que poder compararse. Sin `Eq a =>` se podría pasar, por ejemplo, una lista de
+          funciones, que no se pueden comparar; por eso esa firma no compila.
+      - option: "cura :: Eq a => a -> [a] -> Bool"
+        why: |
+          Fijate que confunde el tipo del criterio con el de `filter`: `(/= sintoma)` devuelve
+          `Bool`, pero `filter :: (a -> Bool) -> [a] -> [a]` devuelve la lista filtrada. Entonces
+          `filter (/= sintoma)` es `[a] -> [a]`: la lista sin los elementos iguales a `sintoma`.
     answer: "cura :: Eq a => a -> [a] -> [a]"
     explanation: |
       `(/= sintoma)` exige `Eq`. `filter` con un solo argumento devuelve una función
@@ -88,11 +134,33 @@ exercises:
       ¿Qué pasa con `f`?
     choices:
       - "No tipa: any espera una función como primer argumento y destino es un dato. Se corrige con any ($ destino) requisitos o any (\\r -> r destino) requisitos."
-      - "Tipa y funciona: elige los destinos que cumplen algún requisito."
-      - "No tipa porque any no acepta listas de funciones."
-      - "Tipa, pero no termina con listas infinitas de destinos."
+      - option: "Tipa y funciona: elige los destinos que cumplen algún requisito."
+        why: |
+          Leído en castellano ("algún requisito se cumple para el destino") suena bien, pero los
+          argumentos de `any` están al revés. `any` espera primero el criterio (una función
+          `a -> Bool`) y después la lista: `any destino requisitos` trata al destino como función y a
+          los requisitos como datos. Con `requisitos = alguien` (funciones) y destinos que son
+          datos, no tipa.
+      - option: "No tipa porque any no acepta listas de funciones."
+        why: |
+          El "no tipa" es correcto, pero el motivo no. `any` acepta listas de cualquier tipo,
+          también de funciones: `any ($ destino) requisitos` recorre la lista de requisitos sin
+          problema. El error es el orden de los argumentos: el primero tiene que ser la función que
+          se aplica a cada elemento, y `destino` no es una función.
+      - option: "Tipa, pero no termina con listas infinitas de destinos."
+        why: |
+          Mezcla dos preguntas distintas: si tipa y si termina. Primero, no tipa:
+          `any destino requisitos` usa al destino como criterio y a los requisitos como lista. Y
+          aunque se corrija, `filter` sobre una lista infinita no es un problema en sí mismo: con
+          evaluación diferida va produciendo los destinos que cumplen a medida que se piden.
     answer: "No tipa: any espera una función como primer argumento y destino es un dato. Se corrige con any ($ destino) requisitos o any (\\r -> r destino) requisitos."
     explanation: |
+      `any :: (a -> Bool) -> [a] -> Bool` recibe primero el criterio y después la lista, pero acá
+      el "criterio" es `destino` (un dato) y la lista son los requisitos (funciones). Ojo con el
+      detalle: sin firmas, `f` sola compila, porque Haskell infiere que `destino` es una función;
+      el error aparece al usarla con `alguien` y destinos reales, o con la firma
+      `f :: [Destino -> Bool] -> Destino -> Bool`.
+
       `($ destino)` es la aplicación parcial de `$`: "aplicar a destino". Y sobre el nombre `f`:
       una función así es **poco expresiva** (el nombre no dice nada), aunque sea declarativa. La
       expresividad y la declaratividad son criterios **distintos**.
@@ -109,9 +177,24 @@ exercises:
       ¿Cuál es el problema?
     choices:
       - "Marca no está ligada antes del forall: para cada producto puede ser una marca distinta, así que todos los clientes resultan obsesivos."
-      - "No es inversible en C."
-      - "El forall necesita un findall adentro."
-      - "Ninguno: el forall exige que todos los productos sean de la misma Marca."
+      - option: "No es inversible en C."
+        why: |
+          Es el error más común con `forall`, así que es fácil sospechar de eso. Pero acá
+          `cliente(C)` aparece antes del `forall` y genera `C`: la consulta `obsesivo(C)` con `C`
+          libre funciona. La variable que nadie liga antes es otra: `Marca`.
+      - option: "El forall necesita un findall adentro."
+        why: |
+          Puede parecer que, para revisar todos los productos, primero hay que juntarlos en una
+          lista. Pero `forall(Antecedente, Consecuente)` ya recorre todas las soluciones del
+          antecedente y verifica el consecuente para cada una, sin listas. El problema es que
+          `Marca` está libre, y un `findall` no lo arregla.
+      - option: "Ninguno: el forall exige que todos los productos sean de la misma Marca."
+        why: |
+          Leído como fórmula lógica parece que `Marca` es una sola para todos, pero el `forall` no
+          funciona así. Equivale a `not((compro(C, P), not(marca(P, Marca))))`, y una variable que
+          no está ligada antes se liga de nuevo en cada prueba: para un producto vale una marca y
+          para otro, otra. Así, `marca(P, Marca)` se cumple para cualquier producto con alguna
+          marca, y todos los clientes resultan obsesivos.
     answer: "Marca no está ligada antes del forall: para cada producto puede ser una marca distinta, así que todos los clientes resultan obsesivos."
     explanation: |
       Una variable que no está ligada **antes** del `forall` se liga de nuevo en cada prueba del
@@ -132,9 +215,22 @@ exercises:
       ¿Qué responde `rockera(42)`?
     choices:
       - "true: no hay temas de 42 que no sean rock, así que la lista está vacía. Falta un generador como toca(_, Banda) antes."
-      - "false: 42 no es una banda."
-      - "Error: 42 no es un átomo."
-      - "No termina."
+      - option: "false: 42 no es una banda."
+        why: |
+          Por universo cerrado uno esperaría `false`, ya que la base no dice nada de `42`. Pero la
+          regla nunca pregunta si `42` es una banda: el `findall` busca temas de `42` que no sean
+          rock, no encuentra ninguno y arma `[]`. Como `length([], 0)` es verdadero, la respuesta es
+          `true`. El universo cerrado hace fallar a `toca(Tema, 42)`, no a la conclusión.
+      - option: "Error: 42 no es un átomo."
+        why: |
+          Viene de pensar con tipos, como en Haskell. Prolog no chequea tipos: `42` es un término
+          válido y simplemente no unifica con ningún hecho de `toca`. No hay error: el `findall`
+          da `[]` y `length([], 0)` es verdadero.
+      - option: "No termina."
+        why: |
+          `findall` puede sonar a "buscar para siempre", pero recorre las soluciones de una consulta
+          sobre una base finita y termina. Con `Banda = 42` no hay ninguna solución, así que
+          devuelve `[]` enseguida, y `length([], 0)` da `true`.
     answer: "true: no hay temas de 42 que no sean rock, así que la lista está vacía. Falta un generador como toca(_, Banda) antes."
     explanation: |
       Además, `rockera(B)` con la variable libre da `false`: el `findall` junta los temas no rock
@@ -153,9 +249,23 @@ exercises:
       ¿Qué pasa con la consulta `laPasoMal(P)`?
     choices:
       - "Da false: el not se prueba con P libre, y como alguien disfrutó algo, falla. Hay que generar P antes: subioA(P, _)."
-      - "Devuelve todas las personas que no disfrutaron nada."
-      - "Error: not no puede recibir dos condiciones."
-      - "Da true para todas las personas de la base."
+      - option: "Devuelve todas las personas que no disfrutaron nada."
+        why: |
+          Es lo que uno querría que hiciera, y por eso tienta. Pero `not` no liga variables: solo
+          dice si su consulta tiene o no alguna solución. Con `P` libre,
+          `subioA(P, J), disfruto(P, J)` tiene solución si **alguien** disfrutó algo; entonces el
+          `not` falla y la consulta da `false`, sin devolver a nadie.
+      - option: "Error: not no puede recibir dos condiciones."
+        why: |
+          La duda es lógica, porque `not` recibe un solo argumento. Para eso están los dobles
+          paréntesis: `(subioA(P, J), disfruto(P, J))` es **un** término (una conjunción), y `not`
+          lo acepta sin problema. No hay error; el problema es que `P` llega libre.
+      - option: "Da true para todas las personas de la base."
+        why: |
+          Supone que el `not` se prueba persona por persona, pero nadie genera `P` antes. Con `P`
+          libre, el `not` pregunta si existe alguien que subió a un juego y lo disfrutó; como
+          existe, falla y da `false`. Incluso en una base donde nadie disfrutó nada, daría un único
+          `true` sin ligar `P`, no una respuesta por persona.
     answer: "Da false: el not se prueba con P libre, y como alguien disfrutó algo, falla. Hay que generar P antes: subioA(P, _)."
     explanation: |
       `not` y `forall` **no ligan** variables: solo pueden responder sí o no. Para que el
@@ -168,9 +278,23 @@ exercises:
       disfrutado. ¿Qué hay que agregar para expresar que Brunilda **no** lo disfrutó?
     choices:
       - "Nada: por el principio de universo cerrado, lo que no está en la base (ni se deduce) es falso."
-      - "El hecho no(disfruto(brunilda, simulador(simpsons)))."
-      - "El hecho disfruto(brunilda, simulador(simpsons), false)."
-      - "Una regla con not que lo excluya."
+      - option: "El hecho no(disfruto(brunilda, simulador(simpsons)))."
+        why: |
+          Escribir la negación como un hecho parece lo natural, pero en Prolog `no(...)` es un
+          predicado más, `no/1`, sin ningún significado especial. No cambia lo que responde
+          `disfruto(brunilda, simulador(simpsons))`, que ya da `false` por universo cerrado. En la
+          base solo se escribe lo que es verdadero.
+      - option: "El hecho disfruto(brunilda, simulador(simpsons), false)."
+        why: |
+          Se parece a modelar con un booleano, como se haría en otro paradigma. Pero `disfruto/3` es
+          un predicado distinto de `disfruto/2`: la consulta `disfruto(brunilda, simulador(simpsons))`
+          no lo usa y sigue dando `false` por universo cerrado. Además, obligaría a reescribir todas
+          las consultas para tener en cuenta ese tercer argumento.
+      - option: "Una regla con not que lo excluya."
+        why: |
+          Parece que hay que "decirle" a Prolog que algo es falso. Pero las cláusulas afirman
+          cuándo algo es verdadero; lo falso no se declara. Y no hace falta: como
+          `disfruto(brunilda, simulador(simpsons))` no está en la base ni se deduce, ya es falso.
     answer: "Nada: por el principio de universo cerrado, lo que no está en la base (ni se deduce) es falso."
     explanation: |
       En Prolog no se escriben hechos negativos. El universo cerrado también explica respuestas
@@ -184,9 +308,26 @@ exercises:
       polimorfismo en cada paradigma?
     choices:
       - "Funcional: preferencias como funciones Videojuego -> Bool, que se usan igual. Objetos: jugadores que entienden el mismo mensaje. Lógico: functores distintos (desarrolladora(nintendo), genero(plataformas)) con una cláusula de cumple por cada uno."
-      - "Solo en objetos, porque el polimorfismo requiere mensajes."
-      - "Funcional: con type classes. Objetos: con herencia. Lógico: no existe."
-      - "En los tres, con if o guardas que preguntan qué jugador es."
+      - option: "Solo en objetos, porque el polimorfismo requiere mensajes."
+        why: |
+          Como el polimorfismo se suele enseñar con mensajes, es fácil atarlo a objetos. Pero la
+          idea es más general: código que usa cosas distintas de la misma forma, sin saber cuál es
+          cada una. En funcional, `all (any (\p -> p juego)) jugadores` aplica funciones distintas
+          sin distinguirlas; en lógico, `cumple(Pref, Juego)` tiene una cláusula por functor y el
+          `forall` que lo usa no cambia.
+      - option: "Funcional: con type classes. Objetos: con herencia. Lógico: no existe."
+        why: |
+          Mezcla mecanismos reales con lo que pide el ejercicio. Las type classes son una forma de
+          polimorfismo en Haskell, pero acá no hacen falta: las preferencias son funciones
+          `Videojuego -> Bool` y se usan todas igual. En objetos alcanza con que los jugadores
+          entiendan el mismo mensaje, sin herencia. Y en lógico sí existe: functores distintos que
+          el mismo predicado `cumple` sabe tratar.
+      - option: "En los tres, con if o guardas que preguntan qué jugador es."
+        why: |
+          Es la solución que sale primero, pero es justamente lo contrario del polimorfismo. Si el
+          código pregunta "¿es Juan o es María?", cada jugador nuevo obliga a agregar un caso. Con
+          polimorfismo, el código que usa las preferencias no sabe de quién son: cada una sabe
+          evaluar el juego por su cuenta.
     answer: "Funcional: preferencias como funciones Videojuego -> Bool, que se usan igual. Objetos: jugadores que entienden el mismo mensaje. Lógico: functores distintos (desarrolladora(nintendo), genero(plataformas)) con una cláusula de cumple por cada uno."
     explanation: |
       Polimorfismo es **tratar distinto cosas distintas con el mismo código que las usa**. En
@@ -203,9 +344,22 @@ exercises:
       ¿Cuál es la diferencia central?
     choices:
       - "En funcional no hay efecto: map devuelve pollos nuevos y los originales no cambian. En objetos los mismos pollos cambian su estado, y por eso se usa forEach."
-      - "Ninguna: los dos modifican la lista de pollos."
-      - "En objetos no hay efecto porque forEach devuelve una lista nueva."
-      - "En funcional los pollos cambian, pero la lista no."
+      - option: "Ninguna: los dos modifican la lista de pollos."
+        why: |
+          Se ven parecidos (los dos recorren los pollos y les aplican la vacuna), pero `map` no
+          modifica nada: devuelve una lista **nueva** con pollos nuevos, y `pollos` queda igual. En
+          objetos tampoco cambia la lista en sí: lo que cambia es el estado de cada pollo que recibe
+          `aplicar`.
+      - option: "En objetos no hay efecto porque forEach devuelve una lista nueva."
+        why: |
+          Confunde `forEach` con `map`. En Wollok, `forEach` no devuelve una lista: existe
+          justamente para producir un efecto sobre cada elemento. Acá cada `vacuna.aplicar(p)`
+          cambia el estado de un pollo, y ese cambio lo ve cualquiera que conozca a ese pollo.
+      - option: "En funcional los pollos cambian, pero la lista no."
+        why: |
+          Es la intuición de objetos trasladada a funcional. En Haskell no hay asignación ni estado
+          mutable: `vacuna` recibe un pollo y devuelve **otro**, y `map` arma una lista nueva con esos
+          resultados. Ni la lista original ni sus pollos cambian.
     answer: "En funcional no hay efecto: map devuelve pollos nuevos y los originales no cambian. En objetos los mismos pollos cambian su estado, y por eso se usa forEach."
     explanation: |
       En funcional, un medicamento es una transformación `Pollo -> Pollo`
@@ -218,9 +372,23 @@ exercises:
       piensa esto en cada paradigma?
     choices:
       - "En objetos: composición; el objeto conserva su identidad y cambia a qué plan apunta. En funcional no hay estado: se construye una línea nueva con otro plan."
-      - "En los tres paradigmas se resuelve con herencia."
-      - "En objetos se crea una línea nueva de otra clase, igual que en funcional."
-      - "En funcional se modifica el campo plan de la línea original."
+      - option: "En los tres paradigmas se resuelve con herencia."
+        why: |
+          Como hay "tipos de plan", la herencia parece la herramienta natural. Pero la herencia es
+          estática: un objeto no cambia de clase en ejecución, y ni funcional ni lógico tienen
+          herencia. Para cambiar de plan conservando los datos, en objetos se usa composición: la
+          línea apunta a un objeto plan que se puede reemplazar.
+      - option: "En objetos se crea una línea nueva de otra clase, igual que en funcional."
+        why: |
+          Sería una manera de "cambiar de clase", pero así se pierde la **identidad**: la línea
+          nueva es otro objeto, y quienes conocían a la anterior siguen apuntando a la vieja. En
+          objetos, la misma línea cambia su referencia al plan. Construir un valor nuevo es lo propio
+          de funcional, donde no hay identidad ni estado.
+      - option: "En funcional se modifica el campo plan de la línea original."
+        why: |
+          La sintaxis `linea { plan = otro }` parece una asignación, pero no lo es: construye un
+          valor **nuevo**, igual a `linea` salvo por el plan. La línea original no cambia, porque en
+          funcional no hay efecto ni estado mutable.
     answer: "En objetos: composición; el objeto conserva su identidad y cambia a qué plan apunta. En funcional no hay estado: se construye una línea nueva con otro plan."
     explanation: |
       La **identidad** y el **estado** son propios de objetos. En funcional,
@@ -231,9 +399,24 @@ exercises:
       ¿Cuál de estas afirmaciones es correcta?
     choices:
       - "Son criterios distintos: un código puede ser declarativo (dice qué, no cómo) y poco expresivo (nombres como f, h o x que no comunican)."
-      - "Son sinónimos: lo declarativo siempre es expresivo."
-      - "Un código con orden superior es siempre más expresivo."
-      - "La expresividad depende de la cantidad de líneas."
+      - option: "Son sinónimos: lo declarativo siempre es expresivo."
+        why: |
+          Como los dos criterios se usan para elogiar código, es fácil fundirlos en uno. Pero miden
+          cosas distintas: la declaratividad, cuánto detalle del "cómo" hay; la expresividad, si se
+          entiende la intención. `f h = (>15) . sum . filter h . head . map snd` es bien declarativa
+          y, con nombres como `f` y `h`, poco expresiva.
+      - option: "Un código con orden superior es siempre más expresivo."
+        why: |
+          El orden superior suele hacer el código más declarativo y menos repetitivo, y por eso se
+          lo asocia con la expresividad. Pero la expresividad depende de que se entienda la
+          intención: `f h = (>15) . sum . filter h . head . map snd` usa orden superior y
+          composición, y aun así no comunica qué hace. El "siempre" es lo que la vuelve falsa.
+      - option: "La expresividad depende de la cantidad de líneas."
+        why: |
+          Un código más corto se lee rápido y parece más claro. Pero la expresividad no se mide en
+          líneas, sino en si los nombres y las abstracciones comunican la intención: una versión
+          breve con nombres crípticos es menos expresiva que una más larga y clara. La versión "más
+          breve" de la banda del 01/03/2025 era, además, incorrecta.
     answer: "Son criterios distintos: un código puede ser declarativo (dice qué, no cómo) y poco expresivo (nombres como f, h o x que no comunican)."
     explanation: |
       En los finales aparece como "¿es más expresiva? ¿es más declarativa?" sobre dos versiones.

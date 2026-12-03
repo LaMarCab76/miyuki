@@ -127,6 +127,19 @@ impl Lab {
             .map_err(error)?
             .collect::<rusqlite::Result<std::collections::BTreeMap<_, _>>>()
             .map_err(error)?;
+        // Answered but not passed yet: the last submission was wrong.
+        let mut stmt = self
+            .user
+            .prepare(
+                "SELECT id FROM progress WHERE scope=? AND passed=0 AND result IS NOT NULL
+                 AND json_extract(result,'$.status') IN ('failed','errored')",
+            )
+            .map_err(error)?;
+        let failed = stmt
+            .query_map([&self.scope], |r| r.get::<_, i64>(0))
+            .map_err(error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(error)?;
         let mut stmt = self
             .catalog
             .prepare("SELECT id,name FROM organizations WHERE book_id IS NOT NULL ORDER BY id")
@@ -139,7 +152,7 @@ impl Lab {
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(error)?;
         Ok(
-            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.path.is_none()&&self.pref("catalog")?.is_some()}),
+            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"failed":failed,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.path.is_none()&&self.pref("catalog")?.is_some()}),
         )
     }
     pub fn draft(&self, id: i64) -> Result<Option<String>> {

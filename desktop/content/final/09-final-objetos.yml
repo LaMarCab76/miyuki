@@ -22,6 +22,9 @@ exercises:
     description: |
       *(Final 03/08/2024. El del 14/12/2024 es igual, con un parque de diversiones.)*
 
+      **V o F:** La clase `Vehiculo` es necesaria para que la autopista pueda tratar a todos los
+      vehículos por igual.
+    context: &peajes |
       Los autos pagan $10 por eje y los camiones $20 por eje. Se paga con Pass (descuenta un
       peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
       diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
@@ -39,14 +42,26 @@ exercises:
         }
       }
       ```
-
-      **V o F:** La clase `Vehiculo` es necesaria para que la autopista pueda tratar a todos los
-      vehículos por igual.
     choices:
       - "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
-      - "Verdadero: sin una superclase común no se pueden poner en la misma lista."
-      - "Verdadero: el polimorfismo requiere herencia."
-      - "Falso: porque Wollok no permite clases abstractas."
+      - option: "Verdadero: sin una superclase común no se pueden poner en la misma lista."
+        why: |
+          Viene de lenguajes con tipado estático, donde una lista se declara de un tipo y solo
+          acepta objetos de ese tipo. En Wollok las listas son heterogéneas: `vehiculos` puede
+          tener un `AutoConPass` y un `CamionConSube` aunque no compartan nada. Lo único que le
+          importa a `cobrarleA` es que cada uno entienda `tarifa()` y `pagarPeaje()`.
+      - option: "Verdadero: el polimorfismo requiere herencia."
+        why: |
+          Es la idea de Java o C#, donde el compilador exige un tipo común. Wollok tiene tipado
+          dinámico: el polimorfismo existe cuando dos objetos entienden el mismo mensaje, sin
+          importar su clase. Si `Auto` y `Camion` no heredaran de `Vehiculo`, la `Autopista`
+          seguiría funcionando igual mientras ambos respondan `tarifa()` y `pagarPeaje()`.
+      - option: "Falso: porque Wollok no permite clases abstractas."
+        why: |
+          El veredicto es correcto, pero la justificación no. Wollok sí permite clases
+          abstractas: alcanza con declarar un método sin cuerpo, como `method tarifaPorEje()` en
+          la solución. Y aunque no las permitiera, no tendría nada que ver: la superclase sobra
+          porque el polimorfismo no depende de la herencia.
     answer: "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
     explanation: |
       Wollok tiene **tipado dinámico**: el polimorfismo depende de qué mensajes entiende cada
@@ -57,11 +72,27 @@ exercises:
       Con el mismo diseño de seis subclases:
 
       **V o F:** Un auto que paga con Sube no puede pasarse a Pass.
+    context: *peajes
     choices:
       - "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
-      - "Falso: alcanza con crear un AutoConPass con los mismos datos."
-      - "Falso: se puede redefinir pagarPeaje() en tiempo de ejecución."
-      - "Verdadero: porque los autos no pueden tener Pass, solo los camiones."
+      - option: "Falso: alcanza con crear un AutoConPass con los mismos datos."
+        why: |
+          Parece una salida práctica, pero un objeto nuevo no es el mismo auto: tiene otra
+          identidad. La `Autopista` (en su lista `vehiculos`) y cualquier otro objeto que
+          conociera al `AutoConSube` siguen apuntando al viejo. El auto original nunca dejó de
+          pagar con Sube; solo apareció otro objeto parecido.
+      - option: "Falso: se puede redefinir pagarPeaje() en tiempo de ejecución."
+        why: |
+          Confunde `override` con modificar un objeto en ejecución. Redefinir un método se hace
+          al escribir una subclase, no sobre un objeto que ya existe. En Wollok no se le pueden
+          cambiar los métodos a un objeto vivo, y su clase queda fija desde el `new`, así que un
+          `AutoConSube` responde `pagarPeaje()` siempre igual.
+      - option: "Verdadero: porque los autos no pueden tener Pass, solo los camiones."
+        why: |
+          El veredicto es correcto, pero el motivo inventa una regla del dominio. El enunciado
+          dice que hay `AutoConPass`, así que los autos sí pueden pagar con Pass. El problema es
+          de diseño: el medio de pago está fijado en la clase, y un objeto no puede cambiar de
+          clase.
     answer: "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
     explanation: |
       Crear otro objeto no es "pasarse": la autopista y cualquier otro que conociera al auto
@@ -73,11 +104,27 @@ exercises:
     description: |
       **V o F:** Si `pagarPeaje()` falla porque el Pass no tiene peajes disponibles, el sistema
       queda consistente.
+    context: *peajes
     choices:
       - "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
-      - "Verdadero: la excepción deshace la suma del saldo."
-      - "Verdadero: porque forEach se detiene y no cobra a nadie."
-      - "Falso: porque los demás vehículos no pagan."
+      - option: "Verdadero: la excepción deshace la suma del saldo."
+        why: |
+          Es pensar la excepción como una transacción de base de datos que hace *rollback*. En
+          Wollok una excepción solo corta el flujo: lo que ya se ejecutó queda hecho. Cuando
+          `vehiculo.pagarPeaje()` falla, la línea `saldo = saldo + vehiculo.tarifa()` ya corrió,
+          y la autopista cobró algo que nunca recibió.
+      - option: "Verdadero: porque forEach se detiene y no cobra a nadie."
+        why: |
+          Es cierto que el `forEach` se corta en el vehículo que falla, pero no vuelve atrás lo
+          anterior: los vehículos previos de la lista ya pagaron. Y lo grave es el vehículo que
+          falla: `cobrarleA` sumó su tarifa al `saldo` antes de que `pagarPeaje()` explotara, así
+          que el estado queda inconsistente.
+      - option: "Falso: porque los demás vehículos no pagan."
+        why: |
+          El veredicto es correcto, pero el motivo no. Que los vehículos siguientes no lleguen a
+          cobrarse cuando el `forEach` se corta no rompe nada: cada cobro es independiente, y
+          simplemente no ocurrió. La inconsistencia está en el vehículo que falla: el `saldo` de la
+          autopista sumó una tarifa que nadie pagó.
     answer: "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
     explanation: |
       Ninguna excepción vuelve atrás los efectos. El orden de las instrucciones **es** parte del
@@ -227,9 +274,23 @@ exercises:
       entienden `costo`.
     choices:
       - "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
-      - "Verdadero: las dos tienen un método que se llama costo."
-      - "Verdadero: Wollok ignora los parámetros que sobran."
-      - "Falso: porque no heredan de una misma clase."
+      - option: "Verdadero: las dos tienen un método que se llama costo."
+        why: |
+          Mirando solo el nombre parecen el mismo mensaje. Pero en Wollok un mensaje se identifica
+          por nombre **y** cantidad de parámetros: `costo()` y `costo(cliente)` son mensajes
+          distintos. Si el cliente le manda `costo(self)` a una `PublicidadNoTradicional`, falla
+          porque no lo entiende.
+      - option: "Verdadero: Wollok ignora los parámetros que sobran."
+        why: |
+          Algunos lenguajes, como JavaScript, toleran argumentos de más; Wollok no. Mandar
+          `costo(cliente)` a un objeto que solo define `costo()` produce un error de mensaje no
+          entendido. Para que sean polimórficas, la no tradicional tiene que definir
+          `costo(cliente)` aunque ignore el parámetro.
+      - option: "Falso: porque no heredan de una misma clase."
+        why: |
+          El veredicto es correcto, pero la razón es la de siempre en los finales y es falsa. Sin
+          superclase común igual podrían ser polimórficas si las dos entendieran `costo(cliente)`.
+          El problema real es la aridad: `costo()` y `costo(cliente)` son mensajes distintos.
     answer: "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
     explanation: |
       Un mensaje se identifica por **nombre y aridad**. Para que sean polimórficas, las dos
@@ -258,9 +319,24 @@ exercises:
       modificar `Calendario`.
     choices:
       - "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
-      - "Verdadero: alcanza con que el evento nuevo entienda esRecordatorio()."
-      - "Verdadero: all funciona con cualquier colección."
-      - "Falso: primero hay que crear una superclase Evento."
+      - option: "Verdadero: alcanza con que el evento nuevo entienda esRecordatorio()."
+        why: |
+          Es fijarse solo en el primer mensaje del bloque. Si el evento de varios días responde
+          `false` a `esRecordatorio()`, el calendario le pide `fecha()`, que no tiene: tiene una
+          lista de días. Y aunque respondiera `true`, el calendario lo trataría como un
+          recordatorio que nunca ocupa. Hay que tocar `Calendario` sí o sí.
+      - option: "Verdadero: all funciona con cualquier colección."
+        why: |
+          Es cierto que `all` funciona con cualquier colección, pero no es lo que se discute. El
+          problema está dentro del bloque: `e.fecha() != fecha` supone que cada evento tiene una
+          única fecha. El evento de varios días no encaja en esa lógica, así que hay que cambiar
+          `estaLibre`.
+      - option: "Falso: primero hay que crear una superclase Evento."
+        why: |
+          El veredicto es correcto, pero una superclase no resuelve nada: el calendario
+          seguiría preguntando `esRecordatorio()` y pidiendo `fecha()`. Lo que hace falta es
+          delegar: que cada evento entienda `ocupa(fecha)`. Por tipado dinámico eso funciona sin
+          ninguna superclase.
     answer: "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
     explanation: |
       `esRecordatorio()` es preguntar el tipo con otro nombre. El calendario toma una decisión que
@@ -355,9 +431,23 @@ exercises:
       ¿Qué afirmación es correcta?
     choices:
       - "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
-      - "Produce efecto sobre el equipo porque usa add."
-      - "Es declarativo porque usa forEach, que es de orden superior."
-      - "Para agregar delanteros alcanza con modificar Jugador."
+      - option: "Produce efecto sobre el equipo porque usa add."
+        why: |
+          Ver un `add` hace pensar enseguida en efecto. Pero `add` modifica la lista `buenos`,
+          que es una variable local creada dentro del método. El equipo y su lista `jugadores`
+          quedan igual: desde afuera no hay efecto observable.
+      - option: "Es declarativo porque usa forEach, que es de orden superior."
+        why: |
+          Que un mensaje reciba un bloque no hace declarativo al código. Acá el `forEach` solo
+          recorre: el método arma el resultado paso a paso con `if` y `add` sobre una lista
+          acumuladora, que es un algoritmo. La versión declarativa dice *qué* se quiere:
+          `jugadores.filter({ j => j.esBueno() })`.
+      - option: "Para agregar delanteros alcanza con modificar Jugador."
+        why: |
+          Suena bien porque la información está en el jugador, pero la decisión de quién es bueno
+          está en `jugadoresBuenos`, con un `if` por posición (`esArquero()`, `esDefensor()`,
+          `esMediocampista()`). Para los delanteros hay que agregar otro `if` en este método.
+          Justamente es la responsabilidad mal asignada.
     answer: "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
     explanation: |
       `add` modifica una lista **local**, así que el equipo no cambia: no hay efecto observable.
@@ -385,9 +475,24 @@ exercises:
       **V o F:** Hay polimorfismo en `precio()`, aunque tenga una única implementación.
     choices:
       - "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
-      - "Falso: para que haya polimorfismo tiene que haber al menos dos implementaciones de precio()."
-      - "Falso: el polimorfismo solo existe entre objetos bien conocidos."
-      - "Verdadero: porque Producto es una clase abstracta."
+      - option: "Falso: para que haya polimorfismo tiene que haber al menos dos implementaciones de precio()."
+        why: |
+          Es asociar polimorfismo con "muchas versiones del mismo método". Pero el polimorfismo se
+          ve desde quien manda el mensaje: le pide `precio()` a una `Herramienta` o a un
+          `MaterialDeConstruccion` sin distinguirlos y cada uno responde lo suyo. Que el método
+          esté escrito una vez en `Producto` no cambia eso: lo distinto está en `precioBase()`.
+      - option: "Falso: el polimorfismo solo existe entre objetos bien conocidos."
+        why: |
+          Quizás viene de los primeros ejercicios, donde los ejemplos de polimorfismo usaban
+          `object`. Pero el polimorfismo depende de qué mensajes entiende cada objeto, no de cómo
+          se creó: las instancias de `Herramienta` y `MaterialDeConstruccion` son polimórficas
+          igual que cualquier objeto bien conocido.
+      - option: "Verdadero: porque Producto es una clase abstracta."
+        why: |
+          El veredicto es correcto, pero que una clase sea abstracta no genera polimorfismo. Lo
+          que lo genera es que `precio()` le manda `precioBase()` a `self` y cada subclase lo
+          responde distinto (método plantilla). De hecho, en el código `Producto` ni siquiera
+          declara `precioBase()`.
     answer: "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
     explanation: |
       Es el método plantilla otra vez. Herramientas y materiales son polimórficos para quien les

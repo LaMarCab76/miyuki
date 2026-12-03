@@ -30,7 +30,73 @@ fn docker() -> Command {
     .unwrap_or("docker");
     #[cfg(not(target_os = "macos"))]
     let docker = "docker";
-    Command::new(docker)
+    let mut command = Command::new(docker);
+    // Apps opened from Finder get a minimal PATH. Docker needs its credential helper
+    // (docker-credential-desktop), which lives next to the CLI, to pull and build images.
+    if let Some(dir) = std::path::Path::new(docker).parent().filter(|d| d.is_dir()) {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let paths = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&path));
+        if let Ok(joined) = std::env::join_paths(paths) {
+            command.env("PATH", joined);
+        }
+    }
+    command
+}
+
+/// The Docker CLI cannot reach its engine: Docker Desktop is closed or still starting.
+fn engine_down(stderr: &str) -> bool {
+    let s = stderr.to_lowercase();
+    s.contains("failed to connect to the docker api")
+        || s.contains("cannot connect to the docker daemon")
+        || s.contains("is the docker daemon running")
+        || s.contains("docker.sock")
+}
+const ENGINE_DOWN: &str = "Docker no está en ejecución. Abrí Docker Desktop, esperá a que indique \
+    «Engine running» y volvé a intentar.";
+
+fn engine_ready() -> std::result::Result<(), String> {
+    let out = docker()
+        .args(["info", "--format", "{{.ServerVersion}}"])
+        .output()
+        .map_err(|e| format!("No se encontró Docker. Instalá Docker Desktop. {e}"))?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
+/// Starts Docker Desktop when its engine is down and waits until it answers.
+fn ensure_engine() -> Result<()> {
+    let Err(detail) = engine_ready() else {
+        return Ok(());
+    };
+    if !engine_down(&detail) {
+        return Err(detail);
+    }
+    #[cfg(target_os = "macos")]
+    let launched = Command::new("open")
+        .args(["-g", "-a", "Docker"])
+        .status()
+        .is_ok_and(|s| s.success());
+    #[cfg(target_os = "windows")]
+    let launched = std::env::var_os("ProgramFiles")
+        .map(|p| std::path::PathBuf::from(p).join("Docker/Docker/Docker Desktop.exe"))
+        .is_some_and(|exe| Command::new(exe).spawn().is_ok());
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let launched = false;
+    if !launched {
+        return Err(ENGINE_DOWN.into());
+    }
+    for _ in 0..60 {
+        std::thread::sleep(Duration::from_secs(2));
+        if engine_ready().is_ok() {
+            return Ok(());
+        }
+    }
+    Err("Docker Desktop se está abriendo pero su motor todavía no responde. Esperá a que \
+        indique «Engine running» y volvé a intentar."
+        .into())
 }
 
 fn compose(args: &[&str]) -> Result<()> {
@@ -63,6 +129,7 @@ fn compose(args: &[&str]) -> Result<()> {
 }
 const WOLLOK_IMAGE: &str = "miyuki-wollok-local:4.3.0-1";
 pub fn start(language: &str, resources: &std::path::Path) -> Result<()> {
+    ensure_engine()?;
     if language == "wollok" {
         let out = docker()
             .args(["build", "-t", WOLLOK_IMAGE])
@@ -93,6 +160,47 @@ pub fn start(language: &str, resources: &std::path::Path) -> Result<()> {
     compose(&["exec","-T",language,"bundle","exec","ruby","-e",
         "require_relative Dir['lib/*_runner.rb'].first; Docker::Image.create('fromImage' => Mumukit.config.docker_image)"])
 }
+/// The correct option of a choice exercise that is corrected in Rust, without a runner.
+pub fn local_choice(ex: &Exercise) -> Option<String> {
+    if ex.kind != "Problem" || ex.language != "text" || !matches!(ex.editor, 3 | 4) {
+        return None;
+    }
+    let request = &ex.request;
+    let rule = serde_yaml::from_str::<Value>(request["test"].as_str().unwrap_or("")).ok()?;
+    let equal = rule["equal"].as_str()?;
+    (rule.as_object().is_some_and(|o| o.len() == 1)
+        && request["expectations"] == json!([])
+        && request["custom_expectations"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .is_empty())
+    .then(|| equal.to_string())
+}
+/// A wrong answer shows the correct option, why it is correct and, when the catalog explains it,
+/// the reasoning behind the option that was chosen.
+fn choice_result(ex: &Exercise, answer: &str, content: &str) -> Value {
+    if content == answer {
+        return simple("passed");
+    }
+    let why = ex
+        .choices
+        .iter()
+        .position(|c| c == content)
+        .and_then(|i| ex.why.get(i))
+        .map(|w| crate::catalog::markdown(w))
+        .unwrap_or_default();
+    // Single choice only: a multiple-choice answer is a list of indexes.
+    let reveal = ex.editor == 3;
+    let mut result = simple("failed");
+    result["choice"] = json!({
+        "chosen": content,
+        "why": why,
+        "answer": if reveal { answer } else { "" },
+        "explanation": if reveal { ex.corollary.as_str() } else { "" },
+    });
+    result
+}
 fn simple(status: &str) -> Value {
     json!({"status":status,"tests":[],"out":""})
 }
@@ -113,23 +221,8 @@ pub async fn run(
     let mut request = ex.request.clone();
     match action {
         "test" if ex.kind == "Problem" => {
-            if ex.language == "text" && matches!(ex.editor, 3 | 4) {
-                if let Ok(rule) =
-                    serde_yaml::from_str::<Value>(request["test"].as_str().unwrap_or(""))
-                {
-                    if let Some(equal) = rule["equal"].as_str() {
-                        if rule.as_object().is_some_and(|o| o.len() == 1)
-                            && request["expectations"] == json!([])
-                            && request["custom_expectations"]
-                                .as_str()
-                                .unwrap_or("")
-                                .trim()
-                                .is_empty()
-                        {
-                            return Ok(simple(if content == equal { "passed" } else { "failed" }));
-                        }
-                    }
-                }
+            if let Some(answer) = local_choice(ex) {
+                return Ok(choice_result(ex, &answer, content));
             }
             request.as_object_mut().unwrap().remove("goal");
             request["content"] = json!(content);
@@ -209,6 +302,10 @@ fn wollok(input: &[u8]) -> Result<Value> {
     if !out.status.success() {
         let detail = String::from_utf8_lossy(&out.stderr);
         return Err(match out.status.code() {
+            _ if engine_down(&detail) => format!("El evaluador wollok está desconectado. {ENGINE_DOWN}"),
+            Some(125) if detail.contains("No such image") => {
+                "El evaluador wollok está desconectado: falta preparar su imagen.".into()
+            }
             Some(125) => format!("El evaluador wollok está desconectado. {detail}"),
             Some(124 | 137) => "Wollok superó el límite de tiempo o memoria.".into(),
             _ => format!("Error de Wollok: {detail}"),
@@ -259,6 +356,13 @@ fn normalize(body: &Value, action: &str, request: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn closed_docker_desktop_is_detected() {
+        // The message from the user's screen when Docker Desktop is closed.
+        assert!(engine_down("failed to connect to the docker API at unix:///Users/a/.docker/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /Users/a/.docker/run/docker.sock: connect: no such file or directory"));
+        assert!(engine_down("Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"));
+        assert!(!engine_down("pull access denied for miyuki"));
+    }
     #[test]
     fn warnings_and_mixed_results() {
         let mut r = json!({"exit":"passed","testResults":[{"title":"sample","status":"passed"}],"expectationResults":[{"result":false}]});

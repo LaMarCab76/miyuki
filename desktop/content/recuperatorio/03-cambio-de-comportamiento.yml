@@ -17,9 +17,25 @@ exercises:
       ¿Cómo se modela el puesto?
     choices:
       - "Con composición: el empleado tiene un puesto (espía u oficinista) que puede reemplazarse."
-      - "Con herencia: Espia y Oficinista heredan de Empleado, y Jefe hereda de los dos."
-      - "Con herencia: cuando llega a 3 estrellas se crea un Espia nuevo con los mismos datos."
-      - "Con un atributo esEspia (booleano) y un if en cada método."
+      - option: "Con herencia: Espia y Oficinista heredan de Empleado, y Jefe hereda de los dos."
+        why: |
+          Dibujado como diagrama parece prolijo: cada tipo de empleado, una clase. Pero Wollok
+          tiene herencia **simple**, así que `Jefe` no puede heredar de `Espia` y de
+          `Oficinista` a la vez. Además el puesto cambia: un `Oficinista` que llega a 3 estrellas
+          no puede convertirse en `Espia`, porque un objeto no cambia de clase.
+      - option: "Con herencia: cuando llega a 3 estrellas se crea un Espia nuevo con los mismos datos."
+        why: |
+          Copiar los datos a un objeto nuevo parece resolver el ascenso, pero se pierde la
+          identidad. Todos los que conocían al empleado (su jefe, una misión, una lista) siguen
+          apuntando al oficinista viejo, y nadie se entera del cambio. Con composición alcanza
+          con `empleado.puesto(espia)`: es el mismo objeto con otro puesto.
+      - option: "Con un atributo esEspia (booleano) y un if en cada método."
+        why: |
+          Funciona para el caso de hoy y no hace falta crear objetos, por eso tienta. Pero cada
+          método del empleado (`estaIncapacitado`, `completarMision`) termina con un `if` que
+          pregunta el tipo, y un puesto nuevo obliga a tocarlos todos (un booleano ni siquiera
+          alcanza para tres puestos). Delegar en un objeto puesto reemplaza esos `if` por
+          polimorfismo.
     answer: "Con composición: el empleado tiene un puesto (espía u oficinista) que puede reemplazarse."
     explanation: |
       Hay dos señales: el puesto **cambia** y se **combina** con otra característica (ser jefe).
@@ -35,9 +51,25 @@ exercises:
       Moni y Facu usan el criterio alternado. ¿Cómo se modela?
     choices:
       - "Con una clase Alternado: cada comensal tiene su propia instancia, porque el criterio guarda estado."
-      - "Con un objeto bien conocido alternado, compartido por todos."
-      - "Con un atributo en el comensal que diga si la última la aceptó, y un if en ofrecer."
-      - "Con dos objetos bien conocidos, aceptar y rechazar, que el comensal intercambia en cada comida."
+      - option: "Con un objeto bien conocido alternado, compartido por todos."
+        why: |
+          Tienta porque otros criterios, como vegetariano, se modelan así. La diferencia es que
+          el alternado **guarda estado**: si la última comida la aceptó o no. Un objeto bien
+          conocido es uno solo, así que si Moni acepta una comida, Facu rechaza la siguiente
+          aunque nunca le hayan ofrecido nada. Cada comensal necesita su propia instancia.
+      - option: "Con un atributo en el comensal que diga si la última la aceptó, y un if en ofrecer."
+        why: |
+          Parece lo más directo, pero mete en el comensal un dato que solo le importa a un
+          criterio. Para los demás criterios ese atributo no significa nada, y `ofrecer` tiene que
+          preguntar qué criterio usa para decidir. Así el comensal deja de delegar: cada criterio
+          nuevo con estado lo obliga a cambiar.
+      - option: "Con dos objetos bien conocidos, aceptar y rechazar, que el comensal intercambia en cada comida."
+        why: |
+          Es un intento de usar objetos sin estado, pero el alternado deja de existir como
+          criterio. Alguien tiene que hacer el intercambio: si lo hace el comensal, tiene que
+          saber que está alternando (con un vegetariano no hay que cambiar nada), y vuelve el
+          `if` sobre el tipo de criterio. El estado se movió de lugar, no desapareció; lo natural
+          es que lo guarde una instancia de `Alternado`.
     answer: "Con una clase Alternado: cada comensal tiene su propia instancia, porque el criterio guarda estado."
     explanation: |
       Un objeto bien conocido es **uno solo**. Si guarda estado (si la última la aceptó), Moni y
