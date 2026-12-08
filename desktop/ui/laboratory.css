@@ -72,7 +72,58 @@ textarea { width: 100%; min-height: 8em; }
 .panel::backdrop { background: rgba(0,0,0,.45); }
 .panel label { display: block; margin: .6rem 0; }
 .panel pre { max-height: 40vh; overflow: auto; }
-.panel .actions, .exercise-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+.panel .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; }
+
+/* Exercise view: statement in 1/3, workbench in 2/3, both filling the window height.
+   The submit button sits in the workbench's bottom-right corner. */
+body.exercise-mode { height: 100vh; overflow: hidden; }
+body.exercise-mode > header { flex: none; max-width: none; }
+body.exercise-mode .footer { display: none; }
+body.exercise-mode #main { max-width: none; margin: 0 !important; padding: 0; min-height: 0; }
+.exercise-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  height: 100%;
+  border-top: 1px solid #dee2e6;
+}
+.exercise-statement { overflow-y: auto; padding: 1.25rem 1.5rem 1.5rem; border-right: 1px solid #dee2e6; }
+.exercise-statement .exercise-title h1 { font-size: 1.6rem; margin: 0; }
+.exercise-statement .progress-list-flex { margin: .75rem 0 1rem; }
+.exercise-workbench { display: flex; flex-direction: column; min-height: 0; background: #f8f9fa; }
+.exercise-workbench .nav-tabs { flex: none; padding: .5rem .75rem 0; background: #fff; }
+.exercise-workbench .mu-input-panel { flex: 1; min-height: 0; margin: 0; display: flex; flex-direction: column; }
+.exercise-workbench .editor-code { flex: 1; min-height: 0; }
+.exercise-workbench .editor-code .CodeMirror {
+  position: absolute; inset: 0; height: auto; min-height: 0;
+  border: 0; border-bottom: 1px solid #dee2e6; font-size: 15px;
+}
+.exercise-workbench .editor-code .CodeMirror-scroll { min-height: 0; }
+.workbench-scroll { flex: 1; overflow-y: auto; padding: 1.25rem 1.5rem; background: #fff; }
+.workbench-scroll .option { padding: .6rem .75rem; border: 1px solid #dee2e6; border-radius: 4px; margin-bottom: .5rem; cursor: pointer; }
+.workbench-scroll .option:hover { background: #f1f8fe; }
+.exercise-workbench .console { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: .75rem; }
+.exercise-workbench .console pre { flex: 1; overflow: auto; }
+.exercise-workbench #console-tab > label { margin: 0 .75rem .5rem; }
+.workbench-result { flex: none; max-height: 40%; overflow-y: auto; background: #fff; border-bottom: 1px solid #dee2e6; }
+.workbench-result:empty { display: none; }
+.workbench-result .bs-callout { margin: 0; border-radius: 0; position: relative; padding-right: 2.5rem; }
+.workbench-result .dismiss { position: absolute; top: .5rem; right: .75rem; font-size: 1.25rem; line-height: 1; color: #6c757d; }
+.workbench-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .75rem; background: #fff; }
+.workbench-actions .spacer { flex: 1; }
+.workbench-actions .shortcut { color: #6c757d; font-size: .85rem; margin-right: .25rem; }
+.workbench-actions kbd { font-size: .75rem; background: #e9ecef; color: #495057; padding: .1rem .35rem; border-radius: 3px; }
+.workbench-actions .btn-submit { min-width: 9.5rem; }
+/* Readings have nothing to write: the statement takes the whole width, the bar stays at the bottom. */
+.exercise-workspace.statement-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.statement-only .exercise-statement { border-right: 0; padding-inline: max(1.5rem, calc((100% - 60rem) / 2)); }
+.statement-only .exercise-workbench { border-top: 1px solid #dee2e6; }
+@media (max-width: 991px) {
+  body.exercise-mode { height: auto; overflow: auto; }
+  .exercise-workspace { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .exercise-statement { border-right: 0; border-bottom: 1px solid #dee2e6; overflow: visible; }
+  .exercise-workbench { height: 75vh; }
+  .statement-only .exercise-workbench { height: auto; }
+}
 @media (max-width: 991px) {
   .mu-navbar .mu-navbar-breadcrumb .mu-breadcrumb-list { flex-direction: row; align-items: center; gap: .5em; }
   .mu-input-panel { margin-bottom: 1rem; }

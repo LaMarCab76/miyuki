@@ -54,6 +54,7 @@ async function loadOverview() {
   catalog.failed=new Set(catalog.failed);
 }
 function resetEditor() {
+  document.body.classList.remove('exercise-mode');
   if (editor) editor.toTextArea();
   editor = null; files=null;
   current = null;
@@ -164,10 +165,9 @@ function queueDraft() {
     if(localStorage.getItem(key)===value) localStorage.removeItem(key);
   }).catch(e=>notice(String(e)));
 }
+// The solution panel fills the workbench; its submit button lives in the bottom bar (exerciseActions).
 function inputPanel(ex,value) {
-  if (ex.kind==='Reading') return '<div>'+button('Marcar como leído','confirm',true)+'</div>';
-  if (ex.kind==='Interactive') return '';
-  if ([7,8].includes(ex.editor)) return '<p>Este editor especial está disponible en el laboratorio web.</p>';
+  if ([7,8].includes(ex.editor)) return '<div class="workbench-scroll"><p>Este editor especial está disponible en el laboratorio web.</p></div>';
   let field;
   if(ex.editor===6) field='<div id="files" class="multifile"></div>';
   else if ([3,4].includes(ex.editor)) {
@@ -180,7 +180,19 @@ function inputPanel(ex,value) {
     field = (ex.editor===1?'<input type="file" id="upload" aria-label="Cargar archivo de texto">':'')+
       `<textarea id="source" aria-label="Contenido de la solución" spellcheck="false" ${ex.editor===5?'hidden':''}>${escape(value)}</textarea>`;
   }
-  return `<div class="mb-3 ${ex.editor===0?'editor-code':''}">${field}</div><div class="actions"><button data-action="test" class="btn btn-complementary w-100"><i class="fas fa-play"></i> Enviar</button></div>`;
+  return `<div class="${ex.editor===0?'editor-code':'workbench-scroll'}">${field}</div>`;
+}
+function exerciseActions(ex,hasNext) {
+  const mac=/Mac/.test(navigator.userAgent);
+  const submit=ex.kind==='Reading'
+    ? '<button id="submit" class="btn btn-complementary btn-submit" data-action="confirm">Marcar como leído</button>'
+    : ex.kind==='Problem' && ![7,8].includes(ex.editor)
+      ? `${ex.editor===0?`<span class="shortcut" aria-hidden="true"><kbd>${mac?'⌘':'Ctrl'}</kbd> <kbd>Enter</kbd></span>`:''}
+        <button id="submit" class="btn btn-complementary btn-submit" data-action="test"><i class="fas fa-play"></i> Enviar</button>`
+      : '';
+  return `<div class="workbench-actions">${button('Volver a la guía','guide')}
+    ${hasNext ? '<button class="btn btn-secondary" data-action="next">Siguiente ejercicio</button>' : ''}
+    <span class="spacer"></span>${submit}</div>`;
 }
 async function showExercise(id) {
   const payload=await invoke('exercise',{scope:catalog.scope,id});
@@ -197,32 +209,34 @@ async function showExercise(id) {
   const canQuery = (ex.queriable && ex.kind !== 'Reading') || ex.kind === 'Interactive';
   const hasSolution = ex.kind !== 'Interactive' && ex.kind !== 'Playground';
   const panels = [];
-  if (hasSolution) panels.push(['solution', 'Solución', inputPanel(ex, value)]);
+  if (hasSolution && ex.kind !== 'Reading') panels.push(['solution', 'Solución', inputPanel(ex, value)]);
   if (canQuery) panels.push(['console-tab', 'Consola', `<div class="console"><pre id="console-log"></pre>
     <form class="console-form" id="console"><input id="query" aria-label="Consulta" autocomplete="off" required><button class="btn btn-secondary">Ejecutar</button></form></div>
     ${ex.kind==='Problem' ? '<label><input type="checkbox" id="include-solution" checked> Cargar mi solución en la consola</label>' : ''}`]);
   const tabs = panels.length < 2 ? '' : `<div class="nav nav-tabs" role="tablist">${panels.map(([id,label],i) =>
     `<button type="button" id="tab-${id}" data-tab="${id}" role="tab" aria-controls="${id}" aria-selected="${i===0}" class="nav-link ${i===0?'active':''}">${label}</button>`).join('')}</div>`;
-  const columns = ex.layout === 0 ? 'col-lg-6' : 'col-12';
-  main.innerHTML = `<div class="exercise-title"><h1>Ejercicio ${ex.number}: ${escape(ex.name)}</h1>${languageIcon(ex.language)}</div>
+  // Wide windows: statement in 1/3 and workbench in 2/3, both at full window height (see laboratory.css).
+  document.body.classList.add('exercise-mode');
+  main.innerHTML = `<div class="exercise-workspace ${panels.length ? '' : 'statement-only'}">
+    <aside class="exercise-statement exercise-assignment">
+    <div class="exercise-title"><h1>Ejercicio ${ex.number}: ${escape(ex.name)}</h1>${languageIcon(ex.language)}</div>
     <nav id="exercise-progress" class="progress-list-flex" aria-label="Ejercicios de la guía"></nav>
-    <div class="row"><div class="${columns} exercise-assignment"><div class="text-box">${ex.description}</div>
+    <div class="text-box">${ex.description}</div>
     ${ex.visible_extra?.trim() ? `<section class="given-code"><h4>Código ya cargado</h4>
       <p>Este código se carga junto con tu solución: no hace falta copiarlo.</p><pre id="given-code">${escape(ex.visible_extra.trim())}</pre></section>` : ''}
-    ${ex.hint ? `<details class="hint-box"><summary><i class="far fa-lightbulb"></i> ¡Dame una pista!</summary>${ex.hint}</details>` : ''}</div>
-    <div class="${columns} mu-exercise-content">${tabs}${panels.map(([id,,html],i) =>
-      `<section class="mu-input-panel" id="${id}" ${panels.length>1?`role="tabpanel" aria-labelledby="tab-${id}"`:''} ${i?'hidden':''}>${html}</section>`).join('')}</div></div>
-    <div id="result" class="submission-results" aria-live="polite"></div>
-    <div class="exercise-actions">${button('Volver a la guía','guide')}
-    ${entries[index+1] ? `<button class="btn btn-complementary" data-action="next">Siguiente ejercicio</button>` : ''}</div>
-    ${ex.evaluator ? '<details><summary>Evaluador local</summary><button class="btn btn-secondary" data-action="start">Preparar evaluador</button></details>' : ''}`;
+    ${ex.hint ? `<details class="hint-box"><summary><i class="far fa-lightbulb"></i> ¡Dame una pista!</summary>${ex.hint}</details>` : ''}
+    ${ex.evaluator ? '<details><summary>Evaluador local</summary><button class="btn btn-secondary" data-action="start">Preparar evaluador</button></details>' : ''}</aside>
+    <section class="exercise-workbench mu-exercise-content">${tabs}${panels.map(([id,,html],i) =>
+      `<section class="mu-input-panel" id="${id}" ${panels.length>1?`role="tabpanel" aria-labelledby="tab-${id}"`:''} ${i?'hidden':''}>${html}</section>`).join('')}
+    <div id="result" class="workbench-result submission-results" aria-live="polite"></div>
+    ${exerciseActions(ex, entries[index+1])}</section></div>`;
   if($('files')) files=sectionEditor($('files'),ex.comment_type,value,queueDraft);
   if ($('source') && ex.editor===0 && window.CodeMirror) {
     const modes={bash:'shell',html:'htmlmixed'};
     editor=CodeMirror.fromTextArea($('source'),{mode:modes[ex.language]||ex.language,lineNumbers:true,lineWrapping:true,
       inputStyle:'textarea',screenReaderLabel:'Editor de la solución'});
     editor.on('change',queueDraft);
-    editor.setOption('extraKeys',{'Ctrl-Enter':()=>perform('test'),'Cmd-Enter':()=>perform('test'),'Esc':cm=>cm.getWrapperElement().closest('section').querySelector('button')?.focus()});
+    editor.setOption('extraKeys',{'Ctrl-Enter':()=>perform('test'),'Cmd-Enter':()=>perform('test'),'Esc':()=>$('submit')?.focus()});
   }
   if ($('given-code') && window.CodeMirror) {
     const given=$('given-code'), text=given.textContent, host=document.createElement('div');
@@ -234,7 +248,7 @@ async function showExercise(id) {
   renderResult();progressBar();
 }
 function renderResult() {
-  if(!reply){$('result').innerHTML='';return;}
+  if(!reply){$('result').innerHTML='';editor?.refresh();return;}
   const r=reply;
   const tests=(r.tests||[]).map(t=>`<li>${t.status==='passed'?'✓':'×'} &nbsp; ${escape(t.title)}${t.result?`<small>${escape(t.result)}</small>`:''}</li>`).join('');
   const expectations=(r.expectations||[]).filter(e=>!e.result).map(e=>`<li>${escape(e.expectation?.binding)} · ${escape(e.expectation?.inspection)}</li>`).join('');
@@ -243,12 +257,15 @@ function renderResult() {
   const choice=c?`<p><strong>Elegiste:</strong> ${escape(c.chosen)}</p>
     ${c.why?`<div class="choice-feedback"><h5>Por qué no es correcta</h5>${c.why}</div>`:''}
     ${c.answer?`<div class="choice-feedback choice-right"><h5>La respuesta correcta</h5><p>${escape(c.answer)}</p>${c.explanation||''}</div>`:''}`:'';
-  $('result').innerHTML=`<section class="bs-callout bs-callout-${r.status==='passed'?'success':r.status==='passed_with_warnings'?'warning':'danger'}"><h4>${escape(c?'Respuesta incorrecta':labels[r.status]||r.status)}</h4>
+  $('result').innerHTML=`<section class="bs-callout bs-callout-${r.status==='passed'?'success':r.status==='passed_with_warnings'?'warning':'danger'}">
+    <button type="button" class="link-button dismiss" data-dismiss="result" aria-label="Cerrar resultado">×</button><h4>${escape(c?'Respuesta incorrecta':labels[r.status]||r.status)}</h4>
     ${current.submitted!=null && current.submitted!==content()?'<p>Resultado del último envío guardado.</p>':''}
     ${tests?`<ul class="results-list">${tests}</ul>`:''}${r.out?`<pre>${escape(r.out)}</pre>`:''}
     ${r.feedback?`<p>${escape(r.feedback)}</p>`:''}${expectations?`<ul>${expectations}</ul>`:''}${r.detail||''}${choice}
     ${r.status==='passed'?current.exercise.corollary:''}</section>`;
   markChoices();
+  // The result panel shrinks the editor, so CodeMirror has to measure again.
+  editor?.refresh();
 }
 // Colors the submitted option and, after a wrong answer, the correct one.
 function markChoices() {
@@ -325,7 +342,8 @@ async function perform(action,id) {
         const after=entries[entries.findIndex(e=>e.id===current.id)+1];
         if(ex.kind==='Problem' && [3,4].includes(ex.editor) && content() && content()!==current.submitted){
           await evaluate('test');
-          $('result').scrollIntoView({behavior:'smooth',block:'start'});
+          // 'nearest' keeps the full-height exercise layout from scrolling when the result is already on screen.
+          $('result').scrollIntoView({behavior:'smooth',block:'nearest'});
         } else if(after) await showExercise(after.id);
         break;
       }
@@ -358,6 +376,11 @@ document.addEventListener('click',event=>{
   if(link){event.preventDefault();invoke('open_reference',{href:link.getAttribute('href')}).catch(e=>notice(String(e)));return;}
   const b=event.target.closest('button');
   if(!b||b.disabled) return;
+  if(b.dataset.dismiss) {
+    $(b.dataset.dismiss).innerHTML='';
+    editor?.refresh();
+    return;
+  }
   if(b.dataset.tab) {
     for (const tab of main.querySelectorAll('[data-tab]')) {
       const selected=tab===b;
