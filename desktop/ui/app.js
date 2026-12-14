@@ -49,6 +49,24 @@ function displayStatus(id) {
   return catalog.progress[id] ? 'Resuelto' : catalog.failed.has(id) ? 'Incorrecto'
     : Object.hasOwn(catalog.progress,id) ? 'En curso' : 'Pendiente';
 }
+// Solved exercises stay marked and reachable from the lists, but Miyuki never lands on them by itself:
+// every automatic destination is the first exercise still to solve, in book order, from `from` and wrapping around.
+function firstUnsolved(entries, from, skip) {
+  const start = Math.max(0, entries.findIndex(e => e.id === from));
+  return [...entries.slice(start), ...entries.slice(0, start)].find(e => e.id !== skip && !catalog.progress[e.id]);
+}
+function hasStarted() { return catalog.last != null || Object.keys(catalog.progress).length > 0; }
+// The pending exercise after the current one, crossing into the following guides when this one is done.
+function nextPending() {
+  const book = catalog.book.exercises;
+  return firstUnsolved(book, book[book.findIndex(e => e.id === current.id) + 1]?.id, current.id);
+}
+function tally(entries) {
+  const done = entries.filter(e => catalog.progress[e.id]).length;
+  if (!done) return '';
+  return done === entries.length ? '<span class="tally done"><i class="fas fa-check-circle" aria-hidden="true"></i> Todo resuelto</span>'
+    : `<span class="tally">${done} de ${entries.length} resueltos</span>`;
+}
 async function loadOverview() {
   catalog=await invoke('overview');
   catalog.failed=new Set(catalog.failed);
@@ -91,6 +109,8 @@ function exerciseList(guideId) {
 }
 function progressBar() {
   if (!current) return;
+  $('exercise-status').innerHTML = catalog.progress[current.id]
+    ? '<span class="solved-badge"><i class="fas fa-check-circle" aria-hidden="true"></i> Resuelto</span>' : '';
   $('exercise-progress').innerHTML = guideEntries().map((entry, i) =>
     `<button data-ex="${entry.id}" class="${catalog.progress[entry.id] ? 'success' : catalog.failed.has(entry.id) ? 'danger' : ''} ${entry.id === current.id ? 'active' : ''}"
        title="${escape(entry.name)}" aria-label="${i+1}. ${escape(entry.name)} · ${displayStatus(entry.id)}"></button>`).join('');
@@ -100,21 +120,32 @@ function showBook() {
   guide = null;
   breadcrumbs();
   const book = catalog.book;
-  const last = book.exercises.find(e => e.id === Number(catalog.last)) || book.exercises[0];
+  const started = hasStarted();
+  const next = firstUnsolved(book.exercises, Number(catalog.last));
+  const solved = book.exercises.filter(e => catalog.progress[e.id]).length;
+  const resume = !book.exercises.length ? ''
+    : !started ? `<button class="btn btn-complementary" data-guide="${book.exercises[0].guide}">¡Empezá ahora!</button>`
+    : next ? `<button class="btn btn-complementary" data-ex="${next.id}">¡Seguí aprendiendo!</button>
+        <p class="book-progress">${solved} de ${book.exercises.length} ejercicios resueltos · sigue con <strong>${escape(next.name)}</strong></p>`
+    : '<p class="book-progress done"><i class="fas fa-check-circle" aria-hidden="true"></i> Resolviste todos los ejercicios del libro. Podés repasarlos desde los capítulos.</p>';
+  const chapterEntries = id => {
+    const guides = new Set(book.guides.filter(g => g.chapter_id === id).map(g => g.id));
+    return book.exercises.filter(e => guides.has(e.guide));
+  };
   const chapters = book.chapters.map(c =>
-    `<section class="chapter-container"><h3>${c.number}. ${link(c.name, `data-chapter="${c.id}"`)}</h3><div class="text-box">${c.description}</div></section>`).join('');
+    `<section class="chapter-container"><h3>${c.number}. ${link(c.name, `data-chapter="${c.id}"`)} ${tally(chapterEntries(c.id))}</h3><div class="text-box">${c.description}</div></section>`).join('');
   const others = catalog.external ? [] : catalog.organizations.filter(o => o.id !== book.org_id);
   const switcher = others.length ? `<p class="other-books">Otros libros incluidos: ${others.map(o =>
     `<button class="btn btn-secondary" data-org="${o.id}">${escape(o.name)}</button>`).join(' ')}</p>` : '';
   const complements = book.guides.filter(g => g.chapter_id == null).map(g =>
-    `<p>${link(g.name, `data-guide="${g.id}"`)}</p>`).join('');
+    `<p>${link(g.name, `data-guide="${g.id}"`)} ${tally(book.exercises.filter(e => e.guide === g.id))}</p>`).join('');
   main.innerHTML = `<div class="col-lg-8 offset-lg-2">
     <div class="book-header"><i class="da da-mumuki display-4" aria-hidden="true"></i><h2>${escape(book.name)}</h2></div>
     <div class="text-box">${book.description}</div>
     <section class="exercise-assignment"><blockquote><p>👋 ¡Hola! ¿Sabías que <a target="_blank" href="https://github.com/flbulgarelli/miyuki"><i class="fa fa-solid fa-snowflake"></i> Miyuki</a> es un proyecto colaborativo y de código abierto? Gracias a Miyuki podés instalar y ejecutar un laboratorio de <a target="_blank" href="https://github.com/mumuki/mumuki-laboratory"><i class="da da-mumuki"></i> Mumuki</a> en tu computadora.</p>
     <p>🌟 Si estás aprendiendo con este software, te pedimos que le des una estrella a estos proyectos y sigas sus novedades.</p>
     <p>💬 También te esperamos en el canal de <a target="_blank" href="https://discord.gg/Ak4ee7fcSM">Discord de Miyuki</a>.</p></blockquote></section>
-    ${last ? `<div class="actions"><button class="btn btn-complementary" data-guide="${last.guide}">${catalog.last ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button></div>` : ''}
+    ${resume ? `<div class="actions">${resume}</div>` : ''}
     ${switcher}<h2>Capítulos</h2>${chapters}${complements ? '<h3>Apéndices</h3>'+complements : ''}</div>`;
 }
 function showChapter(id) {
@@ -125,7 +156,7 @@ function showChapter(id) {
   breadcrumbs(chapter);
   const lessons = catalog.book.guides.filter(g => g.chapter_id === id);
   main.innerHTML = `<h1>Capítulo ${chapter.number}: ${escape(chapter.name)}</h1><div class="text-box">${chapter.description}</div>
-    <h3>Lecciones</h3>${lessons.map(g => `<h4>${g.number}. ${link(g.name, `data-guide="${g.id}"`)}</h4>${exerciseList(g.id)}`).join('')}
+    <h3>Lecciones</h3>${lessons.map(g => `<h4>${g.number}. ${link(g.name, `data-guide="${g.id}"`)} ${tally(catalog.book.exercises.filter(e => e.guide === g.id))}</h4>${exerciseList(g.id)}`).join('')}
     ${lessons[0]?.appendix ? `<details><summary>Apéndice</summary>${lessons[0].appendix}</details>` : ''}`;
 }
 function showGuide(id) {
@@ -134,9 +165,13 @@ function showGuide(id) {
   if (!guide) return showBook();
   breadcrumbs(catalog.book.chapters.find(c => c.id === guide.chapter_id), guide);
   const entries = guideEntries();
-  const next = entries.find(e => e.id === Number(catalog.last) && !catalog.progress[e.id])
-    || entries.find(e => !catalog.progress[e.id]) || entries[0];
+  const next = firstUnsolved(entries, Number(catalog.last));
   const started = entries.some(e => Object.hasOwn(catalog.progress, e.id));
+  // A finished guide offers what is left elsewhere in the book instead of reopening its first exercise.
+  const elsewhere = !next && entries.length && firstUnsolved(catalog.book.exercises, entries.at(-1).id);
+  const action = next ? `<button class="btn btn-complementary" data-ex="${next.id}">${started ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button>`
+    : entries.length ? `<p class="book-progress done"><i class="fas fa-check-circle" aria-hidden="true"></i> Resolviste todos los ejercicios de esta guía.</p>
+      ${elsewhere ? `<button class="btn btn-complementary" data-ex="${elsewhere.id}">Seguir con lo que falta</button>` : ''}` : '';
   const solved = entries.filter(e => catalog.progress[e.id]).length;
   const wrong = entries.filter(e => !catalog.progress[e.id] && catalog.failed.has(e.id)).length;
   const summary = started ? `<p class="guide-summary"><span class="text-success">✓ ${solved} correctos</span> ·
@@ -144,7 +179,7 @@ function showGuide(id) {
   main.innerHTML = `<div class="exercise-title"><h1>${escape(guide.name)}</h1>${languageIcon(entries[0]?.language)}</div>
     <div class="text-box">${guide.description}</div>
     <h3>Ejercicios ${started ? link('Reiniciar guía','data-action="reset"') : ''}</h3>
-    ${summary}${exerciseList(id)}${next ? `<div class="actions"><button class="btn btn-complementary" data-ex="${next.id}">${started ? '¡Seguí aprendiendo!' : '¡Empezá ahora!'}</button></div>` : ''}`;
+    ${summary}${exerciseList(id)}${action ? `<div class="actions">${action}</div>` : ''}`;
 }
 function draftKey(scope,id) { return JSON.stringify(['miyuki-draft',scope,id]); }
 function content() {
@@ -182,7 +217,7 @@ function inputPanel(ex,value) {
   }
   return `<div class="${ex.editor===0?'editor-code':'workbench-scroll'}">${field}</div>`;
 }
-function exerciseActions(ex,hasNext) {
+function exerciseActions(ex,next) {
   const mac=/Mac/.test(navigator.userAgent);
   const submit=ex.kind==='Reading'
     ? '<button id="submit" class="btn btn-complementary btn-submit" data-action="confirm">Marcar como leído</button>'
@@ -191,7 +226,7 @@ function exerciseActions(ex,hasNext) {
         <button id="submit" class="btn btn-complementary btn-submit" data-action="test"><i class="fas fa-play"></i> Enviar</button>`
       : '';
   return `<div class="workbench-actions">${button('Volver a la guía','guide')}
-    ${hasNext ? '<button class="btn btn-secondary" data-action="next">Siguiente ejercicio</button>' : ''}
+    ${next ? `<button class="btn btn-secondary" data-action="next" title="${escape(next.name)}">${next.guide===guide?.id?'Siguiente ejercicio':'Seguir con lo que falta'}</button>` : ''}
     <span class="spacer"></span>${submit}</div>`;
 }
 async function showExercise(id) {
@@ -204,7 +239,6 @@ async function showExercise(id) {
   const key=draftKey(catalog.scope,id);
   const pending=localStorage.getItem(key);
   const value=pending ?? payload.draft ?? ex.initial;
-  const entries=guideEntries(), index=entries.findIndex(e=>e.id===id);
   breadcrumbs(catalog.book.chapters.find(c => c.id === guide.chapter_id), guide, ex);
   const canQuery = (ex.queriable && ex.kind !== 'Reading') || ex.kind === 'Interactive';
   const hasSolution = ex.kind !== 'Interactive' && ex.kind !== 'Playground';
@@ -220,7 +254,7 @@ async function showExercise(id) {
   document.body.classList.add('exercise-mode');
   main.innerHTML = `<div class="exercise-workspace ${panels.length ? '' : 'statement-only'}">
     <aside class="exercise-statement exercise-assignment"><div class="statement-body">
-    <div class="exercise-title"><h1>Ejercicio ${ex.number}: ${escape(ex.name)}</h1>${languageIcon(ex.language)}</div>
+    <div class="exercise-title"><h1>Ejercicio ${ex.number}: ${escape(ex.name)}</h1><span class="title-tags"><span id="exercise-status"></span>${languageIcon(ex.language)}</span></div>
     <nav id="exercise-progress" class="progress-list-flex" aria-label="Ejercicios de la guía"></nav>
     <div class="text-box">${ex.description}</div>
     ${ex.visible_extra?.trim() ? `<section class="given-code"><h4>Código ya cargado</h4>
@@ -230,7 +264,7 @@ async function showExercise(id) {
     <div id="result" class="statement-result submission-results" aria-live="polite"></div></aside>
     <section class="exercise-workbench mu-exercise-content">${tabs}${panels.map(([id,,html],i) =>
       `<section class="mu-input-panel" id="${id}" ${panels.length>1?`role="tabpanel" aria-labelledby="tab-${id}"`:''} ${i?'hidden':''}>${html}</section>`).join('')}
-    ${exerciseActions(ex, entries[index+1])}</section></div>`;
+    ${exerciseActions(ex, nextPending())}</section></div>`;
   if($('files')) files=sectionEditor($('files'),ex.comment_type,value,queueDraft);
   if ($('source') && ex.editor===0 && window.CodeMirror) {
     const modes={bash:'shell',html:'htmlmixed'};
@@ -320,6 +354,13 @@ async function refresh() {
   showBook();
   if(catalog.missing) notice('El catálogo anterior no está disponible. Reconectá el volumen o abrí otra copia.');
 }
+// On launch, a student who already started opens straight on the first exercise still to solve.
+// With everything solved, the book stays on its cover, where each chapter shows it as done.
+async function resume() {
+  if(catalog.missing || !hasStarted()) return;
+  const next=firstUnsolved(catalog.book.exercises, Number(catalog.last));
+  if(next) await perform('exercise', next.id);
+}
 async function perform(action,id) {
   if(occupied) return;
   occupied=true;notice();main.setAttribute('aria-busy','true');
@@ -337,8 +378,8 @@ async function perform(action,id) {
       case 'exercise': await showExercise(id);break;
       case 'next': {
         // An answer chosen but not sent is corrected first, so its feedback is seen before moving on.
-        const ex=current.exercise, entries=guideEntries();
-        const after=entries[entries.findIndex(e=>e.id===current.id)+1];
+        // Moving on skips what is already solved: those stay one click away in the progress bar.
+        const ex=current.exercise, after=nextPending();
         if(ex.kind==='Problem' && [3,4].includes(ex.editor) && content() && content()!==current.submitted){
           await evaluate('test');
           // 'nearest' keeps the full-height exercise layout from scrolling when the result is already on screen.
@@ -406,4 +447,4 @@ document.addEventListener('change',async event=>{
 });
 document.addEventListener('input',event=>{if(event.target.id==='source') queueDraft();});
 document.addEventListener('submit',event=>{event.preventDefault();if(event.target.id==='console')perform(current.exercise.kind==='Interactive'?'try':'query');});
-(async()=>{legal=await invoke('bootstrap');accepted=legal.accepted;if(accepted) await refresh();else showLicense();})().catch(e=>notice(String(e)));
+(async()=>{legal=await invoke('bootstrap');accepted=legal.accepted;if(accepted){await refresh();await resume();}else showLicense();})().catch(e=>notice(String(e)));

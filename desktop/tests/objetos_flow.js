@@ -21,8 +21,12 @@
   document.querySelector('input[name="choice"][value="80"]').click();
   document.querySelector('[data-action=test]').click();
   await waitFor(()=>document.querySelector('#result h4')?.textContent==='Ejercicio resuelto' && document.querySelector('#result').textContent.includes('Reasignar'));
+  // A solved exercise is marked as such in its own title.
+  await waitFor(()=>document.querySelector('#exercise-status .solved-badge'));
   (await waitFor(()=>document.querySelector('[data-action=guide]'))).click();
   await waitFor(()=>document.querySelector('.progress-listing [data-ex="1104"] .status')?.textContent==='Resuelto');
+  // The guide carries on after the solved exercise instead of reopening it.
+  if(!document.querySelector('.actions [data-ex="1105"]')) throw Error('La guía no sigue con lo pendiente');
   // Choosing without sending and pressing «Siguiente ejercicio» corrects first.
   (await waitFor(()=>document.querySelector('.progress-listing [data-ex="1101"]'))).click();
   (await waitFor(()=>document.querySelector('input[name="choice"][value^="La referencia ariel contiene"]'))).click();
@@ -32,10 +36,24 @@
   document.querySelector('[data-action=next]').click();
   await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 2'));
   if(document.querySelector('[data-action=start]')) throw Error('Las preguntas no necesitan Docker');
+  // «Siguiente ejercicio» skips what is already solved: from 3 it goes to 5, past the solved 4.
+  (await waitFor(()=>document.querySelector('#exercise-progress [data-ex="1103"]'))).click();
+  await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 3'));
+  document.querySelector('[data-action=next]').click();
+  await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 5'));
+  // A solved exercise stays reachable, but reopening the app after visiting it lands on the next one to solve.
+  (await waitFor(()=>document.querySelector('#exercise-progress [data-ex="1104"]'))).click();
+  await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 4'));
+  await refresh();
+  if(!document.querySelector('.actions [data-ex="1105"]')) throw Error('La portada no sigue con lo pendiente');
+  await resume();
+  await waitFor(()=>document.querySelector('.exercise-title h1')?.textContent.startsWith('Ejercicio 5'));
   (await waitFor(()=>document.querySelector('[data-action=guide]'))).click();
   await waitFor(()=>document.querySelector('.progress-listing [data-ex="1101"] .status')?.textContent==='Incorrecto');
   document.querySelector('[data-action=book]').click();
   (await waitFor(()=>document.querySelector('h3 [data-chapter="201"]'))).click();
+  const tally=(await waitFor(()=>document.querySelector('h4 [data-guide="11"]'))).parentElement.querySelector('.tally')?.textContent;
+  if(tally!=='1 de 12 resueltos') throw Error('La lección no marca lo resuelto: '+tally);
   (await waitFor(()=>document.querySelector('h4 [data-guide="12"]'))).click();
   (await waitFor(()=>document.querySelector('.progress-listing [data-ex="1202"]'))).click();
   const cm=await waitFor(()=>document.querySelector('#solution .CodeMirror')?.CodeMirror);

@@ -39,6 +39,14 @@ body { min-height: 100vh; display: flex; flex-direction: column; }
 .progress-list-flex .success { background: #5cb85c; }
 .progress-list-flex .danger { background: #d9534f; }
 .guide-summary { margin: 0 0 .5rem; }
+/* Solved work stays marked wherever it is listed: chapters, lessons, the book cover and the exercise itself. */
+.tally { display: inline-block; margin-left: .5rem; font-size: .8rem; font-weight: 400; color: #6c757d; vertical-align: middle; }
+.tally.done, .book-progress.done, .solved-badge { color: #2e7d32; }
+.book-progress { margin: .75rem 0 0; color: #6c757d; }
+.book-progress.done { font-weight: 600; }
+.title-tags { display: flex; align-items: center; gap: .75rem; flex: none; }
+.solved-badge { font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.exercise-title .solved-badge i { color: inherit; }
 .option-right { color: #2e7d32; font-weight: 600; }
 .option-wrong { color: #c62828; text-decoration: line-through; }
 .choice-feedback { margin: .75rem 0; padding: .5rem .75rem; border-left: 4px solid #d9534f; background: #fdf2f2; }

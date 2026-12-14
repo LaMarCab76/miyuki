@@ -26,7 +26,7 @@ Los paquetes aparecen en `desktop/target/release/bundle`. El flujo de GitHub Act
 
 ## Trabajar con el laboratorio
 
-Elegí el libro, la guía y el ejercicio. Miyuki guarda el borrador mientras escribís y conserva por separado la última solución enviada. El catálogo se abre en modo de solo lectura. El progreso se identifica por ruta de catálogo y organización. Conservá esa ruta al actualizar tu base. Desde **Catálogo** podés cambiar de organización. La interfaz de escritorio está en español.
+Elegí el libro, la guía y el ejercicio. Miyuki guarda el borrador mientras escribís y conserva por separado la última solución enviada. Cuando ya empezaste un libro, Miyuki se abre directamente en el primer ejercicio que te falta resolver, a partir del último que visitaste. **¡Seguí aprendiendo!** y **Siguiente ejercicio** también saltean los ejercicios resueltos. Los resueltos quedan marcados en las listas, en la barra de progreso y en su propio título, y se pueden abrir desde ahí cuando quieras repasarlos. El catálogo se abre en modo de solo lectura. El progreso se identifica por ruta de catálogo y organización. Conservá esa ruta al actualizar tu base. Desde **Catálogo** podés cambiar de organización. La interfaz de escritorio está en español.
 
 Podés navegar, editar, confirmar lecturas y resolver preguntas de elección con regla de igualdad sin iniciar Docker; en esas preguntas no aparece el evaluador local. Una respuesta incorrecta muestra por qué la opción elegida no se sostiene, cuál es la correcta y su justificación. Si elegís una opción y pasás al siguiente ejercicio sin enviarla, Miyuki la corrige primero. La barra de progreso y la lista de la guía marcan en rojo las respuestas incorrectas.
 
