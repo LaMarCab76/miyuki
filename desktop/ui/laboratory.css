@@ -86,7 +86,8 @@ body.exercise-mode #main { max-width: none; margin: 0 !important; padding: 0; mi
   height: 100%;
   border-top: 1px solid #dee2e6;
 }
-.exercise-statement { overflow-y: auto; padding: 1.25rem 1.5rem 1.5rem; border-right: 1px solid #dee2e6; }
+.exercise-statement { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #dee2e6; }
+.statement-body { flex: 1; min-height: 0; overflow-y: auto; padding: 1.25rem 1.5rem 1.5rem; }
 .exercise-statement .exercise-title h1 { font-size: 1.6rem; margin: 0; }
 .exercise-statement .progress-list-flex { margin: .75rem 0 1rem; }
 .exercise-workbench { display: flex; flex-direction: column; min-height: 0; background: #f8f9fa; }
@@ -104,10 +105,11 @@ body.exercise-mode #main { max-width: none; margin: 0 !important; padding: 0; mi
 .exercise-workbench .console { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: .75rem; }
 .exercise-workbench .console pre { flex: 1; overflow: auto; }
 .exercise-workbench #console-tab > label { margin: 0 .75rem .5rem; }
-.workbench-result { flex: none; max-height: 40%; overflow-y: auto; background: #fff; border-bottom: 1px solid #dee2e6; }
-.workbench-result:empty { display: none; }
-.workbench-result .bs-callout { margin: 0; border-radius: 0; position: relative; padding-right: 2.5rem; }
-.workbench-result .dismiss { position: absolute; top: .5rem; right: .75rem; font-size: 1.25rem; line-height: 1; color: #6c757d; }
+/* The result docks at the bottom of the statement column, level with the submit bar. */
+.statement-result { flex: none; max-height: 55%; overflow-y: auto; background: #fff; border-top: 1px solid #dee2e6; }
+.statement-result:empty { display: none; }
+.statement-result .bs-callout { margin: 0; border-radius: 0; position: relative; padding-right: 2.5rem; }
+.statement-result .dismiss { position: absolute; top: .5rem; right: .75rem; font-size: 1.25rem; line-height: 1; color: #6c757d; }
 .workbench-actions { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .6rem .75rem; background: #fff; }
 .workbench-actions .spacer { flex: 1; }
 .workbench-actions .shortcut { color: #6c757d; font-size: .85rem; margin-right: .25rem; }
@@ -115,12 +117,15 @@ body.exercise-mode #main { max-width: none; margin: 0 !important; padding: 0; mi
 .workbench-actions .btn-submit { min-width: 9.5rem; }
 /* Readings have nothing to write: the statement takes the whole width, the bar stays at the bottom. */
 .exercise-workspace.statement-only { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
-.statement-only .exercise-statement { border-right: 0; padding-inline: max(1.5rem, calc((100% - 60rem) / 2)); }
+.statement-only .exercise-statement { border-right: 0; }
+.statement-only .statement-body { padding-inline: max(1.5rem, calc((100% - 60rem) / 2)); }
 .statement-only .exercise-workbench { border-top: 1px solid #dee2e6; }
 @media (max-width: 991px) {
   body.exercise-mode { height: auto; overflow: auto; }
   .exercise-workspace { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .exercise-statement { border-right: 0; border-bottom: 1px solid #dee2e6; overflow: visible; }
+  .exercise-statement { border-right: 0; border-bottom: 1px solid #dee2e6; }
+  .statement-body { overflow: visible; }
+  .statement-result { max-height: none; }
   .exercise-workbench { height: 75vh; }
   .statement-only .exercise-workbench { height: auto; }
 }
