@@ -93,11 +93,9 @@ function chapterRow(chapter) {
 }
 
 function simulation() {
-  return `<section class="card sim-block"><div class="sim-head"><div>
-    <h2 class="row sim-title wrap">${icon('timer')}Simulacro de final <span class="chip accent">2:30 h</span></h2>
-    <p>Próximamente vas a poder practicar los tres paradigmas con el tiempo de la mesa.</p></div>
-    <button class="btn" disabled>${icon('lock')}Preparar simulacro</button>
-  </div></section>`;
+  return `<section class="card sim-block" aria-label="Simulacro de final">
+    <div class="sim-head"><h2 class="row sim-title">${icon('timer')}Simulacro de final</h2>
+      <span class="sub small">Buscando simulacros…</span></div></section>`;
 }
 
 function showBook() {
@@ -118,6 +116,7 @@ function showBook() {
     ${other.length ? `<section class="stack"><h2>${chapters.length ? 'Más práctica' : 'Capítulos'}</h2>${other.map(chapterRow).join('')}</section>` : ''}
     ${extras.length ? `<section class="stack"><h2>Apéndices</h2>${extras.map(guideRow).join('')}</section>` : ''}
   </div>`, [[book.name]]);
+  if (catalog.scope === 'starter:3') void loadExamList();
 }
 
 function exerciseList(guide) {

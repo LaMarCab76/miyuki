@@ -109,14 +109,17 @@ function setTheme() {
 systemTheme.addEventListener('change', setTheme);
 setTheme();
 
-function page(html, crumbs = []) {
+function page(html, crumbs = [], examTools = null) {
   disposeWorkbench();
   current = null;
   const path = [['Biblioteca','data-action="library"'], ...crumbs];
   const trail = path.map(([label, target]) => target
     ? `<button ${target}>${escape(label)}</button>`
     : `<span aria-current="page">${escape(label)}</span>`);
-  $('header').innerHTML = `<button class="brand" data-action="library" aria-label="Miyuki · Biblioteca">${logo}<span class="brand-name">Miyuki</span></button>
+  // While the clock runs, navigation is limited to the exam and its confirmation dialogs.
+  $('header').classList.toggle('exam-top',examTools !== null);
+  $('header').innerHTML = examTools !== null ? `<div class="brand">${logo}<span class="brand-name">Miyuki</span></div>
+    ${examTools}<button class="icon-btn" id="theme" data-action="theme"></button>` : `<button class="brand" data-action="library" aria-label="Miyuki · Biblioteca">${logo}<span class="brand-name">Miyuki</span></button>
     ${crumbs.length ? `<nav class="crumbs" aria-label="Ubicación">${trail.join(icon('next'))}</nav>` : ''}
     <div class="row tools push">
       <button class="icon-btn" data-action="settings" aria-label="Configuración" title="Configuración">${icon('settings')}</button>

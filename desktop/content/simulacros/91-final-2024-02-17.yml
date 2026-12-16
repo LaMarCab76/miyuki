@@ -1,0 +1,869 @@
+id: 91
+name: Simulacro 1
+based_on: Final 17/02/2024
+minutes: 150
+description: |
+  Reproduce el final del **17/02/2024**, con sus tres partes en el orden de la mesa:
+
+  - **Parte A · Funcional**: problemas y habilidades.
+  - **Parte B · Lógico**: personas y cosas valiosas.
+  - **Parte C · Objetos**: películas que rompen estereotipos.
+
+  **Condiciones de aprobación** (las del final): para aprobar es necesario, simultáneamente,
+  completar el 60 % del examen y obtener al menos la mitad de los puntos en cada paradigma. En todas
+  tus respuestas sé puntual: no pierdas el foco de lo que se pregunta. Respuestas en exceso generales
+  son tan malas como respuestas incompletas.
+
+  Cómo se corrige acá:
+
+  - Las preguntas de opción se corrigen al entregar. En un verdadero o falso, el veredicto correcto
+    con una justificación equivocada vale 0: la consigna pide justificar conceptualmente.
+  - El código se corre con pruebas ocultas recién al entregar, y vale según la proporción de pruebas
+    que pasan. Mientras tanto, «Verificar que compila» te dice si compila, sin mostrar las pruebas.
+  - Lo que no se corrige solo (los conceptos de tu solución, el diseño y el diagrama) lo autoevaluás
+    en la revisión, con una rúbrica y una respuesta modelo. Durante el examen, escribilo en la nota
+    de la consigna.
+parts:
+  - paradigm: funcional
+    title: Parte A · Funcional
+    context: |
+      Dadas las siguientes definiciones:
+
+      ```haskell
+      habilidades :: Persona -> [Habilidad]
+      sirve :: Problema -> Habilidad -> Bool
+      ```
+
+      Para que las pruebas puedan armar personas y problemas, los tipos y `sirve` son estos. Ya están
+      cargados: no los copies en tu respuesta (serían definiciones repetidas).
+
+      ```haskell
+      type Habilidad = String
+
+      data Persona = Persona {
+        nombre :: String,
+        habilidades :: [Habilidad]
+      } deriving (Show, Eq)
+
+      data Problema = Problema {
+        descripcion :: String,
+        habilidadesUtiles :: [Habilidad]
+      } deriving (Show, Eq)
+
+      sirve :: Problema -> Habilidad -> Bool
+      sirve problema habilidad = elem habilidad (habilidadesUtiles problema)
+      ```
+    items:
+      - name: Quiénes pueden ayudar
+        description: |
+          **1.** Usando las funciones `habilidades` y `sirve`, definí una función que, dado un
+          problema y una lista de personas, permita saber qué personas tienen alguna habilidad que
+          sirva para el problema recibido.
+
+          ```haskell
+          podrianAyudar problema personas = ...
+          ```
+
+          `podrianAyudar` devuelve la lista de esas personas, en el orden en que aparecen en la lista
+          recibida. No hace falta importar módulos (y no se puede: tu respuesta va a continuación de
+          lo que ya está cargado).
+        points: 1.5
+        initial: |
+          podrianAyudar problema personas = ...
+        stubs: |
+          type Habilidad = String
+
+          data Persona = Persona {
+            nombre :: String,
+            habilidades :: [Habilidad]
+          } deriving (Show, Eq)
+
+          data Problema = Problema {
+            descripcion :: String,
+            habilidadesUtiles :: [Habilidad]
+          } deriving (Show, Eq)
+
+          sirve :: Problema -> Habilidad -> Bool
+          sirve problema habilidad = elem habilidad (habilidadesUtiles problema)
+        test: |
+          describe "podrianAyudar" $ do
+            let ana = Persona "Ana" ["plomeria", "cocina"]
+                beto = Persona "Beto" ["cocina", "electricidad"]
+                caro = Persona "Caro" ["electricidad", "plomeria", "albanileria"]
+                dani = Persona "Dani" []
+                eli = Persona "Eli" ["jardineria"]
+                perdidaDeAgua = Problema "pérdida de agua" ["plomeria"]
+                cortocircuito = Problema "cortocircuito" ["electricidad"]
+                humedad = Problema "humedad en la pared" ["plomeria", "albanileria"]
+                incendio = Problema "incendio" ["bomberos"]
+            it "elige a quienes tienen alguna habilidad que sirve para el problema" $
+              podrianAyudar perdidaDeAgua [ana, beto, caro, eli] `shouldBe` [ana, caro]
+            it "alcanza con una habilidad que sirva, aunque las demás no sirvan" $
+              podrianAyudar cortocircuito [eli, beto] `shouldBe` [beto]
+            it "quien no tiene habilidades no puede ayudar" $
+              podrianAyudar perdidaDeAgua [dani, ana] `shouldBe` [ana]
+            it "si nadie puede ayudar, o no hay personas, el resultado es la lista vacía" $ do
+              podrianAyudar incendio [ana, beto, caro, dani, eli] `shouldBe` ([] :: [Persona])
+              podrianAyudar perdidaDeAgua [] `shouldBe` ([] :: [Persona])
+            it "quien tiene varias habilidades que sirven aparece una sola vez" $
+              podrianAyudar humedad [caro, ana] `shouldBe` [caro, ana]
+            it "respeta el orden de la lista recibida" $
+              podrianAyudar perdidaDeAgua [caro, beto, ana] `shouldBe` [caro, ana]
+        solution: |
+          podrianAyudar problema personas = filter (any (sirve problema) . habilidades) personas
+        explanation: |
+          ```haskell
+          podrianAyudar problema personas = filter (any (sirve problema) . habilidades) personas
+          ```
+
+          `filter` se queda con las personas que cumplen un criterio, y el criterio se arma
+          componiendo: `habilidades` obtiene las habilidades de la persona y `any (sirve problema)`
+          dice si alguna sirve. `sirve problema` es aplicación parcial: le falta la habilidad, que se
+          la pasa `any`. Equivalen, con una lambda o por comprensión:
+
+          ```haskell
+          podrianAyudar problema personas = filter (\persona -> any (sirve problema) (habilidades persona)) personas
+          podrianAyudar problema personas = [persona | persona <- personas, any (sirve problema) (habilidades persona)]
+          ```
+
+          Errores habituales:
+
+          - `filter (any (sirve problema)) (map habilidades personas)` pierde a las personas: el
+            `map` deja listas de habilidades, y el resultado ya no es `[Persona]`.
+          - `all` en lugar de `any` pide que sirvan **todas** las habilidades, y además deja pasar a
+            quien no tiene ninguna (por vacuidad).
+          - `[persona | persona <- personas, habilidad <- habilidades persona, sirve problema habilidad]`
+            repite a quien tiene varias habilidades que sirven.
+      - name: Conceptos en tu solución
+        description: |
+          **2.** Indicá qué concepto/s de los siguientes se está/n utilizando en **tu** solución
+          anterior y para qué.
+
+          Marcá los que usa tu solución y escribí en la nota para qué usás cada uno. En la revisión
+          vas a ver cuáles usa la solución modelo, y lo autoevaluás con la rúbrica.
+        points: 0
+        self_points: 0.5
+        choices:
+          - option: Orden Superior
+            why: |
+              Va marcado si usaste `filter` o `any` (o `map`): son funciones que reciben otra
+              función. En la solución modelo, `filter` recibe el criterio con el que elige a las
+              personas, y `any`, la función que dice si una habilidad sirve. El «para qué» es eso:
+              qué recibe cada una y qué hace con eso.
+          - option: Composición
+            why: |
+              Va marcado si escribiste algo como `any (sirve problema) . habilidades`: la composición
+              arma, sin nombrar a la persona, la función que obtiene sus habilidades y pregunta si
+              alguna sirve, que es el criterio del `filter`. Si usaste una lambda
+              (`\persona -> any (sirve problema) (habilidades persona)`) o una lista por comprensión,
+              no compusiste y no va. Ojo: pasarle una función a otra no es componer.
+          - option: Aplicación Parcial
+            why: |
+              Va marcado si escribiste `sirve problema` o `any (sirve problema)`: `sirve` recibe dos
+              parámetros y le pasás solo el problema, así que queda una función `Habilidad -> Bool`,
+              que `any` aplica a cada habilidad. Si definiste `podrianAyudar problema = filter (...)`,
+              `filter (...)` queda aplicada parcialmente: le falta la lista, que es el parámetro que
+              no escribiste.
+          - option: Pattern matching
+            why: |
+              No va, salvo que lo hayas usado de verdad: la solución no necesita abrir la persona ni
+              la lista con patrones, porque `habilidades` obtiene las habilidades y `filter` y `any`
+              recorren las listas. Si definiste `podrianAyudar` por recursión, con un caso `[]` y otro
+              `(persona:resto)`, ahí sí usaste pattern matching (aunque no hacía falta).
+        answers: [Orden Superior, Composición, Aplicación Parcial]
+        rubric:
+          - Marcaste los conceptos que usa tu solución, y ninguno que no use
+          - Para cada uno dijiste para qué lo usás (qué recibe filter o any, qué función compusiste, a qué función le falta qué parámetro)
+          - No confundiste conceptos (por ejemplo, llamar composición a pasarle una función a filter)
+        explanation: |
+          La solución modelo, `filter (any (sirve problema) . habilidades) personas`, usa los tres
+          primeros:
+
+          - **Orden superior**: `filter` recibe el criterio para elegir personas, y `any`, la función
+            que decide si una habilidad sirve.
+          - **Composición**: `any (sirve problema) . habilidades` es el criterio, armado sin nombrar a
+            la persona: primero sus habilidades, después si alguna sirve.
+          - **Aplicación parcial**: `sirve problema` (le falta la habilidad) y `any (sirve problema)`
+            (le falta la lista de habilidades).
+
+          No usa pattern matching. Con una lambda o una lista por comprensión, la composición
+          desaparece y el resto sigue igual: lo que se autoevalúa es lo que usa **tu** solución.
+      - name: Habilidades infinitas
+        description: |
+          **3.** Si una persona tuviera una lista infinita de habilidades, ¿cómo se comportaría
+          `podrianAyudar` si dicha persona estuviera en la lista recibida?
+        points: 1
+        choices:
+          - option: No termina nunca, sea cual sea esa persona. Antes de decidir si puede ayudar, Haskell tiene que evaluar su lista de habilidades completa, y como esa lista es infinita, esa evaluación no termina.
+            why: |
+              Eso sería evaluación ansiosa. Con evaluación diferida, la lista de habilidades se
+              evalúa a medida que hace falta: si la tercera habilidad sirve, `any` corta ahí y nunca
+              se generan las demás. Es justo lo que la cátedra corrigió en esta mesa: no se «evalúa
+              la lista entera», se evalúa hasta donde se necesita.
+          - option: 'Siempre termina. Por evaluación diferida, Haskell evalúa solo las habilidades que hacen falta: revisa algunas y, si entre ellas no hay una que sirva, descarta a esa persona y sigue con las demás.'
+            why: |
+              La evaluación diferida no abandona ni aproxima: evalúa todo lo que el resultado
+              necesita. Para concluir que **ninguna** habilidad sirve hay que revisarlas todas, y si
+              son infinitas, eso no termina nunca. Lo único que se evita es evaluar lo que sobra una
+              vez que ya se encontró una que sirve.
+          - &a3 'Depende. Por evaluación diferida, sus habilidades se evalúan solo hasta encontrar una que sirva: si la hay, entra en el resultado y se sigue con las demás personas; si ninguna sirve, la ejecución no termina.'
+          - option: No compila. Una lista infinita de habilidades no tiene el tipo [Habilidad] que declara Persona, así que el error de tipos aparece al cargar el programa, antes de ejecutar.
+            why: |
+              Una lista infinita tiene el mismo tipo que una finita: `[Habilidad]`. El tipo no sabe
+              cuántos elementos tiene la lista, así que nada cambia al compilar. Lo que está en juego
+              es si la **ejecución** termina.
+          - option: Depende. Si alguna de sus habilidades sirve, se corta la recursividad y la persona pasa el filtro; si ninguna sirve, la función no compila, porque la recursión sobre esa lista infinita no llega nunca al caso base.
+            why: |
+              El «depende» es correcto, pero la justificación no: compilar pasa antes de ejecutar y no
+              depende de los datos. Con una lista que no termina, lo que no termina es la
+              **ejecución**. Y lo que se corta es la evaluación (el flujo), no «la recursividad». Son
+              las palabras que la cátedra tachó en esta mesa. Acá, el «depende» con un razonamiento
+              equivocado vale 0.
+        answer: *a3
+        explanation: |
+          Con `filter (any (sirve problema) . habilidades)`, para cada persona se evalúa
+          `any (sirve problema) (habilidades persona)`. `any` se detiene en la primera habilidad que
+          sirve, y gracias a la **evaluación diferida** la lista infinita solo se genera hasta ahí.
+          Por eso depende de esa persona:
+
+          - Si esa persona tiene alguna habilidad que sirve, queda en el resultado y `filter` sigue
+            con las demás: la función termina (si el resto de la lista es finito).
+          - Si ninguna sirve, `any` nunca puede responder `False`: la ejecución no termina. Como el
+            resultado también se construye de forma diferida, al mostrarlo se ven las personas
+            anteriores que pueden ayudar, y después se queda esperando.
+
+          Vocabulario que pide la cátedra: la **ejecución** no termina (no «no compila»), y no se
+          evalúa «la lista entera», sino hasta donde hace falta.
+  - paradigm: logico
+    title: Parte B · Lógico
+    context: |
+      Asumiendo que en la base de conocimiento hay numerosos hechos de los siguientes predicados
+      (son los únicos de la base):
+
+      ```prolog
+      tiene(Persona, Cosa).
+      vale(Cosa, Valor).
+      ```
+    items:
+      - name: Completar el forall
+        description: |
+          **1.** Completá lo necesario para que `todoLoQueTieneEsMasValioso/2` permita saber si todo
+          lo que tiene la primera persona es más valioso que lo que tiene la segunda (cada cosa de la
+          primera vale más que cada cosa de la segunda).
+
+          ```prolog
+          todoLoQueTieneEsMasValioso(Persona1, Persona2) :-
+            forall((...), ValorCosaValiosa > OtroValor).
+          ```
+
+          En el editor está este esqueleto: reemplazá los `...` por el antecedente del `forall`. Las
+          pruebas usan una base de ejemplo que ya está cargada (no escribas hechos de `tiene/2` ni
+          de `vale/2`).
+        points: 1.5
+        initial: |
+          todoLoQueTieneEsMasValioso(Persona1, Persona2) :-
+            forall((...), ValorCosaValiosa > OtroValor).
+        stubs: |
+          tiene(ana, auto).
+          tiene(ana, casa).
+          tiene(beto, bici).
+          tiene(beto, reloj).
+          tiene(carla, reloj).
+          tiene(carla, yate).
+          tiene(dario, auto).
+          tiene(fede, libro).
+          tiene(gabi, anillo).
+          tiene(hugo, patineta).
+          tiene(ivan, bici).
+          tiene(pedro, libro).
+          tiene(pedro, bici).
+
+          vale(auto, 5000).
+          vale(casa, 9000).
+          vale(bici, 300).
+          vale(reloj, 800).
+          vale(yate, 20000).
+          vale(libro, 50).
+          vale(anillo, 1000).
+          vale(patineta, 300).
+        test: |
+          test(supera_cuando_todo_vale_mas) :- todoLoQueTieneEsMasValioso(ana, beto), \+ todoLoQueTieneEsMasValioso(beto, ana).
+          test(cada_cosa_de_la_primera_tiene_que_superar) :- todoLoQueTieneEsMasValioso(carla, pedro), \+ todoLoQueTieneEsMasValioso(carla, gabi).
+          test(hay_que_superar_cada_cosa_de_la_segunda) :- todoLoQueTieneEsMasValioso(ana, pedro), \+ todoLoQueTieneEsMasValioso(ana, carla).
+          test(una_cosa_no_vale_mas_que_si_misma) :- todoLoQueTieneEsMasValioso(dario, pedro), \+ todoLoQueTieneEsMasValioso(ana, dario), \+ todoLoQueTieneEsMasValioso(ana, ana).
+          test(un_valor_igual_no_supera) :- todoLoQueTieneEsMasValioso(ivan, fede), \+ todoLoQueTieneEsMasValioso(ivan, hugo).
+        solution: |
+          todoLoQueTieneEsMasValioso(Persona1, Persona2) :-
+            forall((tiene(Persona1, CosaValiosa), vale(CosaValiosa, ValorCosaValiosa),
+                    tiene(Persona2, OtraCosa), vale(OtraCosa, OtroValor)),
+                   ValorCosaValiosa > OtroValor).
+        explanation: |
+          ```prolog
+          todoLoQueTieneEsMasValioso(Persona1, Persona2) :-
+            forall((tiene(Persona1, CosaValiosa), vale(CosaValiosa, ValorCosaValiosa),
+                    tiene(Persona2, OtraCosa), vale(OtraCosa, OtroValor)),
+                   ValorCosaValiosa > OtroValor).
+          ```
+
+          El antecedente es una conjunción (por eso los paréntesis dobles) que recorre todos los
+          pares «cosa de la primera, cosa de la segunda» con sus valores, y el `forall` exige que en
+          cada par la de la primera valga más. El consecuente dado fija los nombres: el antecedente
+          tiene que ligar `ValorCosaValiosa` y `OtroValor` con `vale/2`. El orden de las cuatro
+          condiciones no importa, mientras cada `vale/2` reciba una cosa de su persona.
+
+          Errores habituales:
+
+          - Escribir `persona1` en minúscula: es un átomo, nadie con ese nombre tiene cosas, y el
+            `forall` da verdadero por vacuidad para cualquier par de personas.
+          - Dejar afuera `tiene(Persona2, OtraCosa)`: el valor se compara contra todo lo que vale algo
+            en la base, no contra lo de la segunda persona.
+          - Ligar una de las dos cosas **antes** del `forall`: el «todo» se vuelve «alguna».
+          - Agregar `CosaValiosa \= OtraCosa`: si las dos personas tienen la misma cosa, esa cosa
+            tiene que contar (no vale más que sí misma).
+      - name: ¿Sirve para preguntar por nadie?
+        description: |
+          **2.** ¿Es posible usar `todoLoQueTieneEsMasValioso` para consultar si nadie cumple con
+          tener todas sus cosas más valiosas que las de una persona indicada?
+
+          **a.** Si es posible, explicá qué es lo que permite dicho uso. En caso de no ser posible con
+          la solución del punto 1 tal y como está, explicá por qué y qué cambio haría falta para que
+          sí lo permita.
+        points: 1
+        choices:
+          - option: Sí, tal como está. Con la primera persona sin ligar, el forall prueba persona por persona y responde con cada una que cumple; para preguntar por nadie alcanza con negar esa consulta con not.
+            why: |
+              `forall` solo responde sí o no: no liga las variables que recibe sin ligar. Con la
+              primera persona libre, el antecedente recorre las cosas de **todas** las personas juntas,
+              incluida la persona indicada, cuyas cosas no pueden valer más que ellas mismas. Así la
+              consulta da falso y su negación respondería que nadie cumple, haya o no alguien que
+              cumpla. Que Prolog permita consultar con variables no hace inversible a cualquier
+              predicado: depende de cómo esté escrito.
+          - option: No, y no tiene arreglo. Como forall no liga variables, un predicado que usa forall nunca puede ser inversible, por más que se le agregue algo antes; habría que reescribirlo con findall.
+            why: |
+              Que `forall` no ligue variables no condena al predicado: alcanza con que lo que comparte
+              con el resto de la regla llegue ligado. Un generador antes del `forall`
+              (`tiene(Persona1, _)`) liga a la primera persona, y el `forall` se prueba con cada una.
+              `findall` tampoco liga hacia afuera las variables de su consulta, así que cambiarlo no
+              resuelve nada.
+          - option: No. Con la primera persona sin ligar, la comparación con > recibe variables sin ligar y la consulta da error; hay que generar a las dos personas antes del forall.
+            why: |
+              No hay error: los dos valores los liga `vale/2` adentro del antecedente, antes de llegar
+              a la comparación. El problema es peor, porque es silencioso: la consulta responde, pero
+              otra cosa. Y para esta consulta no hace falta generar a la segunda persona, que llega
+              ligada (es la persona indicada).
+          - &b2a 'No, tal como quedó en el punto 1. forall no liga variables: con la primera persona libre, recorre las cosas de todos juntos en vez de probar de a una persona. Hay que generarla antes del forall.'
+          - option: 'Sí, tal como está. Alcanza con dejar la primera posición como variable anónima: con _ Prolog prueba el predicado para cada persona que haya en la base de conocimiento, sin necesidad de ligarla.'
+            why: |
+              La variable anónima es una variable como cualquier otra, solo que no se informa su
+              valor: no genera nada. El predicado recibe a la primera persona sin ligar, igual que con
+              una variable con nombre, y el `forall` recorre las cosas de todos.
+        answer: *b2a
+        explanation: |
+          Para preguntar por «nadie» hay que consultar con la primera persona **sin ligar** (la
+          persona indicada va ligada), y eso exige que el predicado sea inversible para su primer
+          argumento. Tal como quedó en el punto 1 no lo es: `forall` no liga variables, así que con
+          `Persona1` libre el antecedente recorre las cosas de todos a la vez. Como las cosas de la
+          persona indicada también entran, y ninguna vale más que sí misma, la consulta da falso, y
+          negarla diría siempre que nadie cumple.
+
+          El arreglo es un **generador** antes del `forall`. En esta base el único que nombra
+          personas es `tiene/2`:
+
+          ```prolog
+          todoLoQueTieneEsMasValioso(Persona1, Persona2) :-
+            tiene(Persona1, _),
+            forall((tiene(Persona1, CosaValiosa), vale(CosaValiosa, ValorCosaValiosa),
+                    tiene(Persona2, OtraCosa), vale(OtraCosa, OtroValor)),
+                   ValorCosaValiosa > OtroValor).
+          ```
+
+          `tiene(Persona1, _)` repite a cada persona una vez por cosa: dentro de un `not` no importa.
+          Para que el predicado sea inversible también para el segundo argumento habría que generarlo
+          igual, pero para esta consulta no hace falta. (Otra forma de lograr lo mismo sin tocar el
+          predicado es generar en la consulta: `forall(tiene(Persona, _),
+          not(todoLoQueTieneEsMasValioso(Persona, pedro)))`.)
+      - name: La consulta por pedro
+        description: |
+          **2.b.** Mostrá qué consulta debería realizarse para saber si nadie tiene todas sus cosas
+          más valiosas que las de `pedro`. Contá con `todoLoQueTieneEsMasValioso/2` como quedó en el
+          punto 2.a (con los cambios que hayas propuesto, si hacían falta).
+        points: 0.5
+        choices:
+          - option: tiene(Persona, _), not(todoLoQueTieneEsMasValioso(Persona, pedro)).
+            why: |
+              Responde otra pregunta: busca a alguien que **no** tenga todo más valioso que pedro, y
+              lo encuentra enseguida (el propio pedro, por ejemplo). Que exista alguien que no cumple
+              no quiere decir que no cumpla nadie: para «nadie», el `not` tiene que envolver la
+              existencia, con la persona sin ligar adentro.
+          - &b2b not(todoLoQueTieneEsMasValioso(_, pedro)).
+          - option: not(todoLoQueTieneEsMasValioso(pedro, _)).
+            why: |
+              Invierte los papeles: el primer argumento es quien tiene las cosas más valiosas y el
+              segundo, con quién se compara. Así se pregunta si pedro no supera a nadie, no si nadie
+              supera a pedro. Además, nadie genera al segundo argumento, así que tampoco respondería
+              eso.
+          - option: forall(tiene(Persona, _), todoLoQueTieneEsMasValioso(Persona, pedro)).
+            why: |
+              Pregunta si **todos** tienen todo más valioso que pedro, que no es lo mismo que «nadie»
+              (es casi lo contrario). Y como pedro también tiene cosas, él mismo entra en el `forall`
+              y no puede superarse: esta consulta da falso siempre.
+        answer: *b2b
+        explanation: |
+          `todoLoQueTieneEsMasValioso(_, pedro)` pregunta si **existe** alguien con todo más valioso
+          que pedro (con el generador del punto 2.a, la primera persona se prueba de a una). El `not`
+          niega esa existencia: es verdadero cuando nadie cumple. Da lo mismo escribir `_` o una
+          variable con nombre: el `not` no la liga y no se informa.
+
+          Equivale a `forall(tiene(Persona, _), not(todoLoQueTieneEsMasValioso(Persona, pedro)))`,
+          que genera en la consulta y por eso funciona incluso sin el cambio del punto 2.a.
+  - paradigm: objetos
+    title: Parte C · Objetos
+    context: |
+      En nuestro sistema, para que una película rompa estereotipos, en principio su protagonista no
+      debe ser varón. Además se debe cumplir: en el caso de las películas de aventura, que ese
+      protagonista no sea rescatado; en el caso de las películas de terror, que todos los personajes
+      sean rescatados; y en el caso de las de comedia, que solo tengan un personaje. Se sabe que los
+      personajes animados no tienen género definido y nunca son rescatados, y los personajes actuados
+      pueden tener distintos géneros y ser o no rescatados en la película.
+
+      Se tiene la siguiente solución:
+
+      ```wollok
+      class Pelicula {
+        var personajes = []
+        method protagonista() = personajes.first()
+      }
+
+      class PeliAventura inherits Pelicula {
+        method rompeEstereotipos() {
+          return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+            self.protagonista().esRescatado().negate()
+        }
+      }
+
+      class PeliTerror inherits Pelicula {
+        method rompeEstereotipos() {
+          return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+            personajes.all({ p => p.esRescatado() })
+        }
+      }
+
+      class PeliComedia inherits Pelicula {
+        method rompeEstereotipos() {
+          return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+            personajes.size() == 1
+        }
+      }
+
+      class PersonajeAnimado {
+        method sosActuado() = false
+        method esRescatado() = false
+      }
+
+      class PersonajeActuado {
+        var genero
+        var esRescatado
+        method sosActuado() = true
+        method genero() = genero
+        method esRescatado() = esRescatado
+      }
+      ```
+    items:
+      - name: Un método para el protagonista
+        description: |
+          **1.** Respondé verdadero o falso y justificá conceptualmente.
+
+          **a.** Escribiendo un método `elProtagonistaNoEsVaron` en la superclase y usándolo en las
+          subclases se elimina toda repetición de lógica.
+        points: 0.5
+        choices:
+          - option: Verdadero, porque la única lógica repetida en las tres subclases es la condición sobre el protagonista, y con ese método en la superclase queda escrita en un solo lugar.
+            why: |
+              Es lo que primero salta a la vista, y por eso tienta. Pero después del cambio cada
+              subclase sigue teniendo un `rompeEstereotipos` con la misma forma: «el protagonista no
+              es varón, y además lo mío». Esa regla (toda película pide la condición común más la
+              propia) sigue escrita en las tres subclases: si cambiara, habría que tocar las tres, y
+              una película nueva podría olvidarse de pedir la parte común. Para que no quede
+              repetida, `rompeEstereotipos` tiene que estar una sola vez, en `Pelicula`.
+          - option: 'Verdadero, porque un método definido en la superclase se hereda: las subclases lo entienden sin definirlo, así que ya no tienen que escribir nada de la condición común.'
+            why: |
+              Que se herede quiere decir que las subclases lo entienden, no que lo usen solas: cada
+              una tiene que seguir llamándolo desde su `rompeEstereotipos` y combinarlo con su
+              condición. Esa llamada y esa combinación son la parte que sigue repetida.
+          - &c1a 'Falso, porque la condición sobre el protagonista quedaría en un solo lugar, pero cada subclase seguiría repitiendo la estructura de rompeEstereotipos: pedir esa condición común y combinarla con la propia.'
+          - option: Falso, porque, aunque la condición sobre el protagonista quede en un solo lugar, seguiría repetida la consulta de si los personajes son rescatados, que aparece tanto en la película de aventura como en la de terror.
+            why: |
+              Eso no es lógica repetida: la aventura pregunta si **el protagonista** no fue rescatado,
+              y la de terror, si fueron rescatados **todos** los personajes. Son dos condiciones
+              distintas que usan el mismo mensaje, y usar un mensaje en dos lugares es reutilizarlo.
+              Es la justificación que la cátedra objetó en esta mesa. El veredicto es el correcto,
+              pero acá, como la consigna pide justificar conceptualmente, un veredicto con una
+              justificación equivocada vale 0.
+        answer: *c1a
+        explanation: |
+          **Falso.** Con `elProtagonistaNoEsVaron()` en `Pelicula`, la comparación del género queda en
+          un solo lugar, pero cada subclase sigue escribiendo
+          `self.elProtagonistaNoEsVaron() and <su condición>`. La estructura del algoritmo (condición
+          común y condición propia) se repite en las tres: esa regla general sigue escrita tres
+          veces, y un tipo de película nuevo tendría que acordarse de repetirla.
+
+          Se resuelve poniendo `rompeEstereotipos()` una sola vez en `Pelicula`: o como *template
+          method* que combina la condición común con un método abstracto que cada subclase define
+          (`cumpleCondicionPropia()`), o con `rompeEstereotipos()` en `Pelicula` y cada subclase
+          redefiniéndolo como `super() and <su condición>`.
+      - name: Encapsulamiento de los personajes
+        description: |
+          **1.b.** Respondé verdadero o falso y justificá conceptualmente: se está rompiendo el
+          encapsulamiento de los personajes.
+        points: 0.5
+        choices:
+          - option: Falso, porque las películas solo les mandan mensajes a los personajes (genero(), esRescatado()) y nunca acceden directamente a sus atributos, así que cada personaje sigue controlando su estado y el encapsulamiento se respeta.
+            why: |
+              Mandar mensajes es necesario, pero no alcanza. `genero()` entrega la representación
+              interna (un string), y las tres películas la usan para decidir algo que le corresponde
+              al personaje: si es varón. Si el género se representara de otra forma, habría que
+              cambiar las tres películas. Que un objeto exponga su estado y otros decidan con él es lo
+              que se marca como ruptura del encapsulamiento (y falta de delegación).
+          - &c1b 'Verdadero, porque las películas le piden el género al personaje y deciden ellas si es varón, comparándolo con "varon": dependen de cómo lo representa el personaje, y esa decisión le corresponde a él.'
+          - option: Verdadero, porque PersonajeActuado declara genero y esRescatado con var en lugar de const, y entonces cualquier otro objeto que lo conozca los puede modificar.
+            why: |
+              `var` solo dice que el atributo puede cambiar, y lo cambia el propio objeto: en Wollok
+              ningún objeto asigna el atributo de otro. Para que otro lo modifique tendría que haber
+              un setter (por ejemplo, con `property`), y acá solo hay getters. El veredicto es el
+              correcto, pero la justificación no: el problema es lo que las películas hacen con el
+              género.
+          - option: Falso, porque el encapsulamiento solo se rompe cuando un objeto modifica el estado interno de otro, y acá las películas solo consultan a los personajes, sin cambiarles nada.
+            why: |
+              El encapsulamiento no es solo proteger el estado de escrituras ajenas: también es que
+              los demás no dependan de cómo está representado un objeto por dentro. Acá nadie
+              modifica a los personajes, pero las películas dependen de su representación (un string
+              que comparan con `"varon"`) y de su clase (`sosActuado()`).
+          - option: Verdadero, porque PeliTerror y PeliComedia usan directamente personajes, que es un atributo definido en Pelicula, en lugar de pedírselo con un mensaje como hacen con protagonista().
+            why: |
+              `personajes` es estado de la propia película: una subclase usa lo que hereda, y eso no
+              expone nada de nadie. Además, la afirmación habla del encapsulamiento de los
+              personajes, no del de las películas.
+        answer: *c1b
+        explanation: |
+          **Verdadero.** Las películas le piden al personaje su género (un string) y deciden ellas si
+          es varón; antes, con `sosActuado()`, averiguan qué clase de personaje es para saber si se
+          lo pueden pedir. Dependen de la representación interna de los personajes y toman una
+          decisión que les corresponde a ellos. Delegando, la película le pregunta al personaje lo
+          que necesita saber (si es varón) y cada personaje lo responde a su manera.
+      - name: Sin ifs, ¿buen polimorfismo?
+        description: |
+          **1.c.** Respondé verdadero o falso y justificá conceptualmente: como no hay ifs, se está
+          haciendo un buen uso del polimorfismo.
+        points: 0.5
+        choices:
+          - option: Verdadero, porque las tres películas entienden rompeEstereotipos(), cada una lo resuelve a su manera, y quien las use puede tratarlas a todas por igual sin preguntar cuál es.
+            why: |
+              Es cierto que las películas son polimórficas para quien les pregunta
+              `rompeEstereotipos()`. Pero la afirmación concluye que hay buen uso del polimorfismo
+              porque no hay ifs, y adentro de cada película la decisión depende del tipo de
+              personaje: `sosActuado()` es una pregunta por la clase, y el `and` cumple el papel del
+              `if`. Con los personajes, que es donde hacía falta, no se aprovecha el polimorfismo.
+          - option: Falso, porque para que haya polimorfismo PersonajeAnimado y PersonajeActuado tendrían que heredar de una superclase común que defina sus mensajes, y no la tienen.
+            why: |
+              El polimorfismo no necesita herencia: alcanza con que dos objetos entiendan el mismo
+              mensaje y quien les habla no tenga que distinguir cuál es cuál. Los dos personajes ya
+              son polimórficos para `esRescatado()` sin superclase común. El veredicto es el correcto,
+              pero la justificación no.
+          - option: Verdadero, porque PersonajeAnimado y PersonajeActuado entienden los mismos mensajes, sosActuado() y esRescatado(), así que son polimórficos y las películas les hablan a los dos sin usar ningún if.
+            why: |
+              Lo son para esos dos mensajes, pero uno de ellos, `sosActuado()`, existe solo para
+              preguntar la clase del personaje: es un chequeo de tipo con otro nombre. Para lo que
+              importa (si el protagonista es varón), un animado no entiende `genero()`, y la película
+              tiene que averiguar qué personaje es antes de preguntarle.
+          - option: Falso, porque los rompeEstereotipos de las subclases no llevan override, así que no redefinen nada de Pelicula y no hay polimorfismo entre las películas.
+            why: |
+              `override` se escribe al redefinir un método que la superclase ya tiene, y `Pelicula`
+              no tiene `rompeEstereotipos`: no hay nada que redefinir. Las tres películas son
+              polimórficas igual, porque las tres entienden el mensaje. El problema está en los
+              personajes.
+          - &c1c 'Falso, porque no tener ifs no alcanza: sosActuado() le pregunta al personaje qué clase de personaje es, y el and hace de if para no mandarle genero() a un animado, que no lo entiende.'
+        answer: *c1c
+        explanation: |
+          **Falso.** Que no haya `if` no quiere decir que se aproveche el polimorfismo.
+          `sosActuado()` es un chequeo de tipo encubierto, y el `and` hace de `if`: si el personaje es
+          animado, no se le pregunta el género, porque no lo entiende. Los personajes no son
+          polimórficos para lo que la película necesita saber, que es si el protagonista es varón.
+          Además, ese chequeo hace que un
+          protagonista animado nunca rompa estereotipos, aunque no sea varón. Con personajes
+          polimórficos, los dos entienden lo que la película necesita (por ejemplo, `esVaron()`), cada
+          uno lo responde a su manera, y la película no pregunta qué clase de personaje tiene.
+      - name: Nueva solución
+        description: |
+          **2.** Codificá una nueva solución arreglando lo que haga falta en base a las respuestas
+          anteriores.
+
+          En el editor está la solución original, comentada, por si querés partir de ella. Las
+          pruebas (ocultas) usan esta interfaz, así que respetala:
+
+          - Las películas se crean con la lista de sus personajes:
+            `new PeliAventura(personajes = [heroina, villano])`, y lo mismo `PeliTerror` y
+            `PeliComedia`. El protagonista sigue siendo el primero de la lista, y lo dice
+            `protagonista()`.
+          - Los personajes se crean con `new PersonajeAnimado()` y
+            `new PersonajeActuado(genero = "mujer", esRescatado = false)`. El género es un string:
+            `"varon"`, `"mujer"`, `"no binario"`…
+          - A un personaje actuado lo pueden rescatar durante la película: `heroina.esRescatado(true)`.
+          - Las pruebas preguntan `pelicula.rompeEstereotipos()`, con protagonistas actuados y
+            animados. Como dice el enunciado, los animados no tienen género definido: un animado no
+            es varón.
+          - También crean una película nueva que hereda de una de tus clases y redefine
+            `protagonista()`: tiene que funcionar sin tocar tu solución.
+
+          Las pruebas solo ven el comportamiento: pasarlas no quiere decir que el diseño esté
+          arreglado. El diseño (lo que analizaste en el punto 1) lo autoevaluás en la revisión, con
+          la rúbrica, y vale tanto como las pruebas.
+        points: 1
+        self_points: 1
+        initial: |
+          // Escribí acá tu nueva solución. Abajo está la original, comentada.
+
+          /*
+          class Pelicula {
+            var personajes = []
+            method protagonista() = personajes.first()
+          }
+
+          class PeliAventura inherits Pelicula {
+            method rompeEstereotipos() {
+              return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+                self.protagonista().esRescatado().negate()
+            }
+          }
+
+          class PeliTerror inherits Pelicula {
+            method rompeEstereotipos() {
+              return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+                personajes.all({ p => p.esRescatado() })
+            }
+          }
+
+          class PeliComedia inherits Pelicula {
+            method rompeEstereotipos() {
+              return self.protagonista().sosActuado() and self.protagonista().genero() != "varon" and
+                personajes.size() == 1
+            }
+          }
+
+          class PersonajeAnimado {
+            method sosActuado() = false
+            method esRescatado() = false
+          }
+
+          class PersonajeActuado {
+            var genero
+            var esRescatado
+            method sosActuado() = true
+            method genero() = genero
+            method esRescatado() = esRescatado
+          }
+          */
+        stubs: ""
+        test: |
+          describe "Películas que rompen estereotipos" {
+            test "Una aventura rompe estereotipos si no rescatan a su protagonista, aunque sea animado" {
+              const heroina = new PersonajeActuado(genero = "mujer", esRescatado = false)
+              const rescatada = new PersonajeActuado(genero = "mujer", esRescatado = true)
+              const villano = new PersonajeActuado(genero = "varon", esRescatado = true)
+              assert.that(new PeliAventura(personajes = [heroina, villano]).rompeEstereotipos())
+              assert.notThat(new PeliAventura(personajes = [rescatada, heroina]).rompeEstereotipos())
+              assert.that(new PeliAventura(personajes = [new PersonajeAnimado(), villano]).rompeEstereotipos())
+            }
+            test "Una de terror rompe estereotipos solo si rescatan a todos, y a los animados nunca los rescatan" {
+              const protagonista = new PersonajeActuado(genero = "mujer", esRescatado = true)
+              const amigo = new PersonajeActuado(genero = "varon", esRescatado = true)
+              const vecino = new PersonajeActuado(genero = "varon", esRescatado = false)
+              assert.that(new PeliTerror(personajes = [protagonista, amigo]).rompeEstereotipos())
+              assert.notThat(new PeliTerror(personajes = [protagonista, amigo, vecino]).rompeEstereotipos())
+              assert.notThat(new PeliTerror(personajes = [protagonista, new PersonajeAnimado()]).rompeEstereotipos())
+              assert.notThat(new PeliTerror(personajes = [new PersonajeAnimado(), amigo]).rompeEstereotipos())
+            }
+            test "Una comedia rompe estereotipos solo con un único personaje, aunque sea animado" {
+              const comica = new PersonajeActuado(genero = "mujer", esRescatado = false)
+              const otra = new PersonajeActuado(genero = "mujer", esRescatado = false)
+              assert.that(new PeliComedia(personajes = [comica]).rompeEstereotipos())
+              assert.notThat(new PeliComedia(personajes = [comica, otra]).rompeEstereotipos())
+              assert.that(new PeliComedia(personajes = [new PersonajeAnimado()]).rompeEstereotipos())
+            }
+            test "Un protagonista varón nunca rompe estereotipos, y cualquier otro género sí puede" {
+              assert.notThat(new PeliAventura(personajes = [new PersonajeActuado(genero = "varon", esRescatado = false)]).rompeEstereotipos())
+              assert.notThat(new PeliTerror(personajes = [new PersonajeActuado(genero = "varon", esRescatado = true)]).rompeEstereotipos())
+              assert.notThat(new PeliComedia(personajes = [new PersonajeActuado(genero = "varon", esRescatado = false)]).rompeEstereotipos())
+              const protagonista = new PersonajeActuado(genero = "no binario", esRescatado = false)
+              assert.that(new PeliComedia(personajes = [protagonista]).rompeEstereotipos())
+              assert.that(new PeliAventura(personajes = [protagonista]).rompeEstereotipos())
+            }
+            test "Si rescatan a alguien durante la película, la respuesta cambia" {
+              const heroina = new PersonajeActuado(genero = "mujer", esRescatado = false)
+              const aventura = new PeliAventura(personajes = [heroina])
+              assert.that(aventura.rompeEstereotipos())
+              heroina.esRescatado(true)
+              assert.notThat(aventura.rompeEstereotipos())
+              const sobreviviente = new PersonajeActuado(genero = "mujer", esRescatado = true)
+              const vecino = new PersonajeActuado(genero = "varon", esRescatado = false)
+              const terror = new PeliTerror(personajes = [sobreviviente, vecino])
+              assert.notThat(terror.rompeEstereotipos())
+              vecino.esRescatado(true)
+              assert.that(terror.rompeEstereotipos())
+            }
+            test "Una película nueva que elige a su protagonista de otra forma funciona sin tocar tu solución" {
+              const mujer = new PersonajeActuado(genero = "mujer", esRescatado = false)
+              const rescatada = new PersonajeActuado(genero = "mujer", esRescatado = true)
+              const varon = new PersonajeActuado(genero = "varon", esRescatado = false)
+              // Aventuras corales: su protagonista es el último de la lista.
+              const coral = object inherits PeliAventura(personajes = [varon, mujer]) {
+                method protagonista() = mujer
+              }
+              const otraCoral = object inherits PeliAventura(personajes = [mujer, rescatada]) {
+                method protagonista() = rescatada
+              }
+              assert.that(coral.rompeEstereotipos())
+              assert.notThat(otraCoral.rompeEstereotipos())
+            }
+          }
+        solution: |
+          class Pelicula {
+            const personajes = []
+
+            method protagonista() = personajes.first()
+
+            method rompeEstereotipos() = !self.protagonista().esVaron() && self.cumpleCondicionPropia()
+
+            method cumpleCondicionPropia()
+          }
+
+          class PeliAventura inherits Pelicula {
+            override method cumpleCondicionPropia() = !self.protagonista().esRescatado()
+          }
+
+          class PeliTerror inherits Pelicula {
+            override method cumpleCondicionPropia() = personajes.all({ personaje => personaje.esRescatado() })
+          }
+
+          class PeliComedia inherits Pelicula {
+            override method cumpleCondicionPropia() = personajes.size() == 1
+          }
+
+          class PersonajeAnimado {
+            method esVaron() = false
+            method esRescatado() = false
+          }
+
+          class PersonajeActuado {
+            const genero
+            var property esRescatado
+
+            method esVaron() = genero == "varon"
+          }
+        rubric:
+          - La regla común (protagonista que no es varón, combinada con la condición de cada tipo) está una sola vez, en Pelicula, y cada subclase solo agrega lo suyo (con un método que redefine, o con super)
+          - Ninguna película pregunta qué clase de personaje es ni compara su género; cada personaje responde si es varón, y los dos son polimórficos para la película
+          - No quedaron restos del diseño anterior (sosActuado(), el género pedido desde afuera, atributos o métodos que nadie usa) ni cambiaste el modelo (el protagonista sigue siendo el primero de la lista)
+        explanation: |
+          La solución modelo usa un *template method*: `rompeEstereotipos()` está una sola vez, en
+          `Pelicula`, y combina la condición común con `cumpleCondicionPropia()`, un método abstracto
+          que cada tipo de película define. Con `super` también queda bien:
+
+          ```wollok
+          class Pelicula {
+            const personajes = []
+            method protagonista() = personajes.first()
+            method rompeEstereotipos() = !self.protagonista().esVaron()
+          }
+
+          class PeliAventura inherits Pelicula {
+            override method rompeEstereotipos() = super() && !self.protagonista().esRescatado()
+          }
+          ```
+
+          - **Delegación y encapsulamiento**: la película le pregunta al personaje `esVaron()`, y el
+            personaje decide con su propia representación. Ninguna película compara strings de
+            género.
+          - **Polimorfismo**: `PersonajeAnimado` y `PersonajeActuado` entienden `esVaron()` y
+            `esRescatado()`, y la película no distingue cuál tiene. No hace falta una superclase
+            común (si la agregás, que sea porque comparten algo).
+          - **Un cambio de comportamiento a propósito**: el original exigía `sosActuado()`, así que un
+            protagonista animado nunca rompía estereotipos. Según el enunciado, un animado no tiene
+            género definido, así que no es varón: en una aventura (nunca lo rescatan) o en una
+            comedia en la que es el único personaje, rompe estereotipos.
+          - Un error frecuente es cambiar el modelo (marcar al protagonista con un atributo y
+            guardar los personajes en un conjunto, que no tiene orden) y dejar atributos como
+            `esActuado` que nadie usa: no es lo que se pide. El protagonista sigue siendo el primero
+            de la lista.
+
+          Las pruebas solo ven el comportamiento: una solución que sigue preguntando el tipo y copia
+          la regla común en cada subclase puede pasarlas todas (por ejemplo, la original con un
+          `PersonajeAnimado` que responde `sosActuado()` en verdadero y un género inventado, más un
+          setter para `esRescatado`). Pasar las pruebas no quiere decir que el diseño esté
+          arreglado: eso es lo que mira la rúbrica, y por eso vale tanto como las pruebas.
+      - name: Diagrama estático
+        description: |
+          **2 (continuación).** Incluí un diagrama estático de tu nueva solución. Hacelo en papel o
+          describilo en la nota: clases, atributos, métodos, herencia y a quién conoce cada objeto.
+        points: 0
+        self_points: 0.5
+        rubric:
+          - Están todas las clases de tu solución con sus atributos y los métodos que cada una define o redefine (los abstractos, marcados)
+          - La herencia va de cada película a Pelicula (y de cada personaje a su superclase, si la usaste), y Pelicula conoce a sus personajes con una asociación a muchos
+          - El diagrama corresponde a tu código (mismos nombres, cada método en la clase donde está)
+        model: |
+          Para la solución modelo:
+
+          ```text
+                                +-------------------------------------+
+                                | Pelicula {abstracta}                |
+                                |-------------------------------------|
+                                | personajes                          |   personajes *
+                                |-------------------------------------|----------------> <<personaje>>
+                                | protagonista()                      |
+                                | rompeEstereotipos()                 |
+                                | cumpleCondicionPropia() {abstracto} |
+                                +-------------------------------------+
+                                                   ^
+                                                   |
+                       +---------------------------+---------------------------+
+                       |                           |                           |
+          +-------------------------+ +-------------------------+ +-------------------------+
+          | PeliAventura            | | PeliTerror              | | PeliComedia             |
+          |-------------------------| |-------------------------| |-------------------------|
+          |-------------------------| |-------------------------| |-------------------------|
+          | cumpleCondicionPropia() | | cumpleCondicionPropia() | | cumpleCondicionPropia() |
+          +-------------------------+ +-------------------------+ +-------------------------+
+
+                         +---------------+
+                         | <<personaje>> |
+                         |---------------|   (no es una clase: los mensajes que la película
+                         |---------------|    les manda, y que los dos entienden)
+                         | esVaron()     |
+                         | esRescatado() |
+                         +---------------+
+                                 ^
+                                 :
+                    :............:.............:
+                    :                          :
+          +------------------+      +--------------------+
+          | PersonajeAnimado |      | PersonajeActuado   |
+          |------------------|      |--------------------|
+          |------------------|      | genero             |
+          | esVaron()        |      | esRescatado        |
+          | esRescatado()    |      |--------------------|
+          +------------------+      | esVaron()          |
+                                    | esRescatado()      |
+                                    | esRescatado(valor) |
+                                    +--------------------+
+          ```
+
+          - Flechas con punta `^` y línea continua: **herencia**. Las tres películas heredan de `Pelicula`,
+            que es abstracta porque `cumpleCondicionPropia()` no tiene cuerpo (con la versión que usa
+            `super`, `Pelicula` define `rompeEstereotipos()` y las subclases lo redefinen).
+          - Flecha de `Pelicula` a los personajes, con multiplicidad `*`: la película **conoce** a sus
+            personajes (asociación).
+          - Los dos personajes no heredan de nada: son **polimórficos** porque entienden los mismos mensajes
+            (línea punteada hacia la interfaz, o una nota). Si en tu solución hay una superclase `Personaje`,
+            va con herencia, y sus métodos abstractos, marcados.
+          - En cada clase, sus atributos y los métodos que define o redefine. En `PersonajeActuado`, la
+            `property` `esRescatado` aporta el getter y el setter.

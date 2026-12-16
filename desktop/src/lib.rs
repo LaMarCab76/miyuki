@@ -1,5 +1,6 @@
 mod catalog;
 mod content;
+mod exam;
 mod runner;
 mod store;
 
@@ -7,7 +8,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
     path::PathBuf,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex, MutexGuard,
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
 use store::Lab;
@@ -20,6 +24,8 @@ fn error(e: impl std::fmt::Display) -> String {
 struct Desktop {
     lab: Mutex<Lab>,
     dir: PathBuf,
+    /// A simulacro is being corrected: its code runs one item at a time, outside the lock.
+    grading: AtomicBool,
 }
 impl Desktop {
     fn lock(&self) -> Result<MutexGuard<'_, Lab>> {
@@ -276,6 +282,127 @@ fn reset_guide(state: State<Desktop>, scope: String, guide: i64) -> Result<()> {
     }
     tx.commit().map_err(error)
 }
+/// The simulacros to choose from and the history of submitted attempts.
+#[tauri::command]
+fn exam_list(state: State<Desktop>) -> Result<Value> {
+    exam::list(&state.lock()?.user, store::now())
+}
+/// The attempt in progress or being corrected, if any: the UI opens it at launch.
+#[tauri::command]
+fn exam_status(state: State<Desktop>) -> Result<Value> {
+    exam::status(&state.lock()?.user, store::now())
+}
+#[tauri::command]
+fn start_exam(state: State<Desktop>, exam: i64) -> Result<Value> {
+    let lab = state.lock()?;
+    let now = store::now();
+    let attempt = exam::start(&lab.user, exam, now)?;
+    exam::view(&lab.user, attempt, now)
+}
+#[tauri::command]
+fn exam_view(state: State<Desktop>, attempt: i64) -> Result<Value> {
+    exam::view(&state.lock()?.user, attempt, store::now())
+}
+#[tauri::command]
+fn save_exam_answer(
+    state: State<Desktop>,
+    attempt: i64,
+    item: i64,
+    content: String,
+    note: String,
+) -> Result<()> {
+    exam::save(
+        &state.lock()?.user,
+        attempt,
+        item,
+        &content,
+        &note,
+        store::now(),
+    )
+}
+/// «Verificar que compila»: loads the answer without its tests, so no result shows.
+#[tauri::command]
+async fn check_compiles(
+    state: State<'_, Desktop>,
+    attempt: i64,
+    item: i64,
+    content: String,
+) -> Result<Value> {
+    let job = {
+        let mut lab = state.lock()?;
+        if lab.busy {
+            return Err("Hay una evaluación en curso.".into());
+        }
+        let job = exam::compile_job(&lab.user, attempt, item, &content, store::now())?;
+        lab.busy = true;
+        job
+    };
+    let exercise = job.exercise();
+    let evaluated = runner::evaluate(&exercise, "test", &job.content, "", &[]).await;
+    state.lock()?.busy = false;
+    exam::compile_report(&job, evaluated)
+}
+#[tauri::command]
+fn submit_exam(state: State<Desktop>, attempt: i64) -> Result<Value> {
+    let lab = state.lock()?;
+    let now = store::now();
+    exam::submit(&lab.user, attempt, now)?;
+    exam::result(&lab.user, attempt)
+}
+/// Clears the flag even when a step fails.
+struct Grading<'a>(&'a AtomicBool);
+impl Drop for Grading<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+/// Runs the code of a submitted attempt, one answer at a time. An evaluator that fails leaves its
+/// answers pending and the rest go on; `retry` queues them again.
+#[tauri::command]
+async fn grade_exam(state: State<'_, Desktop>, attempt: i64, retry: bool) -> Result<Value> {
+    if state.grading.swap(true, Ordering::SeqCst) {
+        return Err("El simulacro ya se está corrigiendo.".into());
+    }
+    let _grading = Grading(&state.grading);
+    if retry {
+        exam::retry(&state.lock()?.user, attempt)?;
+    }
+    loop {
+        let job = exam::next(&state.lock()?.user, attempt)?;
+        let Some(job) = job else { break };
+        let exercise = job.exercise();
+        let evaluated = runner::evaluate(&exercise, "test", &job.content, "", &[]).await;
+        exam::record(
+            &state.lock()?.user,
+            attempt,
+            job.item,
+            evaluated,
+            store::now(),
+        )?;
+    }
+    let lab = state.lock()?;
+    exam::finish(&lab.user, attempt, store::now())?;
+    exam::result(&lab.user, attempt)
+}
+/// Abandoning an attempt in progress deletes it: it leaves no history.
+#[tauri::command]
+fn abandon_exam(state: State<Desktop>, attempt: i64) -> Result<()> {
+    exam::abandon(&state.lock()?.user, attempt)
+}
+#[tauri::command]
+fn exam_result(state: State<Desktop>, attempt: i64) -> Result<Value> {
+    exam::result(&state.lock()?.user, attempt)
+}
+/// The criteria of a rubric the student marked in the review.
+#[tauri::command]
+fn save_self_assessment(
+    state: State<Desktop>,
+    attempt: i64,
+    item: i64,
+    marks: Vec<bool>,
+) -> Result<Value> {
+    exam::assess(&state.lock()?.user, attempt, item, &marks, store::now())
+}
 pub fn builder() -> tauri::Builder<tauri::Wry> {
     tauri::Builder::default()
         .setup(|app| {
@@ -299,6 +426,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             app.manage(Desktop {
                 lab: Mutex::new(lab),
                 dir,
+                grading: AtomicBool::new(false),
             });
             Ok(())
         })
@@ -320,7 +448,18 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             evaluate,
             start_runner,
             import_progress,
-            reset_guide
+            reset_guide,
+            exam_list,
+            exam_status,
+            start_exam,
+            exam_view,
+            save_exam_answer,
+            check_compiles,
+            submit_exam,
+            grade_exam,
+            abandon_exam,
+            exam_result,
+            save_self_assessment
         ])
 }
 #[cfg(test)]

@@ -1,0 +1,818 @@
+id: 94
+name: Simulacro 4
+based_on: Final 10/02/2018
+minutes: 150
+description: |
+  Un granjero alimenta a sus caballos y a sus chanchos. La Parte A discute el diseño en objetos y
+  pide mejorarlo; la Parte B analiza una traducción a Prolog del mismo problema y pide arreglarla; la
+  Parte C trabaja sobre una función de Haskell: su tipo, su expresividad y su evaluación con listas
+  infinitas.
+
+  Para aprobar hace falta, a la vez, el 60 % del examen y al menos la mitad de los puntos de cada
+  paradigma. En los verdadero o falso, cada opción trae su justificación: el veredicto correcto con
+  una justificación equivocada no suma, como en la mesa.
+parts:
+  - paradigm: objetos
+    title: Parte A · Objetos
+    context: |
+      Tenemos el siguiente código para monitorear cómo el granjero alimenta a sus caballos y
+      chanchos. Sabemos que a los caballos los alimenta diferente que a los chanchos y, a su vez,
+      que no a todos los chanchos los alimenta igual: a los chanchos gordos les da menos alimento
+      para que no engorden tanto.
+
+      ```wollok
+      class Granjero {
+        const animales = []
+
+        method alimentarAnimales() {
+          self.caballos().forEach({ caballo => caballo.energizar(caballo.racionDiaria()) })
+          self.chanchos().forEach({ chancho =>
+            if (chancho.kilos() > 50)
+              chancho.aumentarKilos(2)
+            else
+              chancho.aumentarKilos(3)
+          })
+        }
+
+        method caballos() = animales.filter({ animal => animal.esCaballo() })
+
+        method chanchos() = animales.filter({ animal => animal.esChancho() })
+      }
+
+      class Caballo {
+        var racionDiaria
+        var energia
+
+        method racionDiaria() = racionDiaria
+        method esChancho() = false
+        method esCaballo() = true
+        method energizar(cantidad) {
+          energia = energia * (1 + cantidad / 100)
+        }
+      }
+
+      class Chancho {
+        var kilos
+
+        method kilos() = kilos
+        method esChancho() = true
+        method esCaballo() = false
+        method aumentarKilos(cantidad) {
+          kilos = kilos + cantidad
+        }
+      }
+      ```
+    items:
+      - name: ¿Hace falta la superclase?
+        description: |
+          Indicá si es verdadero o falso, y justificá:
+
+          > Para que la solución propuesta funcione no es necesario que exista una superclase
+          > `Animal` de la cual hereden `Caballo` y `Chancho`.
+        points: 0.4
+        choices:
+          - option: "Falso: sin una superclase común que les dé un tipo compartido, caballos y chanchos no se pueden guardar juntos en la colección animales ni recorrer con un mismo filter."
+            why: |
+              Viene de los lenguajes con tipado estático, donde una colección se declara de un tipo
+              y solo acepta objetos de ese tipo. En Wollok las colecciones son heterogéneas:
+              `animales` puede tener caballos, chanchos o cualquier otro objeto. Lo único que
+              importa es que cada elemento entienda los mensajes que se le mandan al recorrerla.
+          - "Verdadero: alcanza con que cada objeto entienda los mensajes que recibe, y Caballo y Chancho definen todos los que el granjero les manda, esCaballo() y esChancho() incluidos."
+          - option: "Falso: para que el granjero les pueda mandar esCaballo() y esChancho() a todos los animales dentro de los filter, esos métodos tienen que estar declarados en una superclase Animal."
+            why: |
+              En Wollok el método se busca en el objeto que recibe el mensaje, en el momento en que
+              lo recibe (*method lookup*). Como `Caballo` y `Chancho` definen los dos métodos,
+              cualquier animal de la lista los entiende. Una superclase serviría para **compartir**
+              código (por ejemplo, un `esChancho() = false` por defecto), no para que funcione.
+          - option: "Verdadero: el granjero nunca les manda el mismo mensaje a un caballo y a un chancho (a unos les pide energizar y a otros aumentarKilos), así que no necesitan tener nada en común."
+            why: |
+              El veredicto es correcto, pero la justificación no. Dentro de los `filter`, el granjero
+              les manda `esCaballo()` y `esChancho()` a **todos** los animales, caballos y chanchos
+              por igual: para esos envíos son polimórficos. Funciona porque las dos clases definen
+              esos métodos, no porque no compartan mensajes.
+          - option: "Verdadero, pero solo porque Caballo y Chancho no comparten atributos: si los dos tuvieran, por ejemplo, kilos, haría falta la superclase para declararlo."
+            why: |
+              Que dos clases tengan un atributo con el mismo nombre no obliga a nada: cada una
+              declara el suyo. Una superclase evita **repetir** ese código, pero no es una condición
+              para que el programa funcione. Lo que hace que funcione es que cada objeto entienda los
+              mensajes que recibe.
+        answer: "Verdadero: alcanza con que cada objeto entienda los mensajes que recibe, y Caballo y Chancho definen todos los que el granjero les manda, esCaballo() y esChancho() incluidos."
+        explanation: |
+          Wollok tiene tipado dinámico: el tipo de un objeto es lo que entiende, no su clase. Para
+          que el código funcione alcanza con que cada animal entienda los mensajes que efectivamente
+          recibe: `esCaballo()` y `esChancho()`, todos; `racionDiaria()` y `energizar(cantidad)`,
+          solo los caballos, y `kilos()` y `aumentarKilos(cantidad)`, solo los chanchos. La herencia
+          sirve para reutilizar código, no para habilitar el polimorfismo.
+      - name: Responsabilidades del granjero
+        description: |
+          Indicá si es verdadero o falso, y justificá:
+
+          > La solución asigna bien las responsabilidades. Es correcto que sea el granjero quien
+          > determine cómo deben alimentarse chanchos y caballos, ya que se asemeja más a la
+          > realidad.
+        points: 0.4
+        choices:
+          - option: "Verdadero: un modelo tiene que reflejar el dominio, y en la realidad es el granjero quien decide cuánto le da de comer a cada animal, según sea caballo o chancho y según lo que pese."
+            why: |
+              Es la trampa que más se repite en los finales. Modelar no es copiar la realidad: las
+              responsabilidades se asignan según quién tiene la información y qué cambia sin
+              afectar a los demás. Acá el granjero le pide los kilos al chancho para decidir con un
+              `if` algo que el chancho podría resolver solo, y cada animal o regla nueva obliga a
+              tocar `Granjero`.
+          - option: "Verdadero: así toda la lógica de la alimentación queda junta en la clase Granjero, y cuando cambia una regla (por ejemplo, el límite de 50 kilos) hay un solo lugar para tocar."
+            why: |
+              Juntar en un objeto lo que depende de otros es lo contrario de la cohesión: `Granjero`
+              conoce el umbral de 50 kilos de los chanchos y cómo se energiza un caballo, así que
+              cualquier cambio en un animal, o un animal nuevo, lo obliga a cambiar. El límite de 50
+              kilos también tendría un solo lugar, y más natural, adentro del chancho: es más fácil de
+              mantener al revés, con cada animal que sabe alimentarse y el granjero que solo se lo
+              pide.
+          - option: "Falso: en la realidad el que come es el animal y no el granjero, así que el método para alimentarse tiene que estar en cada animal, para que el modelo se parezca más a la realidad."
+            why: |
+              El veredicto es correcto, pero la justificación usa el mismo criterio equivocado que la
+              afirmación, al revés: «parecerse a la realidad». Con ese criterio se puede defender
+              cualquier cosa. La razón es de diseño: el animal tiene los datos para decidir cuánto
+              engorda o cuánta energía gana (delegación, encapsulamiento), y así un animal nuevo no
+              obliga a cambiar al granjero.
+          - "Falso: cuánto come cada animal depende de sus propios datos (sus kilos, su ración diaria); esa decisión le corresponde al animal, y el granjero debería delegársela."
+          - option: "Falso: el granjero no debería tener en una misma colección animales de clases distintas; tendría que tener una colección de caballos y otra de chanchos, y recorrer cada una por separado."
+            why: |
+              Tener caballos y chanchos en la misma colección está bien, y es justamente lo que
+              permite tratarlos a todos por igual. Con dos colecciones el granjero seguiría
+              decidiendo cómo alimentar a cada tipo, y cada animal nuevo le sumaría otra colección.
+              El problema no es la colección, sino que el granjero los separa preguntándoles qué son
+              y decide él cómo alimentar a cada uno.
+        answer: "Falso: cuánto come cada animal depende de sus propios datos (sus kilos, su ración diaria); esa decisión le corresponde al animal, y el granjero debería delegársela."
+        explanation: |
+          El granjero le pide al chancho sus kilos y compara con 50: usa información de otro objeto
+          para tomar una decisión que ese objeto podría tomar solo. Eso rompe el encapsulamiento (el
+          umbral de «chancho gordo» queda en `Granjero`) y baja la cohesión. Delegar es mandarle al
+          animal un mensaje para que se alimente y que cada uno lo resuelva con sus datos.
+          Parecerse a la realidad no es un criterio de diseño: lo que cuenta es quién tiene la
+          información y qué hay que cambiar cuando aparece algo nuevo.
+      - name: Polimorfismo con esCaballo
+        description: |
+          Indicá si es verdadero o falso, y justificá:
+
+          > La solución hace buen uso de polimorfismo, ya que tanto chanchos como caballos entienden
+          > los mensajes `esChancho` y `esCaballo`.
+        points: 0.4
+        choices:
+          - "Falso: para el granjero son polimórficos respecto de esCaballo() y esChancho(), pero esos mensajes solo sirven para preguntarles qué son y decidir afuera qué hacer con cada uno."
+          - option: "Verdadero: caballos y chanchos entienden los mismos mensajes, esCaballo() y esChancho(), y el granjero se los manda a todos sin saber a quién; eso es justamente el polimorfismo."
+            why: |
+              Entender el mismo mensaje es la condición para que haya polimorfismo, no lo que lo
+              hace un **buen uso**. Si el mensaje solo sirve para que el observador pregunte «¿qué
+              sos?» y decida con un `if` o un `filter`, la decisión sigue en el granjero: es preguntar
+              el tipo con otro nombre. Cada animal nuevo obliga a sumar un `esX()` en todas las
+              clases y otro recorrido en el granjero.
+          - option: "Falso: no hay polimorfismo, porque Caballo y Chancho no heredan de una superclase común que defina esCaballo() y esChancho(); cada clase tiene sus propios métodos."
+            why: |
+              El veredicto es correcto, pero la razón no. El polimorfismo no necesita herencia:
+              alcanza con que el observador les mande el mismo mensaje y cada uno lo entienda. De
+              hecho hay polimorfismo, respecto de `esCaballo()` y `esChancho()`; el problema es para
+              qué se usa.
+          - option: "Falso: esCaballo() y esChancho() devuelven siempre un valor fijo (true o false), y para que un método sea polimórfico tiene que hacer algo distinto en cada clase, como energizar o aumentarKilos."
+            why: |
+              Un método que devuelve una constante puede ser perfectamente polimórfico, y acá cada
+              clase devuelve un valor distinto. Que el método sea simple no es el problema: lo es que
+              su resultado solo sirva para que el granjero decida por los animales.
+          - option: "Verdadero: gracias a esos mensajes, los filter funcionan con todos los animales sin errores, y se pueden mezclar caballos y chanchos en la misma colección."
+            why: |
+              Que funcione no lo hace un buen diseño: el código del enunciado funciona, y la pregunta
+              es por su calidad. Los `filter` andan, pero dejan en el granjero una decisión que les
+              corresponde a los animales, y cualquier animal nuevo obliga a cambiar el granjero y las
+              demás clases.
+        answer: "Falso: para el granjero son polimórficos respecto de esCaballo() y esChancho(), pero esos mensajes solo sirven para preguntarles qué son y decidir afuera qué hacer con cada uno."
+        explanation: |
+          Más que «¿entienden el mismo mensaje?», la pregunta de diseño es **«¿quién toma la
+          decisión?»**. Con `esCaballo()` y `esChancho()` la toma el granjero, que después les manda
+          `energizar` a unos y `aumentarKilos` a otros. El polimorfismo se aprovecha cuando el
+          observador manda **un** mensaje sin saber quién lo recibe, y cada objeto lo resuelve con
+          su propio método.
+      - name: Agregar gallinas
+        description: |
+          Indicá si es verdadero o falso, y justificá:
+
+          > Es posible adaptar la solución para que, de querer agregar gallinas al modelo, a las que
+          > también hay que alimentar a su manera, no haya que cambiar la clase `Granjero`, ni la
+          > clase `Caballo` ni la clase `Chancho`.
+        points: 0.4
+        choices:
+          - option: "Falso: como el granjero filtra por tipo, cualquier animal nuevo obliga a agregarle un filtro y un recorrido más a Granjero, y un esGallina() a Caballo y a Chancho para que no fallen."
+            why: |
+              Eso describe la solución **tal como está**, y ahí es cierto: con el código del
+              enunciado, las gallinas obligan a tocar las tres clases. Pero la afirmación pregunta si
+              es posible **adaptarla** para que no haga falta, y sí lo es: delegando la alimentación
+              en cada animal.
+          - option: "Verdadero: alcanza con que Gallina entienda esCaballo() y esChancho() y responda false en los dos, así el granjero la puede recorrer junto con los demás sin errores."
+            why: |
+              Así el granjero no se rompe, pero tampoco alimenta a las gallinas: no entran en ninguno
+              de los dos `filter`. Para alimentarlas habría que agregar otro recorrido en `Granjero`,
+              que es justo lo que se quería evitar.
+          - option: "Verdadero, pero solo si Caballo, Chancho y Gallina heredan de una clase abstracta Animal que declare un método abstracto común, así el granjero se lo puede mandar a todos."
+            why: |
+              El veredicto es correcto, pero la condición no. En Wollok no hace falta una superclase
+              para que el granjero les mande a todos el mismo mensaje: alcanza con que cada clase lo
+              entienda. Una clase `Animal` serviría solo si hubiera código para compartir.
+          - option: "Falso: en cualquier diseño alguien tiene que saber qué come cada animal, y ese es el granjero, así que una gallina siempre obligaría a cambiarlo, aunque sea un poco."
+            why: |
+              Alguien tiene que saber cómo come cada animal, sí: el propio animal. Si cada uno sabe
+              alimentarse, el granjero solo les pide que lo hagan, y un animal nuevo no lo obliga a
+              cambiar.
+          - "Verdadero: si el granjero deja de preguntarles qué son y les manda a todos un mismo mensaje, que cada uno resuelve a su manera, la gallina solo tiene que entender ese mensaje."
+        answer: "Verdadero: si el granjero deja de preguntarles qué son y les manda a todos un mismo mensaje, que cada uno resuelve a su manera, la gallina solo tiene que entender ese mensaje."
+        explanation: |
+          Es la ventaja concreta del polimorfismo: el observador (el granjero) no cambia cuando
+          aparece un objeto nuevo que entiende el mismo mensaje. Con la solución del enunciado,
+          en cambio, cada animal nuevo suma un `esX()` en todas las clases y un recorrido más en
+          `Granjero`.
+      - name: Una solución mejor
+        description: |
+          Desarrollá una nueva solución que mejore los aspectos negativos detectados. En el editor
+          está el código del enunciado: cambialo todo lo que haga falta.
+
+          Las pruebas usan esta interfaz:
+
+          - `granjero.alimentarAnimales()` alimenta a todos los animales del granjero, con las
+            reglas del enunciado: el caballo multiplica su energía por `1 + racionDiaria / 100`; el
+            chancho de más de 50 kilos engorda 2 kilos, y el de 50 kilos o menos, 3.
+          - Cada animal entiende `alimentarse()`, que lo alimenta solo a él.
+          - `caballo.energia()` y `chancho.kilos()` dicen cómo quedó cada uno.
+          - Los objetos se crean así:
+
+            ```wollok
+            new Granjero(animales = [caballo, chancho])
+            new Caballo(racionDiaria = 20, energia = 150)
+            new Chancho(kilos = 24)
+            ```
+
+          - Las pruebas también le dan al granjero animales definidos en la prueba, que entienden
+            `alimentarse()`.
+        points: 1.8
+        initial: |
+          class Granjero {
+            const animales = []
+
+            method alimentarAnimales() {
+              self.caballos().forEach({ caballo => caballo.energizar(caballo.racionDiaria()) })
+              self.chanchos().forEach({ chancho =>
+                if (chancho.kilos() > 50)
+                  chancho.aumentarKilos(2)
+                else
+                  chancho.aumentarKilos(3)
+              })
+            }
+
+            method caballos() = animales.filter({ animal => animal.esCaballo() })
+
+            method chanchos() = animales.filter({ animal => animal.esChancho() })
+          }
+
+          class Caballo {
+            var racionDiaria
+            var energia
+
+            method racionDiaria() = racionDiaria
+            method esChancho() = false
+            method esCaballo() = true
+            method energizar(cantidad) {
+              energia = energia * (1 + cantidad / 100)
+            }
+          }
+
+          class Chancho {
+            var kilos
+
+            method kilos() = kilos
+            method esChancho() = true
+            method esCaballo() = false
+            method aumentarKilos(cantidad) {
+              kilos = kilos + cantidad
+            }
+          }
+        stubs: ""
+        test: |
+          describe "Granjero que alimenta a sus animales" {
+            test "Un caballo se alimenta según su ración diaria" {
+              const caballo = new Caballo(racionDiaria = 20, energia = 150)
+              caballo.alimentarse()
+              assert.equals(180, caballo.energia())
+            }
+            test "Con 50 kilos justos, un chancho todavía no es gordo" {
+              const chancho = new Chancho(kilos = 50)
+              chancho.alimentarse()
+              assert.equals(53, chancho.kilos())
+            }
+            test "Un chancho que pasa los 50 kilos empieza a comer como gordo" {
+              const chancho = new Chancho(kilos = 49)
+              chancho.alimentarse()
+              chancho.alimentarse()
+              assert.equals(54, chancho.kilos())
+            }
+            test "El granjero alimenta a todos sus animales" {
+              const flaco = new Chancho(kilos = 24)
+              const caballo = new Caballo(racionDiaria = 20, energia = 150)
+              const gordo = new Chancho(kilos = 120)
+              const granjero = new Granjero(animales = [flaco, caballo, gordo])
+              granjero.alimentarAnimales()
+              assert.equals(27, flaco.kilos())
+              assert.equals(180, caballo.energia())
+              assert.equals(122, gordo.kilos())
+            }
+            test "Cada vez que el granjero los alimenta, los animales vuelven a comer" {
+              const caballo = new Caballo(racionDiaria = 10, energia = 100)
+              const chancho = new Chancho(kilos = 50)
+              const granjero = new Granjero(animales = [caballo, chancho])
+              granjero.alimentarAnimales()
+              granjero.alimentarAnimales()
+              assert.equals(121, caballo.energia())
+              assert.equals(55, chancho.kilos())
+            }
+            test "El granjero alimenta a un animal nuevo junto con los que ya conocía" {
+              const gallina = object {
+                var comidas = 0
+                method alimentarse() { comidas = comidas + 1 }
+                method comidas() = comidas
+              }
+              const chancho = new Chancho(kilos = 24)
+              const granjero = new Granjero(animales = [gallina, chancho])
+              granjero.alimentarAnimales()
+              assert.equals(1, gallina.comidas())
+              assert.equals(27, chancho.kilos())
+            }
+            test "Un granjero que solo tiene animales nuevos también los alimenta" {
+              const gallina = object {
+                var huevos = 0
+                method alimentarse() { huevos = huevos + 2 }
+                method huevos() = huevos
+              }
+              const pato = object {
+                var gramos = 1000
+                method alimentarse() { gramos = gramos + 100 }
+                method gramos() = gramos
+              }
+              const granjero = new Granjero(animales = [gallina, pato])
+              granjero.alimentarAnimales()
+              assert.equals(2, gallina.huevos())
+              assert.equals(1100, pato.gramos())
+            }
+            test "Un animal nuevo vuelve a comer cada vez que el granjero alimenta a sus animales" {
+              const oveja = object {
+                var comidas = 0
+                method alimentarse() { comidas = comidas + 1 }
+                method comidas() = comidas
+              }
+              const caballo = new Caballo(racionDiaria = 10, energia = 100)
+              const granjero = new Granjero(animales = [caballo, oveja])
+              granjero.alimentarAnimales()
+              granjero.alimentarAnimales()
+              assert.equals(2, oveja.comidas())
+              assert.equals(121, caballo.energia())
+            }
+            test "Un animal nuevo entre caballos y chanchos no deja a nadie sin comer" {
+              const gallina = object {
+                var granos = 0
+                method alimentarse() { granos = granos + 30 }
+                method granos() = granos
+              }
+              const caballo = new Caballo(racionDiaria = 20, energia = 150)
+              const chancho = new Chancho(kilos = 120)
+              const granjero = new Granjero(animales = [caballo, gallina, chancho])
+              granjero.alimentarAnimales()
+              assert.equals(180, caballo.energia())
+              assert.equals(30, gallina.granos())
+              assert.equals(122, chancho.kilos())
+            }
+          }
+        solution: |
+          class Granjero {
+            const animales = []
+
+            method alimentarAnimales() {
+              animales.forEach({ animal => animal.alimentarse() })
+            }
+          }
+
+          class Caballo {
+            const racionDiaria
+            var energia
+
+            method energia() = energia
+
+            method alimentarse() {
+              energia = energia * (1 + racionDiaria / 100)
+            }
+          }
+
+          class Chancho {
+            var kilos
+
+            method kilos() = kilos
+
+            method alimentarse() {
+              kilos = kilos + self.kilosQueEngorda()
+            }
+
+            method kilosQueEngorda() = if (self.esGordo()) 2 else 3
+
+            method esGordo() = kilos > 50
+          }
+        explanation: |
+          Cada animal sabe alimentarse con sus propios datos, y el granjero les manda a todos el
+          mismo mensaje sin preguntarles qué son: para él, caballos, chanchos y cualquier animal
+          nuevo son polimórficos respecto de `alimentarse()`. Desaparecen `esCaballo()`,
+          `esChancho()` y los dos `filter`, y el umbral de 50 kilos queda adentro de `Chancho`.
+
+          No hace falta una superclase `Animal`: no hay código para compartir. Una solución que
+          movió la alimentación a los animales pero sigue filtrando por tipo en el granjero no
+          pasa las pruebas con animales nuevos, que no entienden `esCaballo()`.
+  - paradigm: logico
+    title: Parte B · Lógico
+    context: |
+      Luego de leer el enunciado de objetos, un desarrollador generó esta solución en Prolog para
+      poder saber cómo quedan los animales luego de que el granjero los alimenta:
+
+      ```prolog
+      % relaciona a un granjero con sus animales, que pueden ser
+      % chancho(Kilos) o caballo(Energia, Racion)
+      granjero(beto, chancho(24)).
+      granjero(beto, caballo(150, 20)).
+      granjero(beto, chancho(120)).
+      granjero(julieta, caballo(120, 10)).
+
+      alimentar(Granjero, Animal) :-
+        granjero(Granjero, caballo(Energia, Racion)),
+        Energia = Energia * (1 + Racion / 100).
+
+      alimentar(Granjero, Animal) :-
+        granjero(Granjero, chancho(Kilos)),
+        Kilos =< 50,
+        Kilos = Kilos + 3.
+
+      alimentar(Granjero, Animal) :-
+        granjero(Granjero, chancho(Kilos)),
+        Kilos = Kilos + 2.
+      ```
+    items:
+      - name: Kilos = Kilos + 3
+        description: |
+          La solución tiene algunos problemas conceptuales. El primero está en las cuentas: ¿qué
+          pasa cuando Prolog prueba `Kilos = Kilos + 3` con el chancho de 24 kilos de beto? (La
+          cuenta de la energía del caballo tiene el mismo problema.)
+        points: 0.5
+        choices:
+          - option: "Kilos pasa a valer 27, como cuando en Wollok se hace kilos = kilos + 3, y la cláusula sigue con el chancho ya alimentado."
+            why: |
+              Es leerlo como una asignación imperativa. En lógico no hay asignación: una variable
+              ligada no cambia de valor (inmutabilidad), y `=` no asigna, **unifica**. `Kilos` ya
+              vale 24 y lo sigue valiendo hasta el final de la consulta.
+          - "Falla: = no asigna ni hace cuentas, unifica. Kilos ya está ligado a 24, una variable ligada no cambia de valor, y 24 no unifica con la estructura 24 + 3."
+          - option: "Da un error de ejecución, porque Prolog no permite volver a asignarle un valor a una variable que ya está ligada, como pasa con una constante en otros lenguajes."
+            why: |
+              No hay error: `=` intenta unificar `24` con `24 + 3`, no lo logra y la cláusula
+              **falla**, sin ningún mensaje. Los errores aparecen con otras cosas, por ejemplo con un
+              `is` cuyo lado derecho tiene variables sin ligar.
+          - option: "Falla, porque = no hace cuentas; reemplazándolo por Kilos is Kilos + 3 andaría, porque is sí resuelve la cuenta de la derecha antes de compararla con la izquierda."
+            why: |
+              Es cierto que falla y que `=` no hace cuentas, pero el arreglo tampoco anda. `is`
+              evalúa la cuenta de la derecha, da 27, y la **unifica** con lo de la izquierda: con
+              `Kilos` ligado a 24, queda `24 is 27`, que es falso. Es el clásico `X is X + 1`. Hace
+              falta otra variable para el valor nuevo, por ejemplo `KilosNuevos is Kilos + 3`.
+          - option: "Se cumple: Kilos unifica con la estructura 24 + 3, que queda sin calcular, y la cláusula sigue con esa estructura."
+            why: |
+              Es cierto que `=` no evalúa y que `24 + 3` es una estructura, pero `Kilos` ya está
+              ligado a 24, y un número no unifica con la estructura `+(24, 3)`: la cláusula falla
+              ahí. Una variable ligada no se puede volver a ligar a otra cosa.
+        answer: "Falla: = no asigna ni hace cuentas, unifica. Kilos ya está ligado a 24, una variable ligada no cambia de valor, y 24 no unifica con la estructura 24 + 3."
+        explanation: |
+          `Kilos = Kilos + 3` y `Energia = Energia * (1 + Racion / 100)` traducen una asignación de
+          objetos, pero en lógico las variables no cambian de valor: las tres cláusulas fallan
+          siempre, y `alimentar/2` no tiene ninguna solución. Para la cuenta hace falta `is`, y para
+          el valor nuevo, otra variable.
+      - name: Otros errores conceptuales
+        description: |
+          Además de las cuentas, ¿qué otros problemas conceptuales tiene la solución?
+          **Marcá todos los que lo son.**
+        points: 0.6
+        choices:
+          - option: "Falta un corte (!) después de Kilos =< 50: sin él, con los chanchos flacos Prolog también prueba la tercera cláusula, y el corte es lo que hace de else."
+            why: |
+              El corte taparía las respuestas de más, pero no es la herramienta de la materia: hace
+              que el resultado dependa del orden de las cláusulas y le quita declaratividad (leída
+              sola, la tercera cláusula seguiría diciendo algo falso: que todo chancho engorda 2
+              kilos). La corrección declarativa es que cada cláusula diga su condición.
+          - option: "Kilos =< 50 está mal escrito: en Prolog el «menor o igual» se escribe <=, como en la mayoría de los lenguajes, y =< da un error de sintaxis."
+            why: |
+              Es al revés: en Prolog el «menor o igual» se escribe `=<` (para que no parezca una
+              flecha), y el «mayor o igual», `>=`. `<=` no existe y daría un error de sintaxis.
+          - option: "Animal aparece solo en la cabeza: la solución trata a alimentar como una acción que modifica al animal, y ninguna cláusula dice cómo queda."
+            why: |
+              Hay que marcarla. `Animal` aparece solo en la cabeza (SWI-Prolog hasta avisa
+              *Singleton variables: [Animal]*): aunque las cuentas anduvieran, `alimentar(beto, A)`
+              respondería `true` sin decir nada del animal. Es pensar en objetos: no hay un estado
+              que se modifique, los hechos de `granjero/2` no cambian, y lo que se puede hacer es
+              **relacionar** al granjero con el animal ya alimentado.
+          - option: "En granjero/2 se mezclan functores de distinta aridad, chancho/1 y caballo/2, y un mismo argumento tiene que ser siempre del mismo tipo para poder consultarlo."
+            why: |
+              Es al revés: usar functores distintos en el mismo argumento es la forma de modelar
+              animales de distintos tipos (polimorfismo con functores). Cada cláusula elige su caso
+              por pattern matching: `caballo(Energia, Racion)` solo unifica con los caballos.
+          - option: "Los animales de cada granjero tendrían que estar en una lista, granjero(beto, [chancho(24), caballo(150, 20), chancho(120)]), para poder recorrerlos."
+            why: |
+              No hace falta recorrer nada a mano: cada hecho relaciona a un granjero con un animal, y
+              el backtracking encuentra todos los animales de beto. Con una lista habría que usar
+              `member/2` para lo mismo, y sumar un animal sería editar la lista en lugar de agregar
+              un hecho.
+          - option: "La tercera cláusula no pide que el chancho pese más de 50 kilos: las cláusulas no son un if-else, se prueban todas, y un chancho flaco también sale por ahí."
+            why: |
+              Hay que marcarla. Cada cláusula es una forma independiente de probar `alimentar/2`
+              (un «o»), y por backtracking se prueban todas. El `Kilos =< 50` de la segunda no le
+              quita nada a la tercera: con las cuentas arregladas, el chancho de 24 kilos daría dos
+              respuestas, 27 y 26. Cada cláusula tiene que tener su condición: `Kilos > 50` en la de
+              los gordos.
+          - option: "La primera cláusula no filtra por tipo de animal: también se prueba con los chanchos de beto, y como no tienen ración les calcula una energía sin sentido."
+            why: |
+              `granjero(Granjero, caballo(Energia, Racion))` solo unifica con los hechos cuyo segundo
+              argumento es un `caballo/2`: con `chancho(24)` la unificación falla y esa cláusula no
+              sigue. El pattern matching con el functor ya hace de filtro.
+        answers:
+          - "Animal aparece solo en la cabeza: la solución trata a alimentar como una acción que modifica al animal, y ninguna cláusula dice cómo queda."
+          - "La tercera cláusula no pide que el chancho pese más de 50 kilos: las cláusulas no son un if-else, se prueban todas, y un chancho flaco también sale por ahí."
+        explanation: |
+          Los tres problemas importantes vienen de traducir objetos al pie de la letra: la
+          asignación (`Kilos = Kilos + 3`), el efecto sobre el animal (que en lógico se reemplaza por
+          una relación entre el animal de antes y el de después) y el `if`/`else` (que en lógico son
+          dos cláusulas, cada una con su condición).
+
+          En el final original la cabeza de la primera cláusula dice `Ración` y el cuerpo, `Racion`:
+          en SWI-Prolog son dos variables distintas, así que `Racion` quedaría sin ligar en la
+          cuenta. Acá se corrigió como errata, para que los errores a encontrar sean los de concepto.
+      - name: Alimentar en Prolog
+        description: |
+          Implementá una solución alternativa que arregle los problemas detectados, respetando la
+          consigna original: saber cómo quedan los animales después de que el granjero los alimenta,
+          con las reglas de la Parte A. El caballo multiplica su energía por `1 + Racion / 100` y
+          conserva su ración; el chancho de más de 50 kilos engorda 2 kilos, y el de 50 kilos o menos,
+          3.
+
+          Definí `alimentar(Granjero, Animal)`: `Animal` es uno de los animales de `Granjero` después
+          de alimentarlo, con el mismo functor y los valores nuevos: `chancho(Kilos)` o
+          `caballo(Energia, Racion)`. Por ejemplo, el chancho de 24 kilos de beto queda como
+          `chancho(27)`.
+
+          Los hechos `granjero/2` del enunciado ya están cargados: no los copies. Las pruebas hacen
+          consultas como `alimentar(beto, Animal)`, `alimentar(Granjero, chancho(Kilos))` o
+          `alimentar(beto, chancho(27))`, y también le agregan a un granjero un chancho que no está
+          en los hechos.
+        points: 1.7
+        initial: ""
+        stubs: |
+          :- dynamic granjero/2.   % para que una prueba pueda sumar un chancho
+
+          granjero(beto, chancho(24)).
+          granjero(beto, caballo(150, 20)).
+          granjero(beto, chancho(120)).
+          granjero(julieta, caballo(120, 10)).
+        test: |
+          test(chancho_flaco_engorda_tres_kilos, nondet) :- alimentar(beto, Animal), Animal == chancho(27).
+          test(chancho_gordo_engorda_dos_kilos, nondet) :- alimentar(beto, Animal), Animal == chancho(122).
+          test(cada_chancho_queda_de_una_sola_forma, set(Kilos == [27, 122])) :- alimentar(beto, chancho(Kilos)).
+          test(chancho_de_cincuenta_kilos_no_es_gordo, [setup(assertz(granjero(ana, chancho(50)))), cleanup(retract(granjero(ana, chancho(50)))), set(Kilos == [53])]) :- alimentar(ana, chancho(Kilos)).
+          test(el_chancho_alimentado_no_queda_como_estaba, fail) :- alimentar(beto, chancho(24)).
+          test(caballo_de_beto_gana_energia) :- findall(E-R, alimentar(beto, caballo(E, R)), [Energia-Racion]), Racion == 20, number(Energia), abs(Energia - 180) < 0.001.
+          test(caballo_de_julieta_gana_energia) :- findall(E-R, alimentar(julieta, caballo(E, R)), [Energia-Racion]), Racion == 10, number(Energia), abs(Energia - 132) < 0.001.
+          test(julieta_no_tiene_chanchos, fail) :- alimentar(julieta, chancho(_)).
+          test(beto_alimenta_a_sus_tres_animales) :- findall(A, alimentar(beto, A), Animales), length(Animales, 3), ground(Animales).
+          test(quienes_tienen_caballos, set(Granjero == [beto, julieta])) :- alimentar(Granjero, caballo(Energia, Racion)), ground(Energia-Racion).
+          test(de_quien_es_el_chancho_de_122_kilos, set(Granjero == [beto])) :- alimentar(Granjero, chancho(122)).
+          test(todos_los_animales_alimentados) :- findall(G-A, alimentar(G, A), Todos), length(Todos, 4), ground(Todos).
+        solution: |
+          alimentar(Granjero, AnimalAlimentado) :-
+            granjero(Granjero, Animal),
+            alimentado(Animal, AnimalAlimentado).
+
+          alimentado(caballo(Energia, Racion), caballo(EnergiaNueva, Racion)) :-
+            EnergiaNueva is Energia * (1 + Racion / 100).
+          alimentado(chancho(Kilos), chancho(KilosNuevos)) :-
+            Kilos > 50,
+            KilosNuevos is Kilos + 2.
+          alimentado(chancho(Kilos), chancho(KilosNuevos)) :-
+            Kilos =< 50,
+            KilosNuevos is Kilos + 3.
+        explanation: |
+          - **Una relación, no una acción**: `alimentar/2` relaciona al granjero con el animal ya
+            alimentado. El animal original sigue en los hechos, sin cambios.
+          - **Una variable nueva para cada valor nuevo**, calculada con `is`, que necesita ligado
+            todo lo de la derecha: por eso `granjero/2` va primero.
+          - **Cada cláusula con su condición**: `Kilos > 50` para los gordos y `Kilos =< 50` para
+            los flacos, así cada chancho queda de una sola forma.
+          - **Polimorfismo con functores**: `alimentado/2` tiene una cláusula por tipo de animal, y
+            `alimentar/2` no pregunta qué animal es. Para sumar gallinas alcanza con una cláusula
+            más de `alimentado/2`.
+
+          También vale escribir una cláusula de `alimentar/2` por tipo de animal, cada una con su
+          `granjero(Granjero, chancho(Kilos))` o `granjero(Granjero, caballo(Energia, Racion))`.
+      - name: ¿Es inversible?
+        description: |
+          ¿Es inversible tu solución? Ejemplificá mostrando cómo responde a consultas diversas, con
+          los argumentos ligados y libres.
+        self_points: 0.5
+        rubric:
+          - Decís para qué argumentos es inversible y qué predicado liga cada variable antes de que se use
+          - Mostrás al menos una consulta con variables libres y una con todo ligado, cada una con lo que responde
+          - Explicás que is necesita ligado su lado derecho, y por eso el generador (granjero/2) va antes de la cuenta
+        model: |
+          Sí: es inversible para los dos argumentos. `granjero/2` son hechos, así que liga al
+          granjero y al animal original aunque lleguen libres; recién después `is` calcula el valor
+          nuevo, con todo su lado derecho ligado. El animal alimentado se arma con el functor y ese
+          valor, así que puede llegar libre, ligado o con partes libres.
+
+          ```prolog
+          ?- alimentar(beto, Animal).
+          Animal = chancho(27) ;
+          Animal = caballo(180.0, 20) ;
+          Animal = chancho(122) ;
+          false.
+
+          ?- alimentar(Granjero, caballo(Energia, 10)).
+          Granjero = julieta, Energia = 132.0.
+
+          ?- alimentar(Granjero, chancho(Kilos)).
+          Granjero = beto, Kilos = 27 ;
+          Granjero = beto, Kilos = 122 ;
+          false.
+
+          ?- alimentar(beto, chancho(122)).
+          true ;
+          false.
+
+          ?- alimentar(julieta, chancho(_)).
+          false.
+
+          ?- alimentar(Granjero, Animal).
+          % los cuatro animales alimentados, con su granjero
+          ```
+
+          Un detalle: con `Energia * (1 + Racion / 100)` la energía da un número con decimales
+          (`180.0`), y `alimentar(beto, caballo(180, 20))` da `false`, porque `is` unifica `180` con
+          `180.0` y no unifican. Se puede consultar con la energía libre o calcular sin decimales:
+          `Energia * (100 + Racion) / 100`.
+
+          Si el `is` fuera antes que `granjero/2`, la consulta daría un error de instanciación: el
+          generador tiene que ir primero.
+  - paradigm: funcional
+    title: Parte C · Funcional
+    context: |
+      Dada la siguiente función en Haskell:
+
+      ```haskell
+      f h p = any (< h) . map p . snd
+      ```
+    items:
+      - name: Tipo de f
+        description: ¿Cuál es el tipo más general de `f` (el que infiere Haskell)?
+        points: 1
+        choices:
+          - option: "f :: Ord a => a -> (a -> a) -> (b, [a]) -> Bool"
+            why: |
+              Supone que `p` devuelve lo mismo que recibe, pero nada lo exige: `p` transforma cada
+              elemento de la lista en algo que se compara con `h`. En `f 3 length ('a', ["hola", ""])`,
+              los elementos son `String` y lo que se compara es un `Int`. El tipo más general usa
+              dos variables, `a -> b`.
+          - option: "f :: Ord b => b -> (a -> b) -> [(c, a)] -> Bool"
+            why: |
+              Lee `snd` como si fuera `map snd`. `snd` se aplica a **un** par y devuelve su segunda
+              componente; como a eso se le aplica `map p`, esa componente tiene que ser una lista. El
+              tercer argumento es un par cuya segunda componente es una lista, `(c, [a])`, no una
+              lista de pares.
+          - option: "f :: Num b => b -> (a -> b) -> (c, [a]) -> Bool"
+            why: |
+              `(< h)` compara con `<`, que es de `Ord`. No hay ningún número literal ni operación
+              aritmética que pida `Num`, y `Num` no garantiza que se pueda ordenar: con esa firma,
+              GHC rechaza la definición (*Could not deduce (Ord b) arising from a use of '<'*). `f`
+              sirve también para comparar `Char` o `String`, que no son números.
+          - option: "f :: Ord b => (a -> b) -> b -> (c, [a]) -> Bool"
+            why: |
+              Invierte el orden de los parámetros. En `f h p`, el primero, `h`, es el valor con el que
+              se compara en `(< h)`; el segundo, `p`, es la función que recibe `map`.
+          - "f :: Ord b => b -> (a -> b) -> (c, [a]) -> Bool"
+        answer: "f :: Ord b => b -> (a -> b) -> (c, [a]) -> Bool"
+        explanation: |
+          De derecha a izquierda: `snd` recibe un par `(c, x)` y devuelve `x`; como a eso se le
+          aplica `map p`, `x` es una lista `[a]` y `p :: a -> b`. `map p` devuelve `[b]`, y
+          `any (< h)` recibe esa lista: `h` es un `b` y `<` pide `Ord b`. `any` devuelve `Bool`. La
+          primera componente del par, `c`, no se usa: queda libre.
+      - name: Más expresiva
+        description: |
+          Mejorá la función `f` en términos de expresividad. Escribí tu versión en «Tu respuesta»:
+          se autoevalúa en la revisión.
+        self_points: 0.6
+        rubric:
+          - Los nombres dicen qué hace y qué recibe (la función, el valor con el que compara y la transformación), en vez de f, h y p
+          - Se entiende qué es el par, por ejemplo nombrando su segunda componente con pattern matching en vez de un snd suelto
+          - Hace lo mismo que f (tiene el mismo tipo y da el mismo resultado para cualquier invocación)
+        model: |
+          ```haskell
+          algunoMenorA :: Ord b => b -> (a -> b) -> (c, [a]) -> Bool
+          algunoMenorA limite transformacion (_, elementos) =
+            any (esMenorA limite) (map transformacion elementos)
+
+          esMenorA :: Ord a => a -> a -> Bool
+          esMenorA limite valor = valor < limite
+          ```
+
+          `f` ya es declarativa: no muestra ningún recorrido. Lo que le falta es **expresividad**:
+          `f`, `h` y `p` no dicen nada, `(< h)` se lee fácil al revés («h menor que…») y `snd`
+          esconde qué hay en el par. Con nombres que cuentan la intención (y, si hay dominio, con
+          nombres del dominio), la misma composición se entiende al leerla. Expresividad y
+          declaratividad son criterios distintos: una versión recursiva con buenos nombres sería
+          más expresiva, pero menos declarativa.
+      - name: Una invocación que termina
+        description: |
+          Para explicar la estrategia de evaluación de Haskell sirven dos invocaciones de `f`: una
+          que termina y otra que no. ¿Cuál de estas **termina**?
+        points: 0.6
+        choices:
+          - option: "f 0 id ('a', [1 ..])"
+            why: |
+              Ningún elemento de `[1 ..]` es menor que 0. `any` va pidiendo elementos de a uno y,
+              como nunca encuentra uno que cumpla, nunca puede responder: con una lista infinita,
+              `any` solo termina si encuentra alguno.
+          - option: "f 5 sum ('a', [[1 ..], [1, 2]])"
+            why: |
+              El segundo elemento daría 3, que es menor que 5, pero `any` mira los elementos en
+              orden, y el primero es `sum [1 ..]`: para sumar hay que recorrer la lista entera, y es
+              infinita. La evaluación diferida no saltea un elemento cuya evaluación no termina.
+          - option: "f 3 length ('a', repeat \"hola\")"
+            why: |
+              Cada elemento es `"hola"`, de largo 4, y 4 no es menor que 3. `any` sigue pidiendo
+              elementos para siempre: `repeat` los genera sin fin y ninguno cumple.
+          - "f 5 id ([1 ..], [10, 9 ..])"
+        answer: "f 5 id ([1 ..], [10, 9 ..])"
+        explanation: |
+          Las dos listas son infinitas y aun así termina, con `True`. `snd` nunca evalúa la primera
+          componente, así que `[1 ..]` no se genera. `map id` va generando `10, 9, 8, …` a medida
+          que `any` los pide, y `any` corta en el 4, el primero menor que 5.
+      - name: Una que no termina
+        description: ¿Y cuál de estas **no termina**?
+        points: 0.6
+        choices:
+          - "f 1 (* 2) ('a', [1 ..])"
+          - option: "f 10 head ('a', [[20 ..], [5 ..]])"
+            why: |
+              Termina, con `True`. `head` de una lista infinita solo necesita el primer elemento:
+              `head [20 ..]` es 20, que no es menor que 10, y `head [5 ..]` es 5, que sí. La lista de
+              listas tiene dos elementos, así que tampoco hay nada infinito que recorrer.
+          - option: "f 5 id (length [1 ..], [1 ..])"
+            why: |
+              Termina, con `True`. `length [1 ..]` no terminaría nunca, pero no se evalúa: `snd`
+              descarta la primera componente sin mirarla. Y en la segunda, el 1 ya es menor que 5.
+          - option: "f 3 length ('a', cycle [\"hola\", \"\"])"
+            why: |
+              Termina, con `True`. `cycle` repite la lista sin fin, pero el segundo elemento, `""`,
+              tiene largo 0, que es menor que 3, y ahí `any` corta.
+        answer: "f 1 (* 2) ('a', [1 ..])"
+        explanation: |
+          `map (* 2) [1 ..]` da `2, 4, 6, …`: ningún elemento es menor que 1. `any` sigue pidiendo
+          elementos para siempre y la evaluación no termina. La evaluación diferida permite usar
+          listas infinitas, pero no hace magia: si para responder hace falta mirar infinitos
+          elementos, no hay respuesta.
+      - name: Estrategia de evaluación
+        description: |
+          ¿Qué explica que una invocación de `f` pueda terminar aunque reciba listas infinitas, y
+          que otra no?
+        points: 0.5
+        choices:
+          - option: "La evaluación ansiosa: Haskell evalúa primero todos los argumentos y después aplica la función; como any corta con el primero que cumple, no necesita recorrer el resto de la lista, aunque sea infinita."
+            why: |
+              Mezcla dos cosas. Es cierto que `any` corta con el primer elemento que cumple, pero con
+              evaluación ansiosa, antes de aplicar `any` habría que evaluar su argumento entero, y
+              una lista infinita no termina nunca de evaluarse: **ninguna** invocación con listas
+              infinitas terminaría. El corte de `any` sirve porque Haskell usa evaluación diferida y
+              la lista se va generando a medida que se pide.
+          - option: "Haskell detecta que la lista es infinita y genera solo una cantidad limitada de elementos: si any encuentra uno que cumple en ese tramo, la invocación termina."
+            why: |
+              No hay ningún límite: Haskell no sabe si una lista es infinita. Simplemente genera los
+              elementos que se le piden. Si `any` encuentra uno que cumple, corta; si no, sigue
+              pidiendo para siempre.
+          - "La evaluación diferida: se evalúa solo lo necesario. any pide los elementos de a uno y corta en el primero que cumple; si antes de él hay infinitos, o uno cuya evaluación no termina, no termina."
+          - option: "La evaluación diferida, que garantiza que cualquier invocación con listas infinitas termine: Haskell solo calcula lo que necesita, y nunca necesita una lista infinita entera para responder."
+            why: |
+              El concepto es el correcto, pero no garantiza eso. La evaluación diferida evita calcular
+              lo que no se usa; si para responder hace falta toda la lista (porque ningún elemento
+              cumple, o porque hay que sumar una lista infinita), la invocación no termina.
+          - option: "La composición: con . las funciones se aplican de izquierda a derecha, así que any se aplica primero y corta antes de que map llegue a recorrer la lista infinita."
+            why: |
+              `(any (< h) . map p . snd) par` es `any (< h) (map p (snd par))`: lo que devuelve `snd`
+              pasa a `map p`, y lo que devuelve `map p`, a `any`. Que `any` vaya pidiendo elementos y
+              `map` los genere de a uno no viene de la composición sino de la evaluación diferida:
+              escrita con paréntesis en lugar de `.`, `f` se comporta igual, y con evaluación
+              ansiosa no terminaría ninguna invocación con listas infinitas.
+        answer: "La evaluación diferida: se evalúa solo lo necesario. any pide los elementos de a uno y corta en el primero que cumple; si antes de él hay infinitos, o uno cuya evaluación no termina, no termina."
+        explanation: |
+          Haskell usa **evaluación diferida** (*lazy*): no evalúa un argumento hasta que lo necesita,
+          y lo evalúa solo en la medida en que lo necesita. Por eso una lista infinita puede pasar
+          por `snd` y `map` sin generarse entera: `any` pide los elementos de a uno. Con evaluación
+          ansiosa, primero habría que evaluar la lista completa, y ninguna de las dos invocaciones
+          terminaría.

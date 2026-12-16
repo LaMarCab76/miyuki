@@ -129,7 +129,8 @@ fn compose(args: &[&str]) -> Result<()> {
     }
     Ok(())
 }
-const WOLLOK_IMAGE: &str = "miyuki-wollok-local:4.3.0-1";
+/// Its tag changes with `wollok/evaluate.cjs`, so an installed app builds the new one.
+const WOLLOK_IMAGE: &str = "miyuki-wollok-local:4.3.0-2";
 pub fn start(language: &str, resources: &std::path::Path) -> Result<()> {
     ensure_engine()?;
     if language == "wollok" {
@@ -528,7 +529,13 @@ fn wollok(input: &[u8]) -> std::result::Result<Value, Failure> {
         ));
     }
     written.map_err(|e| infra(e.to_string()))?;
-    serde_json::from_slice(&out.stdout).map_err(|e| infra(e.to_string()))
+    // The result is the last line: anything printed before it is not the evaluator's.
+    let last = out
+        .stdout
+        .split(|b| *b == b'\n')
+        .rfind(|l| !l.iter().all(u8::is_ascii_whitespace))
+        .unwrap_or(&[]);
+    serde_json::from_slice(last).map_err(|e| infra(e.to_string()))
 }
 fn wollok_failure(code: Option<i32>, detail: &str) -> Failure {
     let infra = |e: String| Failure::Infra(e);

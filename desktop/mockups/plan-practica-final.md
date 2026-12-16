@@ -1,6 +1,6 @@
 # Plan: práctica de final por paradigma, simulacro de 2:30 y rediseño de Miyuki
 
-Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor), 2 (UI base) y 3 (contenido: 26 temas, banco anterior retirado) terminadas; sigue la fase 4 (simulacro).
+Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor), 2 (UI base), 3 (contenido: 26 temas, banco anterior retirado) y 4 (simulacro: backend, UI y los 5 simulacros) terminadas; sigue la fase 5 (build firmado, notarización, instalación y migración del progreso real).
 Mock navegable: [`final-practica.html`](final-practica.html). Se abre en el navegador. Es HTML/CSS/JS real que se porta a `ui/`, salvo lo marcado como «solo demo» en §5.3.
 
 ## 0. Decisiones tomadas
@@ -284,7 +284,7 @@ parts:
 - **Errores tipados**: `Infra` (sin conexión, HTTP, imagen faltante, timeout HTTP) o `Entrega` (Haskell/Prolog con `exit: aborted`; Wollok con exit 124, 134 o 137). Con `Infra` la consigna queda sin corregir; con `Entrega` vale 0 con el motivo. El timeout HTTP de Haskell (180 s) y de Prolog queda por encima del límite interno de su runner.
 - **Estado y preparación por lenguaje**:
   - Haskell y Prolog: `docker info`, sondeo HTTP al puerto e `image inspect` dentro del dind, **sin pull**. `prepare_runners` hace pull solo si falta la imagen.
-  - Wollok no tiene servicio HTTP: su imagen (`miyuki-wollok-local:4.3.0-1`) vive en el Docker del host y se construye, no se baja. El estado es `docker image inspect` en el host; preparar es el build que ya hace `runner::start("wollok")`.
+  - Wollok no tiene servicio HTTP: su imagen (`miyuki-wollok-local:4.3.0-2`) vive en el Docker del host y se construye, no se baja. El estado es `docker image inspect` en el host; preparar es el build que ya hace `runner::start("wollok")`.
   - El progreso se informa por polling (`runner_status`/`exam_status`); la app no tiene capabilities de eventos.
 - **Multiselección en `choice_result`**: rama para editor 4 que parte los índices y devuelve el `why` de cada distractor marcado y de cada correcta omitida, más la lista correcta (hoy busca el texto completo y solo revela con editor 3). En la UI, `markChoices` también marca editor 4.
 - `check_compiles`: arma la consigna con sus `stubs` y el test centinela de su lenguaje (§3).

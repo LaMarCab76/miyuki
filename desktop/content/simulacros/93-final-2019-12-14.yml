@@ -1,0 +1,1072 @@
+id: 93
+name: Simulacro 3
+based_on: Final 14/12/2019
+minutes: 150
+description: |
+  Reproduce el final del 14/12/2019, con sus tres partes en el mismo orden: **lógico** (el stock
+  de una fábrica de muebles), **funcional** (una función con una lambda: qué hace, cómo escribirla
+  mejor, listas infinitas y tipos) y **objetos** (un taller de confección de ropa: análisis de un
+  diseño dado y una solución superadora con su diagrama).
+
+  Para aprobar hace falta, a la vez, el 60 % del examen y al menos la mitad de los puntos de cada
+  paradigma. Como decía el enunciado: *«En todas tus respuestas sé puntual, no pierdas el foco de
+  lo que se pregunta. Respuestas en exceso generales son tan malas como respuestas incompletas»*.
+
+  Las consignas de código se corrigen al entregar, con pruebas ocultas: respetá los nombres y el
+  orden de los argumentos que pide cada una. Lo que no se puede corregir solo (la expresividad de
+  tu versión de la función, el diseño de tu solución superadora y el diagrama) se autoevalúa en la
+  revisión, con una rúbrica.
+parts:
+  - paradigm: logico
+    title: Parte A · Lógico
+    context: |
+      La fábrica de muebles Armando necesita manejar el stock de los productos que hace en sus
+      distintos locales. Maneja estos productos:
+
+      - **Sillones**: tienen un tipo (común, cama o reclinable) y una cantidad de módulos.
+      - **Mesas**: tienen una forma (rectangular, cuadrada o circular) y un material (madera o
+        vidrio).
+      - **Sillas**: tienen un material (metal o madera).
+
+      Se tiene la siguiente base de conocimiento:
+
+      ```prolog
+      % stock(Sucursal, Producto, Cantidad)
+      stock(boedo, sillon(comun, 3), 4).
+      stock(boedo, silla(madera), 12).
+      stock(flores, sillon(cama, 2), 1).
+      stock(flores, silla(metal), 4).
+      stock(belgrano, sillon(reclinable, 2), 3).
+      stock(belgrano, silla(madera), 8).
+      ```
+
+      Los productos son functores: `sillon(Tipo, Modulos)` y `silla(Material)`. Las mesas, que
+      todavía no hay en ninguna sucursal, se representan con `mesa(Forma, Material)`.
+
+      El final pedía, para cada punto, la codificación y la justificación: acá cada punto tiene una
+      consigna de código y otra con la pregunta conceptual.
+    items:
+      - name: Qué busca cada cliente
+        description: |
+          *(Punto 1)* Tenemos estos clientes:
+
+          - **Mati**, que busca una mesa circular de vidrio y 4 sillas de metal.
+          - **Leo**, que busca un sillón cama de 2 módulos y otro reclinable de 1.
+
+          Agregá esa información a la base de conocimiento, de modo que se pueda responder la
+          consulta «¿Qué busca Leo?» (por ejemplo).
+
+          Para que las pruebas puedan consultarla, usá `busca(Cliente, Producto, Cantidad)`, con los
+          productos representados como en el contexto: `busca(leo, Producto, Cantidad)` tiene que
+          responder qué busca Leo, y cuántos de cada cosa. No agregues otros clientes.
+        points: 0.5
+        initial: |
+          % busca(Cliente, Producto, Cantidad)
+        stubs: |
+          stock(boedo, sillon(comun, 3), 4).
+          stock(boedo, silla(madera), 12).
+          stock(flores, sillon(cama, 2), 1).
+          stock(flores, silla(metal), 4).
+          stock(belgrano, sillon(reclinable, 2), 3).
+          stock(belgrano, silla(madera), 8).
+        test: |
+          test(mati_busca_una_mesa_circular_de_vidrio, nondet) :- busca(mati, mesa(circular, vidrio), Cantidad), Cantidad == 1.
+          test(mati_busca_cuatro_sillas_de_metal, nondet) :- busca(mati, silla(metal), Cantidad), Cantidad == 4.
+          test(leo_busca_un_sillon_cama_de_dos_modulos, nondet) :- busca(leo, sillon(cama, 2), Cantidad), Cantidad == 1.
+          test(leo_busca_un_reclinable_de_un_modulo, nondet) :- busca(leo, sillon(reclinable, 1), Cantidad), Cantidad == 1.
+          test(que_busca_leo, set(Producto-Cantidad == [sillon(cama, 2)-1, sillon(reclinable, 1)-1])) :- busca(leo, Producto, Cantidad).
+          test(que_busca_mati, set(Producto-Cantidad == [mesa(circular, vidrio)-1, silla(metal)-4])) :- busca(mati, Producto, Cantidad).
+          test(los_clientes_son_mati_y_leo, set(Cliente == [leo, mati])) :- busca(Cliente, _, _).
+        solution: |
+          % busca(Cliente, Producto, Cantidad)
+          busca(mati, mesa(circular, vidrio), 1).
+          busca(mati, silla(metal), 4).
+          busca(leo, sillon(cama, 2), 1).
+          busca(leo, sillon(reclinable, 1), 1).
+        explanation: |
+          Un hecho por cada cosa que busca cada cliente: Mati y Leo quedan relacionados con dos
+          productos cada uno, y `busca(leo, Producto, Cantidad)` responde los dos, uno por vez. Cada
+          producto es un functor con sus datos (el tipo y los módulos del sillón, la forma y el
+          material de la mesa), igual que en `stock/3`, así que después se pueden comparar por
+          unificación con lo que hay en cada sucursal.
+
+          Los errores que atrapan las pruebas: invertir los argumentos de la mesa
+          (`mesa(vidrio, circular)`), olvidar que el reclinable es de un módulo (en stock solo hay
+          de dos), dejar la cantidad como una variable libre (`busca(leo, sillon(cama, 2), _)` no
+          dice cuántos busca: unifica con cualquier número) y juntar todo en una lista o en un
+          único functor por cliente.
+      - name: ¿Hacen falta listas?
+        description: |
+          *(Punto 1, justificación)* El final preguntaba además: «¿Hace falta usar listas para
+          representar la información? Si es posible, hacerlo sin usar listas y explicar los
+          conceptos que lo permiten, y en caso contrario hacerlo con listas y explicar por qué son
+          necesarias».
+
+          ¿Cuál es la respuesta correcta, con los conceptos que la justifican?
+        points: 0.4
+        choices:
+          - option: "No hacen falta, por el principio de universo cerrado: lo que no está en la base se considera falso, así que alcanza con escribir solo lo que busca cada cliente."
+            why: |
+              El veredicto es correcto, pero el concepto no. El universo cerrado explica por qué no
+              hace falta escribir lo que Leo **no** busca, ni que Mati no busca sillones: lo que no
+              se puede probar es falso. No dice nada sobre si un cliente puede relacionarse con
+              varios productos. Eso lo permite que `busca/3` sea una relación (varios hechos para el
+              mismo cliente), y los datos de cada producto los agrupan los functores.
+          - option: "No hacen falta, porque si se necesita la lista de todo lo que busca un cliente, se arma en el momento de la consulta con findall, sin tenerla escrita en la base."
+            why: |
+              El veredicto es correcto, pero el concepto no. `findall` arma una lista con las
+              respuestas de una consulta que ya da varias: presupone que `busca/3` relaciona a un
+              cliente con varios productos, que es justamente lo que hay que explicar. Y para
+              responder «¿qué busca Leo?» no hace falta ninguna lista: `busca(leo, Producto,
+              Cantidad)` da cada producto, uno por vez. Lo que permite modelarlo sin listas es que
+              `busca/3` sea una **relación** y que cada producto sea un **functor**.
+          - "No hacen falta: busca/3 es una relación, y un cliente puede relacionarse con varios productos, un hecho por cada uno; cada producto es un functor que agrupa sus datos."
+          - option: "No hacen falta, gracias a la inversibilidad de busca/3: se puede consultar tanto con el cliente libre como con el producto libre, y responde cada combinación."
+            why: |
+              El veredicto es correcto, pero el concepto no. La inversibilidad dice con qué
+              argumentos libres se puede consultar un predicado, y es útil (por ejemplo, para
+              «¿quién busca sillas de madera?»), pero no explica cómo un cliente puede tener varios
+              productos sin una lista: `busca(mati, [mesa(circular, vidrio), silla(metal)])` también
+              se podría consultar con el cliente libre. Lo que lo permite es que `busca/3` sea una
+              **relación**, con un hecho por cada producto, y que cada producto sea un **functor**.
+        answer: "No hacen falta: busca/3 es una relación, y un cliente puede relacionarse con varios productos, un hecho por cada uno; cada producto es un functor que agrupa sus datos."
+        explanation: |
+          Lo que permite modelarlo sin listas son dos conceptos:
+
+          - **Relaciones, no funciones**: un predicado puede relacionar a un mismo cliente con
+            muchos productos. Cada hecho dice una cosa que busca, y la consulta
+            `busca(leo, Producto, Cantidad)` responde todas, una por vez (por backtracking).
+          - **Functores**: cada producto es un individuo compuesto (`sillon(cama, 2)`,
+            `mesa(circular, vidrio)`) que agrupa sus datos, y se puede comparar por unificación con
+            los productos de `stock/3`.
+
+          El error más común es el contrario: pensar el predicado como una función, que para cada
+          cliente da un solo valor, y meter en una lista (`busca(mati, [mesa(circular, vidrio),
+          silla(metal)])`) o en un functor de aridad fija todo lo que busca. Las listas harían
+          falta si la información fuera inherentemente una colección que hay que tratar como un
+          todo (por ejemplo, el orden de los productos dentro de un pedido). Acá no lo es.
+      - name: Qué materiales trabaja
+        description: |
+          *(Punto 2)* Definí `trabaja(Sucursal, Material)`: una sucursal trabaja un material si
+          alguno de los productos que tiene en stock es de ese material, y se sabe que todos los
+          sillones que trabajan son de madera. Tiene que poder consultarse con cualquiera de los
+          dos argumentos libres.
+
+          Para saber de qué material es cada producto, definí también
+          `material(Producto, Material)`. Las pruebas lo consultan con productos que no están en
+          stock, como una mesa.
+        points: 0.8
+        initial: |
+          % material(Producto, Material)
+
+          % trabaja(Sucursal, Material)
+        stubs: |
+          stock(boedo, sillon(comun, 3), 4).
+          stock(boedo, silla(madera), 12).
+          stock(flores, sillon(cama, 2), 1).
+          stock(flores, silla(metal), 4).
+          stock(belgrano, sillon(reclinable, 2), 3).
+          stock(belgrano, silla(madera), 8).
+        test: |
+          test(una_silla_es_de_su_material, nondet) :- material(silla(metal), metal).
+          test(una_mesa_es_de_su_material, nondet) :- material(mesa(cuadrada, vidrio), vidrio).
+          test(los_sillones_son_de_madera, set(Material == [madera])) :- material(sillon(reclinable, 1), Material).
+          test(flores_trabaja_metal_por_sus_sillas, nondet) :- trabaja(flores, metal).
+          test(flores_trabaja_madera_por_su_sillon, nondet) :- trabaja(flores, madera).
+          test(materiales_de_flores, set(Material == [madera, metal])) :- trabaja(flores, Material).
+          test(quienes_trabajan_madera, set(Sucursal == [belgrano, boedo, flores])) :- trabaja(Sucursal, madera).
+          test(solo_trabaja_lo_que_tiene, nondet) :- trabaja(flores, metal), \+ trabaja(boedo, metal), \+ trabaja(_, vidrio).
+        solution: |
+          material(sillon(_, _), madera).
+          material(mesa(_, Material), Material).
+          material(silla(Material), Material).
+
+          trabaja(Sucursal, Material) :-
+            stock(Sucursal, Producto, _),
+            material(Producto, Material).
+        explanation: |
+          `material/2` tiene una cláusula por functor, y cada una saca el material de donde
+          corresponde: de la silla y de la mesa, por pattern matching (en la mesa es el segundo
+          argumento); del sillón, de la regla del enunciado, sin mirar sus datos.
+
+          `trabaja/2` es inversible porque `stock/3` es el generador: liga la sucursal y el
+          producto, y recién después `material/2` recibe un producto concreto. Con la sucursal
+          libre, `trabaja(Sucursal, madera)` responde boedo dos veces (tiene sillones y sillas de
+          madera): las pruebas no cuentan las repeticiones.
+
+          Lo que atrapan las pruebas: leer «alguno» como «todos» (con un `forall` sobre el stock,
+          flores, que tiene un sillón de madera y sillas de metal, no trabajaría ninguno de los
+          dos), olvidar a los sillones (flores no trabajaría madera), leer el material de la mesa
+          en la posición de la forma, y escribir una cláusula de `trabaja/2` por tipo de producto
+          sin `material/2`.
+      - name: El concepto del punto 2
+        description: |
+          *(Punto 2, justificación)* «¿Qué concepto resalta en la resolución de este punto y dónde
+          puede verse?»
+        points: 0.4
+        choices:
+          - option: "Universo cerrado, en material/2: como el functor de los sillones no dice de qué material son, Prolog asume que son de madera."
+            why: |
+              El universo cerrado funciona al revés: lo que no se puede probar a partir de la base
+              se considera **falso**. Prolog nunca asume algo verdadero que no esté escrito. Si no
+              se escribe que los sillones son de madera (la cláusula de `material/2` para
+              `sillon(_, _)`), `trabaja(flores, madera)` da `false`.
+          - "Polimorfismo, en material/2: trabaja/2 le pide el material a cualquier producto sin preguntar qué es, y cada functor lo resuelve a su manera."
+          - option: "Recursividad, en trabaja/2: hay que recorrer los productos de la sucursal de a uno, hasta encontrar alguno que sea de ese material."
+            why: |
+              «Alguno» es existencial: alcanza con que `stock/3` genere un producto de la sucursal
+              y `material/2` diga que es de ese material. Prolog prueba cada producto por
+              backtracking, así que no hay que escribir ningún recorrido; y tampoco hay una lista
+              que recorrer: los productos de cada sucursal son hechos.
+          - option: "Inversibilidad, en los sillones: como su functor no tiene el material, trabaja/2 no puede responder madera cuando se consulta con el material libre."
+            why: |
+              Sí puede: la cláusula `material(sillon(_, _), madera)` liga el material a `madera`
+              por sí misma, aunque el functor no tenga ese dato. `trabaja(flores, Material)`
+              responde `madera` (por el sillón cama) y `metal` (por las sillas). Lo que hace
+              inversible a `trabaja/2` es que `stock/3` liga el producto antes de `material/2`.
+        answer: "Polimorfismo, en material/2: trabaja/2 le pide el material a cualquier producto sin preguntar qué es, y cada functor lo resuelve a su manera."
+        explanation: |
+          El concepto es el **polimorfismo**: `trabaja/2` le pide el material a cualquier producto
+          sin importarle si es un sillón, una mesa o una silla, y `material/2` tiene una cláusula
+          por functor que resuelve cada caso (los sillones, con la regla de que son de madera). Si
+          mañana la fábrica hace estanterías, alcanza con una cláusula más de `material/2`, y
+          `trabaja/2` no cambia. Para elegir la cláusula de cada producto se usa pattern matching.
+      - name: Sucursal ideal
+        description: |
+          *(Punto 3)* Definí `sucursalIdeal(Cliente, Sucursal)`: una sucursal es ideal para un
+          cliente si tiene en stock todo lo que el cliente busca, es decir, cada producto que busca
+          con al menos la cantidad que busca. Las pruebas la consultan con el cliente ligado y la
+          sucursal ligada o libre (por ejemplo, `sucursalIdeal(nico, Sucursal)`). Quien no busca
+          nada no es cliente, así que no tiene sucursal ideal.
+
+          `busca/3` ya está cargado, con lo que buscan Mati y Leo (el punto 1) y, para las pruebas,
+          con estos otros clientes:
+
+          ```prolog
+          busca(nico, silla(madera), 8).
+          busca(nico, sillon(comun, 3), 2).
+          busca(ana, silla(madera), 8).
+          busca(ana, sillon(reclinable, 2), 3).
+          busca(tito, silla(metal), 5).
+          busca(juana, silla(metal), 2).
+          busca(juana, sillon(comun, 3), 1).
+          ```
+        points: 1
+        initial: |
+          % sucursalIdeal(Cliente, Sucursal)
+        stubs: |
+          stock(boedo, sillon(comun, 3), 4).
+          stock(boedo, silla(madera), 12).
+          stock(flores, sillon(cama, 2), 1).
+          stock(flores, silla(metal), 4).
+          stock(belgrano, sillon(reclinable, 2), 3).
+          stock(belgrano, silla(madera), 8).
+
+          busca(mati, mesa(circular, vidrio), 1).
+          busca(mati, silla(metal), 4).
+          busca(leo, sillon(cama, 2), 1).
+          busca(leo, sillon(reclinable, 1), 1).
+          busca(nico, silla(madera), 8).
+          busca(nico, sillon(comun, 3), 2).
+          busca(ana, silla(madera), 8).
+          busca(ana, sillon(reclinable, 2), 3).
+          busca(tito, silla(metal), 5).
+          busca(juana, silla(metal), 2).
+          busca(juana, sillon(comun, 3), 1).
+        test: |
+          test(boedo_es_ideal_para_nico, nondet) :- sucursalIdeal(nico, boedo).
+          test(belgrano_no_es_ideal_para_nico, nondet) :- sucursalIdeal(nico, boedo), \+ sucursalIdeal(nico, belgrano).
+          test(sucursales_ideales_para_ana, set(Sucursal == [belgrano])) :- sucursalIdeal(ana, Sucursal).
+          test(la_cantidad_tiene_que_alcanzar, nondet) :- sucursalIdeal(ana, belgrano), \+ sucursalIdeal(tito, _).
+          test(todo_en_la_misma_sucursal, nondet) :- sucursalIdeal(nico, boedo), \+ sucursalIdeal(juana, _).
+          test(ni_mati_ni_leo_tienen_sucursal_ideal, nondet) :- sucursalIdeal(ana, belgrano), \+ sucursalIdeal(mati, _), \+ sucursalIdeal(leo, _).
+          test(quien_no_busca_nada_no_tiene_sucursal_ideal, nondet) :- sucursalIdeal(nico, boedo), \+ sucursalIdeal(pepe, _).
+        solution: |
+          sucursalIdeal(Cliente, Sucursal) :-
+            cliente(Cliente),
+            sucursal(Sucursal),
+            forall(busca(Cliente, Producto, Cantidad), tieneEnStock(Sucursal, Producto, Cantidad)).
+
+          cliente(Cliente) :- busca(Cliente, _, _).
+
+          sucursal(Sucursal) :- stock(Sucursal, _, _).
+
+          tieneEnStock(Sucursal, Producto, Cantidad) :-
+            stock(Sucursal, Producto, Disponible),
+            Disponible >= Cantidad.
+        explanation: |
+          «Todo lo que el cliente busca» es un **para todo**: `forall/2` se cumple si cada
+          producto que busca el cliente está en stock en la sucursal, con la cantidad suficiente.
+
+          Como `forall/2` no liga variables, el cliente y la sucursal tienen que llegar ligados:
+          por eso van antes los generadores `cliente/1` y `sucursal/1`. Sin el de la sucursal,
+          `sucursalIdeal(juana, S)` daría verdadero sin ligar `S`: cada producto de juana está en
+          alguna sucursal (las sillas de metal en flores, el sillón común en boedo), aunque
+          ninguna tenga los dos.
+          Sin el del cliente, alguien que no busca nada cumpliría el `forall` sin ningún caso, y
+          todas las sucursales serían ideales para él.
+
+          Lo que atrapan las pruebas: leer «todo» como «alguno», sin `forall` (boedo sería ideal
+          para ana solo por las sillas, aunque no tenga reclinables; y belgrano, para nico, aunque
+          no tenga el sillón común), no mirar la cantidad (flores sería ideal para tito, que busca
+          5 sillas de metal y hay 4), usar `>` en lugar de `>=` (belgrano tiene justo las 8 sillas
+          y los 3 reclinables que busca ana) y los dos generadores de arriba.
+      - name: El concepto del punto 3
+        description: |
+          *(Punto 3, justificación)* «¿Qué concepto aparece que no estaba siendo usado antes?»
+        points: 0.4
+        choices:
+          - option: "La negación: hay que usar not/1, porque un predicado que usa forall/2 no puede ser inversible, y uno con not/1 sí."
+            why: |
+              Se puede escribir con una doble negación («no hay nada que busque y la sucursal no
+              tenga»), pero no es obligatorio, y el motivo es falso. `not/1` tiene la misma
+              restricción que `forall/2`: ninguno de los dos liga variables. En los dos casos la
+              inversibilidad se logra igual, generando el cliente y la sucursal **antes**.
+          - option: "La recursividad: como no hay listas, hay que recorrer los productos que busca el cliente de a uno, con un caso base y un caso recursivo."
+            why: |
+              Sin listas no hay nada que recorrer con recursión: lo que busca el cliente son hechos,
+              y Prolog los prueba por backtracking. Para decir que **todos** cumplen algo no hace
+              falta escribir el recorrido: `forall/2` lo dice de forma declarativa.
+          - option: "Las listas: hace falta un findall de lo que busca el cliente para compararlo con el stock, porque sin listas no se puede expresar «todo»."
+            why: |
+              El motivo es falso: `forall/2` expresa «todo» sin armar ninguna lista. Con `findall`
+              y comparando longitudes también se puede llegar, pero es más largo, menos declarativo
+              y fácil de equivocar (por ejemplo, contar un producto que la sucursal tiene, pero no
+              en la cantidad que se busca).
+          - "La cuantificación universal: «todo lo que el cliente busca» es un para todo, y se escribe con forall/2, un predicado de orden superior."
+          - option: "La existencia: alcanza con que la sucursal tenga alguno de los productos que busca el cliente, y eso se consulta directamente."
+            why: |
+              Es leer mal el requerimiento: una sucursal ideal tiene **todo** lo que busca el
+              cliente. Con «alguno», flores sería ideal para Leo solo por el sillón cama, aunque no
+              tenga el reclinable. Y el existencial ya se venía usando (es el «alguno» del punto 2):
+              no es lo nuevo.
+        answer: "La cuantificación universal: «todo lo que el cliente busca» es un para todo, y se escribe con forall/2, un predicado de orden superior."
+        explanation: |
+          Hasta el punto 2 alcanzaba con consultas existenciales (que exista un producto de cierto
+          material). El punto 3 pide un **para todo**, y aparece `forall/2`: un predicado de **orden
+          superior**, porque recibe dos consultas (el antecedente, `busca(Cliente, Producto,
+          Cantidad)`, y el consecuente, que la sucursal lo tenga).
+
+          Con `forall/2` aparece también su condición de uso: no liga variables, así que lo que
+          tiene que llegar ligado (el cliente y la sucursal) se genera antes. Ese es el error más
+          común del punto.
+  - paradigm: funcional
+    title: Parte B · Funcional
+    context: |
+      Se tiene la siguiente función:
+
+      ```haskell
+      funcion x y lista = (filter (> x) . map (\ f -> f y)) lista
+      ```
+    items:
+      - name: Qué hace
+        description: |
+          *(Punto 1, primera parte)* Explicá lo que hace `funcion`. ¿Cuál de estas descripciones es
+          la correcta?
+        points: 0.4
+        choices:
+          - option: "Devuelve las funciones de la lista que, aplicadas al segundo argumento (y), dan un resultado mayor que el primer argumento (x)."
+            why: |
+              Así sería si el criterio de `filter` aplicara cada función, por ejemplo
+              `filter (\ f -> f y > x) lista`. Pero acá `map` reemplaza cada función por su
+              resultado, y `filter` recibe esos resultados: lo que devuelve es una lista de
+              resultados, no de funciones.
+          - "Aplica cada función de la lista al segundo argumento (y), y devuelve los resultados que son mayores que el primer argumento (x)."
+          - option: "Aplica cada función de la lista al segundo argumento (y), y devuelve los resultados hasta llegar a uno que no es mayor que el primer argumento (x)."
+            why: |
+              Eso hace `takeWhile`, no `filter`. `filter` recorre toda la lista y se queda con
+              **todos** los elementos que cumplen, aunque en el medio haya alguno que no:
+              `funcion 3 2 [(* 2), (+ 1), (^ 2)]` da `[4, 4]`, porque el 3 de `(+ 1)` queda afuera
+              pero el recorrido sigue. Con `takeWhile (> 3)` daría `[4]`.
+          - option: "Aplica cada función de la lista al segundo argumento (y), y devuelve los resultados que son menores que el primer argumento (x), porque (> x) se lee «x es mayor»."
+            why: |
+              En una sección, el operando que falta es el que se completa. En `(> x)` falta el de la
+              izquierda: `(> x) r` es `r > x`, «el resultado es mayor que x». La que se lee «x es
+              mayor que...» es `(x >)`.
+          - option: "Aplica cada función de la lista al segundo argumento (y), y devuelve el primero de los resultados que es mayor que el primer argumento (x)."
+            why: |
+              `filter` no se queda con el primero que cumple, sino con **todos**, en una lista y en
+              el mismo orden: `funcion 3 2 [(* 2), (+ 1), (^ 2)]` da `[4, 4]`, no `4`. Para tener
+              solo el primero habría que pedirlo después, con `head` (y, por la evaluación diferida,
+              se calcularía solo hasta encontrarlo).
+        answer: "Aplica cada función de la lista al segundo argumento (y), y devuelve los resultados que son mayores que el primer argumento (x)."
+        explanation: |
+          `map (\ f -> f y)` aplica cada función de la lista al valor `y`, y `filter (> x)` se queda
+          con los resultados mayores que `x`. Por ejemplo, `funcion 3 2 [(* 2), (+ 1), (^ 2)]` da
+          `[4, 4]`: los resultados son 4, 3 y 4, y el 3 no es mayor que 3.
+      - name: Una versión más expresiva
+        description: |
+          *(Punto 1, segunda parte)* Proponé mejoras en términos de expresividad: reescribí la
+          función para que se entienda mejor qué hace, sin cambiar lo que hace.
+
+          Las pruebas la siguen llamando `funcion`, con los parámetros en el mismo orden que la
+          original (lo que era `x`, lo que era `y` y lo que era `lista`); los nombres de los
+          parámetros, y de lo que agregues, los elegís vos. Tiene que servir para todo lo que sirve
+          la original: las pruebas también la usan con valores que no son números.
+
+          En la nota, proponé un nombre mejor para la función y contá qué cambiaste y por qué eso
+          mejora la expresividad: se autoevalúa en la revisión.
+        points: 0.3
+        self_points: 0.7
+        initial: |
+          -- Tu versión de funcion, más expresiva (con el mismo nombre y los parámetros en el mismo orden).
+        stubs: ""
+        test: |
+          describe "funcion, reescrita" $ do
+            it "aplica cada función al valor y deja los resultados mayores a la cota" $
+              funcion 3 2 [(* 2), (+ 1), (^ 2), subtract 1] `shouldBe` [4, 4]
+            it "deja afuera los resultados iguales a la cota" $
+              funcion 4 2 [(* 2), (+ 3)] `shouldBe` [5]
+            it "conserva el orden de las funciones" $
+              funcion 0 5 [(+ 1), (* 2), negate, subtract 2] `shouldBe` [6, 10, 3]
+            it "sin funciones, o si ningún resultado supera la cota, no hay resultados" $ do
+              funcion 1 1 [] `shouldBe` ([] :: [Int])
+              funcion 10 1 [(+ 1), (* 3)] `shouldBe` []
+            it "el valor puede ser de otro tipo que los resultados" $
+              funcion 3 "hola" [length, (* 2) . length, const 0] `shouldBe` [4, 8]
+            it "los resultados pueden ser de cualquier tipo que se pueda ordenar" $
+              funcion "m" "pdep" [reverse, (++ "!"), drop 1] `shouldBe` ["pedp", "pdep!"]
+        solution: |
+          funcion :: Ord b => b -> a -> [a -> b] -> [b]
+          funcion cota valor = filter (> cota) . map ($ valor)
+        rubric:
+          - "Propusiste un nombre para la función que dice qué devuelve, y los parámetros tienen nombres que dicen qué son (no x, y, lista)."
+          - "La lambda \\ f -> f y ya no está: la reemplazaste por la sección ($ valor), por una función con un nombre que diga qué hace o por una lista por comprensión que aplica cada función al valor."
+          - "En la nota explicás qué se entiende ahora al leerla, y no solo que quedó más corta."
+          - "Tu versión conserva el tipo más general, Ord b => b -> a -> [a -> b] -> [b] (con estos u otros nombres de variables): si le escribiste la firma, no tiene Num ni tipos concretos como Int."
+        model: |
+          ```haskell
+          funcion :: Ord b => b -> a -> [a -> b] -> [b]
+          funcion cota valor = filter (> cota) . map ($ valor)
+          ```
+
+          - **Nombres.** `funcion`, `x`, `y` y `lista` no dicen nada: hay que descifrar el cuerpo
+            para saber qué es cada cosa. Un nombre como `resultadosMayoresA`, con los parámetros
+            `cota`, `valor` y `funciones`, se lee como lo que hace:
+            `resultadosMayoresA cota valor funciones`.
+          - **`($ valor)` en lugar de `\ f -> f y`.** La lambda solo aplica cada función al valor:
+            la sección de `($)` dice eso mismo, sin inventar un parámetro `f`.
+          - **Sin el último parámetro.** `(filter ... . map ...) lista` compone y aplica a la vez;
+            como `lista` está al final de los dos lados, se puede sacar (point-free) y queda una
+            composición que se lee de derecha a izquierda. También es válido dejarlo y no componer:
+            `filter (> cota) (map ($ valor) funciones)`.
+
+          Otra versión igual de buena, con una lista por comprensión:
+          `[resultado | unaFuncion <- funciones, let resultado = unaFuncion valor, resultado > cota]`.
+        explanation: |
+          Las pruebas solo controlan que la versión nueva haga lo mismo que la original: que aplique
+          las funciones al valor, que compare con `>` y no con `>=`, que no invierta la sección
+          (`(cota >)` deja los menores) y que la firma, si la escribiste, no fije tipos concretos
+          (con `Int` en lugar de `b`, las pruebas con `String` fallan). Una restricción de más que el
+          cuerpo no usa, como `(Num b, Ord b) =>`, no la detectan: el evaluador difiere ese error de
+          tipos y, como el cuerpo nunca usa `Num`, no aparece. Pero en un programa común
+          `funcion "m" "pdep" [reverse]` no compilaría: la función ya no sirve para todo lo que
+          servía la original. Eso, y la expresividad (el nombre que propusiste, los de los
+          parámetros y el reemplazo de la lambda), se autoevalúa con la rúbrica.
+      - name: Con una lista infinita
+        description: |
+          *(Punto 2)* «¿Sería posible evaluar la función con una lista infinita de modo que dicha
+          evaluación termine? Justificar conceptualmente y plantear un ejemplo para fundamentar la
+          respuesta.» ¿Cuál es la respuesta correcta, con su justificación y su ejemplo?
+        points: 0.7
+        choices:
+          - option: "No: map tiene que aplicar todas las funciones de la lista antes de que filter pueda empezar, y una lista infinita no se termina de recorrer nunca."
+            why: |
+              Así sería con evaluación ansiosa, la de la mayoría de los lenguajes. Haskell evalúa
+              de forma **diferida**: `filter` le pide a `map` un elemento por vez, y `map` aplica
+              una sola función por pedido. Si solo se necesita el primer resultado mayor que `x`,
+              se aplican las funciones hasta encontrarlo, y no más.
+          - option: "Sí, por la evaluación diferida: funcion 3 2 (map (*) [1 ..]) termina por sí sola, y se puede mostrar su resultado completo."
+            why: |
+              La evaluación diferida calcula solo lo que se pide, pero mostrar el resultado entero
+              es pedirlo **todo**. `funcion 3 2 (map (*) [1 ..])` es la lista infinita
+              `[4, 6, 8, ...]`, y mostrarla no termina nunca. Termina si se pide una parte finita,
+              con `head` o `take`.
+          - "Sí, por la evaluación diferida: si se pide una parte finita del resultado y esa parte existe, termina. Por ejemplo, head (funcion 3 2 (map (*) [1 ..])) termina."
+          - option: "Sí, por la evaluación diferida, siempre que se pida una parte finita del resultado: por ejemplo, take 2 (funcion 10 1 (repeat (+ 1))) termina."
+            why: |
+              Pedir una parte finita no alcanza: esa parte tiene que existir. Con
+              `repeat (+ 1)`, todos los resultados son `2`, y ninguno es mayor que `10`: `filter`
+              sigue pidiendo elementos para siempre, buscando uno que cumpla, y `take 2` nunca
+              recibe ninguno. No termina.
+          - option: "No: filter nunca termina con una lista infinita, porque no puede saber si más adelante en la lista hay otro elemento que cumpla la condición."
+            why: |
+              Es cierto que `filter` nunca **termina de recorrer** una lista infinita, pero no hace
+              falta: con evaluación diferida va entregando cada elemento que cumple en cuanto lo
+              encuentra. `head` necesita solo el primero, así que la evaluación termina apenas
+              aparece.
+        answer: "Sí, por la evaluación diferida: si se pide una parte finita del resultado y esa parte existe, termina. Por ejemplo, head (funcion 3 2 (map (*) [1 ..])) termina."
+        explanation: |
+          Haskell usa **evaluación diferida** (lazy): una expresión se evalúa recién cuando hace
+          falta su valor, y solo lo necesario. `map (*) [1 ..]` es la lista infinita de funciones
+          `[(1 *), (2 *), (3 *), ...]`; aplicadas a 2, dan `2, 4, 6, ...`.
+
+          ```haskell
+          head (funcion 3 2 (map (*) [1 ..]))     -- 4: termina
+          take 3 (funcion 3 2 (map (*) [1 ..]))   -- [4, 6, 8]: termina
+          funcion 3 2 (map (*) [1 ..])            -- muestra [4, 6, 8, ... sin fin
+          length (funcion 3 2 (map (*) [1 ..]))   -- no termina
+          head (funcion 10 1 (repeat (+ 1)))      -- no termina: nunca aparece uno mayor que 10
+          ```
+
+          Termina si lo que se pide es finito **y existe**: depende de cómo se consume el
+          resultado, no solo de la función.
+      - name: "Tipos: funcion 3 \"hola\" []"
+        description: |
+          *(Punto 3a)* Indicá si la expresión es válida. Si es válida, cuál es el tipo de lo que
+          devuelve; si no, por qué.
+
+          ```haskell
+          funcion 3 "hola" []
+          ```
+        points: 0.3
+        choices:
+          - option: 'No es válida: con la lista vacía no hay ninguna función para aplicarle a "hola".'
+            why: |
+              Que la lista esté vacía no es un error de tipos: `[]` puede ser una lista de
+              cualquier tipo, también de funciones `String -> b`. `map` sobre la lista vacía da la
+              lista vacía, y `filter` también: el resultado es `[]`.
+          - option: 'Válida, de tipo [String], porque el segundo argumento, "hola", es un String.'
+            why: |
+              `y` es lo que **reciben** las funciones de la lista, no lo que devuelven. Los
+              resultados se comparan con `x` en `filter (> x)`, así que son del tipo de `x`: como
+              `x` es `3`, son números.
+          - option: 'Válida, de tipo [a]: como la lista está vacía, no hay nada que fije el tipo de los resultados.'
+            why: |
+              La lista vacía no fija nada, pero el `3` sí: en el tipo de `funcion`, el primer
+              argumento y los resultados son del mismo tipo `b` (se comparan con `>`). Como `3` es
+              un literal numérico, `b` tiene que ser `Num`, y además `Ord` por la comparación.
+          - 'Válida, de tipo (Num b, Ord b) => [b]: una lista de números (al evaluarla da []).'
+          - option: 'No es válida: 3 y "hola" son de tipos distintos, y los dos primeros argumentos tienen que ser del mismo tipo.'
+            why: |
+              `x` e `y` no tienen por qué ser del mismo tipo: `x` es del tipo de los resultados
+              (se compara con ellos) e `y` es del tipo de lo que reciben las funciones. Una función
+              de la lista puede recibir un `String` y devolver un número, como `length`.
+        answer: 'Válida, de tipo (Num b, Ord b) => [b]: una lista de números (al evaluarla da []).'
+        explanation: |
+          El tipo de la función es `funcion :: Ord b => b -> a -> [a -> b] -> [b]`: `x` es del tipo
+          de los resultados, `y` es lo que reciben las funciones y `lista`, funciones de `a` en `b`.
+          Con `x = 3`, `b` tiene que ser un número que se pueda ordenar; con `y = "hola"`, `a` es
+          `String`; y `[]` es una lista vacía de funciones `String -> b`. El resultado es una lista
+          de números (vacía): `(Num b, Ord b) => [b]`.
+      - name: "Tipos: funcion 3 7"
+        description: |
+          *(Punto 3b)* Indicá si la expresión es válida. Si es válida, cuál es el tipo de lo que
+          devuelve; si no, por qué.
+
+          ```haskell
+          funcion 3 7
+          ```
+        points: 0.3
+        choices:
+          - option: "No es válida: a funcion le falta la lista, y una función se tiene que aplicar con todos sus argumentos."
+            why: |
+              En Haskell las funciones están **currificadas**: `funcion` recibe un argumento y
+              devuelve otra función que espera el siguiente. Aplicarla con menos argumentos es una
+              aplicación parcial, y da una función.
+          - "Válida: es una aplicación parcial, y devuelve una función de tipo (Num a, Num b, Ord b) => [a -> b] -> [b]."
+          - option: "Válida, de tipo (Num b, Ord b) => [b]: como falta la lista, se toma la lista vacía y da []."
+            why: |
+              En Haskell no hay argumentos por defecto. Si falta un argumento, el resultado es una
+              función que lo espera: `funcion 3 7` es `[a -> b] -> [b]`, y recién al darle la lista
+              se obtiene una lista.
+          - option: "Válida: es una aplicación parcial, de tipo (Num a, Ord a) => [a -> a] -> [a], porque 3 y 7 son del mismo tipo."
+            why: |
+              Es una aplicación parcial, pero el tipo es demasiado restrictivo. Los literales
+              `3` y `7` no tienen por qué ser del mismo tipo: `3` es del tipo de los resultados
+              (`b`) y `7` es del tipo de lo que reciben las funciones (`a`). Los dos tienen que ser
+              números, pero pueden ser números distintos: `funcion 3 7 [\ n -> fromIntegral n / 2]`
+              recibe un entero y devuelve un decimal.
+        answer: "Válida: es una aplicación parcial, y devuelve una función de tipo (Num a, Num b, Ord b) => [a -> b] -> [b]."
+        explanation: |
+          Con `funcion :: Ord b => b -> a -> [a -> b] -> [b]`, `funcion 3 7` fija `x` e `y` y
+          devuelve la función que falta aplicar a la lista: `[a -> b] -> [b]`. Por los literales,
+          `a` y `b` son números (`Num`), y `b` además se ordena (`Ord`). Por ejemplo,
+          `funcion 3 7 [(+ 1), (* 0)]` da `[8]`.
+      - name: "Tipos: funcion \"chau\" \"hola\" [length]"
+        description: |
+          *(Punto 3c)* Indicá si la expresión es válida. Si es válida, cuál es el tipo de lo que
+          devuelve; si no, por qué.
+
+          ```haskell
+          funcion "chau" "hola" [length]
+          ```
+        points: 0.3
+        choices:
+          - option: 'Válida, de tipo [Int]: length "hola" da un Int, y no hay nada más que fije el tipo del resultado.'
+            why: |
+              El primer argumento también lo fija: `(> x)` compara cada resultado con `x`, y `>`
+              compara dos valores **del mismo tipo**. Como `x` es `"chau"`, los resultados tendrían
+              que ser `String`, y `length` devuelve `Int`. No hay forma de decidir si 4 es mayor que
+              `"chau"`: la expresión no tipa.
+          - option: 'Válida, de tipo [String]: "chau" y "hola" son los dos String, así que se pueden comparar.'
+            why: |
+              Lo que se compara con `x` no es `y`, sino el resultado de aplicarle cada función de la
+              lista: `length "hola"`, que es un `Int`. Comparar ese `Int` con el `String` `"chau"`
+              es el error de tipos.
+          - 'No es válida: es un error de tipos entre el Int que devuelve length y el String "chau".'
+          - option: 'No es válida: es un error de tipos entre el String "hola" y length, que espera una lista.'
+            why: |
+              `String` es `[Char]`, una lista de caracteres: `length "hola"` es `4`, y tipa. El
+              error está en lo que devuelve `length`: un `Int`, cuando los resultados se comparan
+              con `x` y tendrían que ser del tipo de `"chau"`, `String`.
+          - option: "No es válida: length no se puede poner en una lista, porque las listas son de valores y length es una función."
+            why: |
+              En funcional las funciones son valores: se pasan como argumento, se devuelven y se
+              guardan en listas. `[length]` es una lista de funciones válida (de hecho, `funcion`
+              espera justamente una lista de funciones). El problema es el tipo de lo que devuelve.
+        answer: 'No es válida: es un error de tipos entre el Int que devuelve length y el String "chau".'
+        explanation: |
+          Con `funcion :: Ord b => b -> a -> [a -> b] -> [b]`: `x = "chau"` fija `b = String`;
+          `y = "hola"` fija `a = String`; entonces `lista` tiene que ser `[String -> String]`. Pero
+          `length` es `String -> Int` (en general, `Foldable t => t a -> Int`): `b` tendría que ser
+          `String` e `Int` a la vez. GHC lo rechaza con *Couldn't match type ‘Int’ with ‘[Char]’*.
+  - paradigm: objetos
+    title: Parte C · Objetos
+    context: |
+      Un taller de confección de ropa de moda nos pide un sistema para calcular el tiempo de
+      confección de sus pedidos. Existen faldas, blusas y shorts, y las prendas se pueden hacer con
+      distintas telas: modal, lycra o denim.
+
+      Las faldas tienen un tiempo de fabricación de 120 minutos; las blusas, de 200 minutos y 5
+      adicionales por cada botón; y para los shorts el tiempo depende de cada uno. Ahora bien, hacer
+      prendas en lycra aumenta el tiempo un 20 %, porque el corte y la costura de telas elásticas es
+      más difícil; y como no hay máquinas para coser denim, se terceriza, por lo que el tiempo con
+      denim aumenta 25 minutos por prenda. Con modal no aumenta: es el de cada prenda.
+
+      Se tiene el siguiente código:
+
+      ```wollok
+      class Pedido {
+        var faldas
+        var blusas
+        var shorts
+
+        method tiempoDeConfeccion() {
+          var tiempoTotal = 0
+          faldas.forEach({ falda => tiempoTotal += falda.tiempo() })
+          blusas.forEach({ blusa => tiempoTotal += blusa.tiempo() })
+          shorts.forEach({ short => tiempoTotal += short.tiempo() })
+          return tiempoTotal
+        }
+      }
+
+      class FaldaModal {
+        method tiempo() {
+          return 120
+        }
+      }
+
+      class BlusaModal {
+        var cantBotones
+        method tiempo() {
+          return 200 + cantBotones * 5
+        }
+      }
+
+      class ShortModal {
+        var tiempoNecesario
+        method tiempo() {
+          return tiempoNecesario
+        }
+      }
+
+      class FaldaLycra {
+        method tiempo() {
+          return 120 * 1.2
+        }
+      }
+
+      class BlusaLycra {
+        var cantBotones
+        method tiempo() {
+          return (200 + cantBotones * 5) * 1.2
+        }
+      }
+
+      class ShortLycra {
+        var tiempoNecesario
+        method tiempo() {
+          return tiempoNecesario * 1.2
+        }
+      }
+
+      class FaldaDenim {
+        method tiempo() {
+          return 120 + 25
+        }
+      }
+
+      class BlusaDenim {
+        var cantBotones
+        method tiempo() {
+          return 200 + cantBotones * 5 + 25
+        }
+      }
+
+      class ShortDenim {
+        var tiempoNecesario
+        method tiempo() {
+          return tiempoNecesario + 25
+        }
+      }
+      ```
+    items:
+      - name: "V o F: el polimorfismo"
+        description: |
+          *(Punto 1a)* Respondé V o F y justificá conceptualmente:
+
+          **No está bien aprovechado el polimorfismo entre las prendas.**
+        points: 0.3
+        choices:
+          - option: "Falso: todas las prendas entienden tiempo(), y el pedido se lo pide a cada una sin preguntarle qué es, así que ya las usa polimórficamente."
+            why: |
+              Es la mitad del análisis: el polimorfismo existe, porque a cualquier prenda se le
+              puede pedir `tiempo()`. Pero el pedido no lo aprovecha: aunque no pregunte con un
+              `if`, ya separa por tipo, porque guarda faldas, blusas y shorts en colecciones
+              distintas y hace tres veces el mismo `forEach`. Si el taller suma vestidos,
+              hay que tocar `Pedido` (otra colección y otro recorrido), aunque los vestidos
+              también entiendan `tiempo()`.
+          - "Verdadero: todas las prendas entienden tiempo(), pero el pedido las separa en tres colecciones y repite el mismo recorrido para cada una."
+          - option: "Verdadero: no hay polimorfismo, porque para que las prendas sean polimórficas tendrían que heredar de una superclase Prenda que defina tiempo()."
+            why: |
+              El veredicto es correcto, pero el motivo no. En Wollok, dos objetos son polimórficos
+              para quien les habla si entienden el mismo mensaje: no hace falta herencia ni una
+              superclase común. Las nueve clases ya son polimórficas; lo que está mal aprovechado
+              es que el pedido las trata por separado.
+          - option: "Falso: no puede haber polimorfismo entre prendas que calculan el tiempo de formas distintas (unas multiplican, otras suman)."
+            why: |
+              Eso es justamente el polimorfismo: el mismo mensaje, `tiempo()`, con distintas
+              implementaciones, y quien lo envía no necesita saber cuál se ejecuta.
+        answer: "Verdadero: todas las prendas entienden tiempo(), pero el pedido las separa en tres colecciones y repite el mismo recorrido para cada una."
+        explanation: |
+          Las nueve clases entienden `tiempo()`, así que para el pedido son intercambiables. Pero
+          `Pedido` las separa por tipo (`faldas`, `blusas`, `shorts`) y repite el mismo recorrido
+          tres veces. Con una sola colección de prendas, el pedido le pide el tiempo a cada una sin
+          saber qué es, y un tipo de prenda nuevo no obliga a cambiarlo.
+      - name: "V o F: la repetición entre faldas"
+        description: |
+          *(Punto 1b)* Respondé V o F y justificá conceptualmente:
+
+          **Entre las faldas no hay repetición de lógica.**
+        points: 0.3
+        choices:
+          - option: "Verdadero: cada falda devuelve un número distinto (120, 144 y 145), así que cada clase calcula algo distinto y no hay nada repetido."
+            why: |
+              Los resultados son distintos, pero los tres cálculos parten del mismo conocimiento:
+              que una falda tarda 120 minutos. Ese dato está escrito tres veces, y cada clase le
+              aplica a mano el efecto de su tela. Que el resultado cambie no quita que la lógica
+              (el tiempo base) se repita.
+          - option: "Falso: las tres clases definen el mismo método tiempo(), y escribir el mismo método en varias clases es lógica repetida."
+            why: |
+              El veredicto es correcto, pero el motivo no. Que varias clases definan `tiempo()` es
+              lo que las hace polimórficas, y es deseable. Lo repetido no es el nombre del método,
+              sino lo que hacen adentro: el 120 de la falda está en las tres.
+          - option: "Verdadero: la repetición está entre prendas de la misma tela (el * 1.2 de la lycra, el + 25 del denim), no entre las faldas."
+            why: |
+              Es cierto que el efecto de cada tela se repite en las tres prendas de esa tela, pero
+              eso no quita la otra repetición: el tiempo de la falda (120) está en las tres faldas,
+              y lo mismo pasa con la cuenta de la blusa. Hay repetición en las dos direcciones.
+          - "Falso: las tres faldas repiten el tiempo base de la falda (120); si cambiara, habría que tocar FaldaModal, FaldaLycra y FaldaDenim."
+        answer: "Falso: las tres faldas repiten el tiempo base de la falda (120); si cambiara, habría que tocar FaldaModal, FaldaLycra y FaldaDenim."
+        explanation: |
+          `FaldaModal`, `FaldaLycra` y `FaldaDenim` escriben las tres el 120, y cada una le aplica
+          el efecto de su tela. Lo mismo pasa con `200 + cantBotones * 5` en las tres blusas. Y en
+          la otra dirección, el `* 1.2` está en las tres prendas de lycra y el `+ 25`, en las tres
+          de denim: la repetición viene de combinar dos criterios en una sola clase.
+      - name: "V o F: la herencia"
+        description: |
+          *(Punto 1c)* Respondé V o F y justificá conceptualmente:
+
+          **Usando herencia puedo resolver toda repetición de lógica de esta solución.**
+        points: 0.3
+        choices:
+          - option: "Verdadero: con una superclase por prenda (Falda, Blusa, Short) que tenga el tiempo base, y debajo una subclase por tela que use super(), no queda nada repetido."
+            why: |
+              Así se factoriza el tiempo de cada prenda (el 120 queda una sola vez), pero el
+              efecto de cada tela sigue repetido: `FaldaLycra`, `BlusaLycra` y `ShortLycra`
+              multiplican por 1.2 cada una, y las tres de denim suman 25. Siguen siendo nueve
+              clases, y una tela nueva suma tres más.
+          - option: "Verdadero: con una superclase por tela (Modal, Lycra, Denim) y una subclase por prenda debajo de cada una, cada clase define solo lo suyo."
+            why: |
+              Es la jerarquía al revés, con el problema al revés: el efecto de cada tela queda una
+              sola vez, pero el tiempo de cada prenda (el 120 de la falda, la cuenta de los botones
+              de la blusa) se repite debajo de cada tela.
+          - "Falso: hay dos criterios que varían por separado, la prenda y la tela, y con herencia simple solo uno de los dos queda factorizado en la jerarquía."
+          - option: "Falso: la herencia nunca sirve para evitar la repetición de lógica entre clases; para eso hay que usar composición."
+            why: |
+              El veredicto es correcto, pero el motivo no. La herencia sí sirve para eso: una
+              superclase deja una sola vez lo que comparten sus subclases. Lo que no puede la
+              herencia simple es factorizar **dos** criterios que se combinan, porque cada clase
+              tiene una sola superclase.
+        answer: "Falso: hay dos criterios que varían por separado, la prenda y la tela, y con herencia simple solo uno de los dos queda factorizado en la jerarquía."
+        explanation: |
+          Hay dos criterios que varían por separado: el tipo de prenda (que fija el tiempo base) y
+          la tela (que lo modifica). Con herencia simple, cada clase tiene una sola superclase, así
+          que solo uno de los dos se puede factorizar en la jerarquía: es la **explosión
+          combinatoria**, 3 × 3 = 9 clases, y cada tela o prenda nueva suma varias más. Además, la
+          tela queda fija en la clase del objeto. Lo que resuelve las dos repeticiones es separar
+          los criterios en objetos distintos y combinarlos.
+      - name: "V o F: la declaratividad"
+        description: |
+          *(Punto 1d)* Respondé V o F y justificá conceptualmente:
+
+          **La solución es poco declarativa.**
+        points: 0.3
+        choices:
+          - "Verdadero: tiempoDeConfeccion() dice paso a paso cómo calcular el total, con una variable que se va modificando dentro de tres forEach."
+          - option: "Falso: recorre las prendas con forEach y un bloque, que es orden superior, y usar orden superior ya hace declarativa una solución."
+            why: |
+              `forEach` es de orden superior, pero acá se usa para producir un efecto: ir
+              modificando `tiempoTotal`. El algoritmo queda a la vista (arrancar en 0, sumar de a
+              una, devolver el acumulado), igual que en un ciclo imperativo. Lo declarativo es
+              pedir lo que se quiere con un mensaje que lo diga, como `sum`.
+          - option: "Verdadero: tiene demasiadas clases que hacen casi lo mismo, y con menos clases la solución sería más declarativa."
+            why: |
+              El veredicto es correcto, pero el motivo no. La cantidad de clases es un problema de
+              repetición de lógica y de diseño (los puntos b y c). La declaratividad mide otra
+              cosa: cuánto del *cómo* se escribe en lugar del *qué*.
+          - option: "Verdadero: todos los métodos usan return, que es imperativo; escritos como method tiempo() = 120 serían declarativos."
+            why: |
+              El veredicto es correcto, pero el motivo no. `method tiempo() { return 120 }` y
+              `method tiempo() = 120` son la misma definición con distinta sintaxis. Lo poco
+              declarativo es el acumulador de `tiempoDeConfeccion()`, no la forma de escribir un
+              método de una línea.
+        answer: "Verdadero: tiempoDeConfeccion() dice paso a paso cómo calcular el total, con una variable que se va modificando dentro de tres forEach."
+        explanation: |
+          La **declaratividad** mide cuánto del algoritmo queda a la vista. `tiempoDeConfeccion()`
+          lo escribe todo: una variable local que empieza en 0, tres `forEach` que la modifican y
+          el `return` del acumulado. Con una sola colección de prendas, alcanza con
+          `prendas.sum({ prenda => prenda.tiempo() })`: dice qué se quiere y deja el cómo a la
+          colección.
+      - name: Solución superadora
+        description: |
+          *(Punto 2, código)* A partir de los problemas del punto anterior, formulá una solución
+          superadora que los resuelva, y también cualquier otro problema que detectes. El código del
+          enunciado no está cargado: escribí la solución completa.
+
+          Para que las pruebas puedan usarla, respetá esta interfaz:
+
+          - Las prendas se crean así: `new Falda(tela = lycra)`,
+            `new Blusa(tela = denim, cantBotones = 3)` y
+            `new Short(tela = modal, tiempoNecesario = 90)`. Cada prenda entiende `tiempo()`, que
+            devuelve sus minutos de confección.
+          - Las telas son los objetos `modal`, `lycra` y `denim`.
+          - Un pedido se crea vacío, con `new Pedido()`; se le agregan prendas con
+            `agregar(prenda)`, y entiende `tiempoDeConfeccion()`.
+
+          Las pruebas controlan que los tiempos den bien; el diseño (cómo resolviste los
+          problemas del punto 1) se autoevalúa en la revisión, con una rúbrica. El diagrama va en
+          la consigna siguiente.
+        points: 1.1
+        self_points: 0.4
+        initial: |
+          // Tu solución completa: Pedido, Falda, Blusa, Short y las telas modal, lycra y denim.
+        stubs: ""
+        test: |
+          describe "Taller de confección" {
+            test "Una falda tarda 120 minutos" {
+              assert.equals(120, new Falda(tela = modal).tiempo())
+            }
+            test "Una blusa tarda 200 minutos, más 5 por cada botón" {
+              assert.equals(200, new Blusa(tela = modal, cantBotones = 0).tiempo())
+              assert.equals(215, new Blusa(tela = modal, cantBotones = 3).tiempo())
+            }
+            test "El tiempo de un short depende de cada uno" {
+              assert.equals(90, new Short(tela = modal, tiempoNecesario = 90).tiempo())
+              assert.equals(45, new Short(tela = modal, tiempoNecesario = 45).tiempo())
+            }
+            test "La lycra aumenta un 20 % el tiempo de cualquier prenda" {
+              assert.equals(144, new Falda(tela = lycra).tiempo())
+              assert.equals(258, new Blusa(tela = lycra, cantBotones = 3).tiempo())
+              assert.equals(108, new Short(tela = lycra, tiempoNecesario = 90).tiempo())
+            }
+            test "El denim suma 25 minutos a cualquier prenda" {
+              assert.equals(145, new Falda(tela = denim).tiempo())
+              assert.equals(240, new Blusa(tela = denim, cantBotones = 3).tiempo())
+              assert.equals(115, new Short(tela = denim, tiempoNecesario = 90).tiempo())
+            }
+            test "El pedido suma el tiempo de todas sus prendas" {
+              const pedido = new Pedido()
+              pedido.agregar(new Falda(tela = lycra))
+              pedido.agregar(new Blusa(tela = denim, cantBotones = 3))
+              pedido.agregar(new Short(tela = modal, tiempoNecesario = 90))
+              assert.equals(474, pedido.tiempoDeConfeccion())
+            }
+            test "Un pedido sin prendas tarda 0 minutos" {
+              assert.equals(0, new Pedido().tiempoDeConfeccion())
+            }
+            test "Agregar una prenda cambia el tiempo del pedido" {
+              const pedido = new Pedido()
+              pedido.agregar(new Falda(tela = modal))
+              assert.equals(120, pedido.tiempoDeConfeccion())
+              pedido.agregar(new Short(tela = denim, tiempoNecesario = 60))
+              assert.equals(205, pedido.tiempoDeConfeccion())
+            }
+            test "Un tipo de prenda nuevo no obliga a tocar el pedido" {
+              const vestido = object {
+                method tiempo() = 300
+              }
+              const pedido = new Pedido()
+              pedido.agregar(vestido)
+              pedido.agregar(new Falda(tela = modal))
+              assert.equals(420, pedido.tiempoDeConfeccion())
+            }
+          }
+        solution: |
+          class Pedido {
+            const prendas = []
+
+            method agregar(prenda) {
+              prendas.add(prenda)
+            }
+
+            method tiempoDeConfeccion() = prendas.sum({ prenda => prenda.tiempo() })
+          }
+
+          class Prenda {
+            const tela
+
+            method tiempo() = tela.tiempoPara(self.tiempoBase())
+            method tiempoBase()
+          }
+
+          class Falda inherits Prenda {
+            override method tiempoBase() = 120
+          }
+
+          class Blusa inherits Prenda {
+            const cantBotones
+
+            override method tiempoBase() = 200 + cantBotones * 5
+          }
+
+          class Short inherits Prenda {
+            const tiempoNecesario
+
+            override method tiempoBase() = tiempoNecesario
+          }
+
+          object modal {
+            method tiempoPara(tiempoBase) = tiempoBase
+          }
+
+          object lycra {
+            method tiempoPara(tiempoBase) = tiempoBase * 1.2
+          }
+
+          object denim {
+            method tiempoPara(tiempoBase) = tiempoBase + 25
+          }
+        rubric:
+          - "Cada tela es un objeto que entiende el mismo mensaje, y la prenda le delega el ajuste del tiempo: no hay ifs ni se pregunta qué tela tiene."
+          - "Cada conocimiento está escrito una sola vez: el 120 de la falda, la cuenta de los botones de la blusa, el * 1.2 de la lycra y el + 25 del denim."
+          - "El pedido tiene una sola colección de prendas y calcula el total con sum, sin una variable que se va acumulando."
+        model: |
+          ```wollok
+          class Pedido {
+            const prendas = []
+
+            method agregar(prenda) {
+              prendas.add(prenda)
+            }
+
+            method tiempoDeConfeccion() = prendas.sum({ prenda => prenda.tiempo() })
+          }
+
+          class Prenda {
+            const tela
+
+            method tiempo() = tela.tiempoPara(self.tiempoBase())
+            method tiempoBase()
+          }
+
+          class Falda inherits Prenda {
+            override method tiempoBase() = 120
+          }
+
+          class Blusa inherits Prenda {
+            const cantBotones
+
+            override method tiempoBase() = 200 + cantBotones * 5
+          }
+
+          class Short inherits Prenda {
+            const tiempoNecesario
+
+            override method tiempoBase() = tiempoNecesario
+          }
+
+          object modal {
+            method tiempoPara(tiempoBase) = tiempoBase
+          }
+
+          object lycra {
+            method tiempoPara(tiempoBase) = tiempoBase * 1.2
+          }
+
+          object denim {
+            method tiempoPara(tiempoBase) = tiempoBase + 25
+          }
+          ```
+
+          La prenda **tiene** una tela (composición) y le delega el ajuste: cada criterio queda
+          una sola vez, y una tela nueva es un objeto más, sin tocar las prendas. También vale que
+          la tela reciba la prenda (`tela.tiempoDe(self)`) en lugar del tiempo base. Lo que no
+          resuelve el problema es una solución con `if (tela == lycra)` dentro de cada prenda:
+          pasa las pruebas, pero repite el `* 1.2` y el `+ 25` en las tres prendas, y una tela
+          nueva obliga a tocarlas a todas.
+        explanation: |
+          - **Composición en lugar de nueve clases.** La prenda *tiene* una tela: el tipo de prenda
+            sabe su tiempo base, y la tela sabe cómo lo modifica. Cada criterio está una sola vez:
+            el 120 de la falda en `Falda`, el `* 1.2` en `lycra`. Una tela nueva es un objeto más,
+            y una prenda nueva, una clase más.
+          - **Telas polimórficas.** `modal`, `lycra` y `denim` entienden el mismo mensaje, y la
+            prenda no pregunta cuál tiene. No hace falta una superclase `Tela`: alcanza con que
+            entiendan el mensaje. Son objetos bien conocidos porque no tienen estado.
+          - **Método plantilla.** `tiempo()` está una vez en `Prenda` y usa `tiempoBase()`, que
+            cada subclase define. Acá la herencia sí sirve: hay un solo criterio, el tipo de
+            prenda.
+          - **Un pedido declarativo y polimórfico.** Una sola colección y `sum`, en lugar de tres
+            colecciones y un acumulador. Le pide `tiempo()` a cualquier objeto que lo entienda.
+          - **El error del enunciado.** En el original, `ShortModal` devolvía `tiempo`, que no
+            existe; acá se corrigió en el contexto. La solución no lo repite, porque el tiempo
+            del short está una sola vez.
+
+          Las pruebas no controlan el diseño: una solución con `if (tela == lycra)` dentro de cada
+          prenda, o con un acumulador en el pedido, también las pasa, y repite los problemas del
+          original. Por eso el diseño se autoevalúa con la rúbrica, comparando con este modelo.
+      - name: Diagrama estático
+        description: |
+          *(Punto 2, diagrama)* Hacé el diagrama estático (de clases) de tu solución superadora.
+          Escribilo como puedas (una lista de clases y objetos con sus atributos, métodos y
+          relaciones alcanza), y en la revisión comparalo con el modelo.
+        self_points: 0.8
+        rubric:
+          - "El pedido conoce una sola colección de prendas (una asociación a la prenda), no tres."
+          - "Cada prenda conoce su tela (una asociación de la prenda a la tela), y las telas no son subclases de las prendas."
+          - "Las telas aparecen como objetos que entienden el mismo mensaje (polimórficos), cada uno con su forma de modificar el tiempo."
+          - "Las prendas comparten lo común (heredan de una superclase o son polimórficas), y cada una tiene solo sus atributos: los botones la blusa y el tiempo necesario el short."
+        model: |
+          ```text
+          +----------------------+  prendas  +---------------------------+   tela   +---------------------+
+          | Pedido               |---------->| Prenda (abstracta)        |--------->| <<Tela>>            |
+          +----------------------+     *     +---------------------------+          +---------------------+
+          | prendas              |           | tela                      |          | tiempoPara(minutos) |
+          +----------------------+           +---------------------------+          +---------------------+
+          | agregar(prenda)      |           | tiempo()                  |             ^      ^      ^
+          | tiempoDeConfeccion() |           | tiempoBase()  (abstracto) |             :      :      :
+          +----------------------+           +---------------------------+           modal  lycra  denim
+                                                 ^          ^          ^
+                                                 |          |          |
+                                               Falda      Blusa      Short
+                                                       cantBotones tiempoNecesario
+          ```
+
+          - `Pedido` tiene **una** colección de prendas y no sabe de qué tipo es cada una.
+          - `Prenda` es abstracta: `tiempo()` le pasa a su tela el `tiempoBase()`, que define cada
+            subclase. `Falda`, `Blusa` y `Short` heredan de `Prenda` (flecha continua) y cada una
+            redefine `tiempoBase()`; la blusa tiene `cantBotones` y el short, `tiempoNecesario`.
+          - `modal`, `lycra` y `denim` son objetos bien conocidos y polimórficos: entienden
+            `tiempoPara(minutos)`. «Tela» no es una clase, es el conjunto de mensajes que comparten
+            (la línea punteada indica que lo implementan, sin herencia).

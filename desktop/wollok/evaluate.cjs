@@ -24,11 +24,16 @@ function inspect(solution, expectation) {
   return {expectation, result: negative ? Boolean(root) && !found : found};
 }
 
+// What the answer prints (console.println) goes to stderr: stdout carries only the result.
+console.log = console.info = (...args) => process.stderr.write(args.join(' ')+'\n');
+
 function run(req) {
   const files = [{name:'solucion.wlk', content:req.extra+'\n'+req.content}];
   if (req.action === 'test') files.push({name:'pruebas.wtest',content:'import solucion.*\n'+req.test});
   const env = buildEnvironment(files);
-  const errors = validate(env).filter(p => p.level === 'error');
+  // Only the answer's own errors stop the run. A test that calls a method the answer lacks
+  // fails on its own, so the other tests still count.
+  const errors = validate(env).filter(p => p.level === 'error' && p.node.sourceFileName !== 'pruebas.wtest');
   if (errors.length) throw Error(errors.map(p=>getMessage({message:p.code,values:p.values,language:'es'})).join('\n'));
   const solution = env.getNodeByFQN('solucion');
   env.scope.register([REPL, solution]);

@@ -55,15 +55,15 @@ function queueDraft() {
   }).catch(error => notice(String(error)));
 }
 
-function inputPanel(ex,value) {
+function inputPanel(ex,value,choiceName = 'choice') {
   if ([7,8].includes(ex.editor)) return '<p>Este editor especial está disponible en el laboratorio web.</p>';
   if (ex.editor === 6) return '<div id="files" class="multifile stack"></div>';
   if ([3,4].includes(ex.editor)) {
     const multiple = ex.editor === 4;
-    return `<fieldset class="options"><legend>${multiple ? 'Marcá todas las opciones correctas' : 'Elegí una opción'}</legend>
+    return `<fieldset class="options"><legend>${ex.legend || (multiple ? 'Marcá todas las opciones correctas' : 'Elegí una opción')}</legend>
       ${ex.choices.map((option,i) => {
         const checked = multiple ? value.split(':').includes(String(i)) : value === option;
-        return `<label class="option"><input name="choice" type="${multiple ? 'checkbox' : 'radio'}"
+        return `<label class="option"><input name="${choiceName}" type="${multiple ? 'checkbox' : 'radio'}"
           value="${escape(multiple ? i : option)}" ${checked ? 'checked' : ''}>
           <span>${escape(option)}</span><span class="verdict"></span></label>`;
       }).join('')}</fieldset>`;

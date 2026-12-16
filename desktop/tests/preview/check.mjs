@@ -109,7 +109,19 @@ const states = [
   ['choice','.article [data-action=read]','.option input'], ['failed','.option input','#submit','#result h2.fail'],
   ['passed','input[value="cura :: Eq a => a -> [a] -> [a]"]','#submit','#result h2.pass'],
   ['code','[data-action=next]','.given-code .CodeMirror'], ['console','[data-tab=console-tab]','#query'],
-  ['multi','[data-ex="5704"]','.option input[type=checkbox]'], ['closing','[data-action=next]','.chapter.stack']
+  ['multi','[data-ex="5704"]','.option input[type=checkbox]'], ['closing','[data-action=next]','.chapter.stack'],
+  ['setup','.sim-block [data-action=exam-setup]','#exam-start:enabled'],
+  ['exam','#exam-start','.exam-question .option'],
+  ['warning','.nav-item[data-id="2"]','#timer[data-urgency="5"] #urgency'],
+  ['examMulti','.nav-item[data-id="3"]','input[name=exam-choice][type=checkbox]'],
+  ['examNote','.nav-item[data-id="6"]','#exam-note'],
+  ['confirm','#header [data-action=exam-confirm]','dialog[open] li'],
+  ['grading','dialog [data-action=exam-submit]','.grading.stopped #grade-retry'],
+  ['result','#grade-retry','.score-card .total'],
+  ['review','.review-row[data-id="5"]','.review-detail .language-wollok'],
+  ['rubric','.review-detail [data-action=exam-review]','.self-check input'],
+  ['assessed','.self-check input','[data-action=exam-assess]','.review-detail [data-action=exam-result]','.score-card .pass'],
+  ['history','main [data-action=book]','.attempt']
 ];
 async function flow(width,height,color,scale) {
   const size = width+'x'+height+'-'+color;
@@ -119,9 +131,11 @@ async function flow(width,height,color,scale) {
   for (const [name,...actions] of states) {
     const expected = actions.pop(), label = size+'-'+name;
     for (const selector of actions) await js('document.querySelector('+JSON.stringify(selector)+').click()');
+    if (name === 'exam') await js('activeExam.endsAt = Date.now()+9000000; tickExam(activeExam)');
+    if (name === 'warning') await js('activeExam.endsAt = Date.now()+300000; tickExam(activeExam)');
     await frame();
     const result = await js(`(() => {
-      const elements = document.querySelectorAll('html, body, #header, #main, .workspace, .workbench, .statement, .article, .hero, .steps, .test-dock');
+      const elements = document.querySelectorAll('html, body, #header, #main, .workspace, .workbench, .statement, .article, .hero, .steps, .test-dock, .setup, .exam-shell, .exam-scroll, .exam-question, .exam-footer, .grading, .score-card, .review-list, .review-detail, .history, .self-check');
       return {
         theme:document.documentElement.dataset.theme,
         visible:!!document.querySelector(${JSON.stringify(expected)})?.getClientRects().length,
@@ -137,6 +151,12 @@ async function flow(width,height,color,scale) {
     }
     assert.deepEqual(errors,[],label);
     assert.deepEqual(result,{theme:color,visible:true,notice:'',overflow:[]},label);
+    if (name === 'warning') {
+      assert.ok(await js(`$('urgency').innerText === 'Últimos 5 min' && $('urgency').getBoundingClientRect().right <= innerWidth &&
+        $('exam-status').textContent.includes('5 min') && editor.getWrapperElement().clientHeight > 100`),label);
+    }
+    if (name === 'result') assert.equal(await js("main.querySelector('.total').innerText"),'7,16',label);
+    if (name === 'assessed') assert.equal(await js("main.querySelector('.total').innerText"),'7,66',label);
     if (name === 'code') {
       if (scale === 1) await keyboard();
       await js(read('editor.js'));
@@ -192,7 +212,7 @@ try {
       'Guía larga a '+width+' px: '+JSON.stringify(wide));
   }
   assert.deepEqual(errors,[]);
-  console.log('OK tema, teclado, borradores, navegación, evaluadores, consola y editores');
+  console.log('OK tema, teclado, borradores, navegación, evaluadores, consola, editores y simulacro');
 } finally {
   closing = true;
   clearTimeout(timer);

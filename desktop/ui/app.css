@@ -369,6 +369,7 @@ img { max-width: 100%; height: auto }
 dialog { width: min(590px,92%) }
 dialog > * + * { margin-top: 16px }
 dialog pre { max-height: 40vh; overflow: auto; padding: 12px; border-radius: var(--sm); background: var(--soft) }
+dialog .blank-items { max-height: 30vh; overflow: auto; padding: 8px 12px 8px 30px; border-radius: var(--sm); background: var(--soft) }
 dialog label, dialog select { display: block }
 dialog select { margin-top: 8px; width: 100% }
 dialog.first-run { width: min(720px,94%); max-height: 94vh }
@@ -519,4 +520,161 @@ summary, .link { color: var(--brand) }
   .track > i, .dot { background: Highlight; forced-color-adjust: none }
   .hero-art, .jacket { visibility: hidden }
   .CodeMirror-cursor { border-color: CanvasText }
+}
+
+/* Simulacro */
+.track .mark { position: absolute; width: 2px; top: -4px; bottom: -4px; background: var(--ink); box-shadow: 0 0 0 1px var(--surface) }
+.history { border-top: 1px solid var(--rule); padding: 16px 24px }
+.history[open] summary { margin-bottom: 10px }
+.attempt { width: 100%; padding-block: 10px; font-size: 14px; gap: 12px }
+.attempt:hover { color: var(--brand) }
+.attempt + .attempt { border-top: 1px solid var(--rule) }
+.setup, .results { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 26px; align-items: start }
+.rules { gap: 20px; line-height: 1.6 }
+.rule { display: flex; gap: 14px; align-items: flex-start; font-size: 14px; color: var(--sub) }
+.rule .icon { color: var(--brand); margin-top: 3px; width: 21px; height: 21px }
+.rule strong { display: block; color: var(--ink); font-size: 16px; margin-bottom: 3px }
+.dates { display: grid; gap: 9px }
+.dates .option { display: flex; gap: 10px; align-items: center; padding: 14px; font-weight: 600; font-size: 14px }
+.dates input { margin: 0 }
+.dates .option { line-height: 1.4; padding-block: 11px }
+.dates .option small { display: block; font-weight: 450; margin-top: 3px }
+.exam-heading { line-height: 1.25; min-width: 0 }
+.exam-heading small { display: block; margin-top: 2px }
+.exam-context { margin-top: 16px; color: var(--sub) }
+.exam-context summary { width: fit-content; color: var(--brand); padding: 5px 0 }
+.exam-context pre { margin-top: 9px }
+.exam-note { display: grid; gap: 7px; margin-top: 18px; font-size: 14px }
+.exam-note textarea { background: var(--surface); border: 1px solid var(--outline); padding: 12px; width: 100%; resize: vertical; min-height: 80px }
+.self-check { margin-top: 26px }
+.self-check .option { padding: 10px 14px; font-size: 14px }
+.self-check .options { gap: 8px }
+.self-check .options legend { margin-bottom: 8px }
+.estimate { border-radius: var(--sm); padding: 12px; background: var(--tint); color: var(--brand); font-size: 14px }
+.review-row .state.current { --accent-color: var(--warn); background: linear-gradient(90deg, currentColor 50%, transparent 50%) }
+.exam-nav .nav-item > span:nth-child(2), .review-row strong, .attempt .num { white-space: nowrap }
+.check-list { gap: 2px }
+.check-list .between { padding: 10px 0; font-size: 14px; min-height: 44px }
+.check-list > div + div { border-top: 1px solid var(--rule) }
+.exam-tools { gap: 16px; flex: none }
+.timer { font: 650 21px/1.3 var(--mono); font-variant-numeric: tabular-nums; padding: 8px 12px; border-radius: 10px; color: var(--ink); background: var(--soft); gap: 9px; white-space: nowrap }
+.timer .icon { width: 21px; height: 21px }
+.timer small { font: 600 12px var(--sans) }
+.timer[data-urgency="30"] { color: var(--warn); background: var(--warn-bg) }
+.timer[data-urgency="10"] { color: var(--fail); background: var(--fail-bg) }
+.timer[data-urgency="5"] { color: var(--surface); background: var(--fail) }
+.exam-shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); height: 100% }
+.exam-nav { padding: 24px 16px; background: var(--surface); border-right: 1px solid var(--rule); overflow: auto }
+.exam-nav h2 { font-size: 16px; padding: 0 8px }
+.exam-nav h3 { margin: 23px 8px 7px; color: var(--accent-color); font-size: 14px }
+.exam-nav .nav-item { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 2px; padding: 12px 8px; font-size: 13px; color: var(--sub) }
+.nav-item:hover { background: var(--soft) }
+.exam-nav .nav-item[aria-current=step] { background: var(--tint); color: var(--brand); font-weight: 600 }
+.nav-item .state { width: 14px; height: 14px }
+.answered { background: var(--sub); border-color: var(--sub); color: var(--surface) }
+.exam-nav .track { margin: 14px 8px 0; height: 5px }
+.exam-body { display: grid; grid-template-rows: minmax(0,1fr) auto; min-width: 0; min-height: 0 }
+.exam-scroll { overflow: auto; padding: 32px 4%; min-width: 0 }
+.exam-question { max-width: 830px; margin-inline: auto }
+.exam-question .options { margin-top: 22px }
+.exam-question.split { display: grid; max-width: 1320px; grid-template-columns: minmax(0, .85fr) minmax(0,1.15fr); gap: 27px; height: 100% }
+.exam-question.split .statement { padding-top: 0; font-size: 14px }
+.exam-question.split .workbench-top { min-height: 48px }
+.exam-footer { border-top: 1px solid var(--rule); padding: 14px 4%; background: var(--surface) }
+.progress-screen { display: grid; min-height: 100%; align-items: center; justify-items: center; padding: 30px }
+.grading { padding: 44px; max-width: 520px; text-align: center; gap: 22px }
+.grading h1 { font-size: 28px }
+.grading > .icon { margin: auto; color: var(--brand); width: 40px; height: 40px; animation: rotate 2s linear infinite }
+.grading.stopped > .icon { animation: none; color: var(--fail) }
+.grading.stopped .reason { text-align: left }
+@keyframes rotate { to { transform: rotate(360deg) } }
+.results { grid-template-columns: minmax(0,.84fr) minmax(0,1.16fr); gap: 25px }
+.score-card { gap: 20px }
+.score-card .track { height: 9px; margin: 9px 0 7px }
+.score-card h2 { font-size: 30px }
+.total { font-size: 34px; letter-spacing: -.045em }
+.reason { color: var(--fail); background: var(--fail-bg); padding: 12px 15px; border-radius: var(--sm); font-size: 14px }
+.reason.passed { color: var(--pass); background: var(--pass-bg) }
+.review-list { padding: 23px 24px 14px }
+.review-list h2 { margin-bottom: 14px }
+.review-row { padding: 14px 3px; width: 100%; display: grid; grid-template-columns: 18px minmax(0,1fr) auto 18px; gap: 12px; align-items: center; font-size: 14px; border-radius: 4px; border-top: 1px solid var(--rule) }
+.review-row:hover { background: var(--soft) }
+.review-row small { display: block; margin-top: 3px; font-size: 12px }
+.exam-heading strong, .exam-heading small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.exam-question h1 { font-size: 28px; margin: 7px 0 18px }
+.exam-question.split { grid-template-rows: minmax(0,1fr); min-height: 360px }
+.exam-question .editor { min-height: 130px }
+#compilation:not(:empty) { max-height: 32%; overflow: auto; padding: 10px 16px; border-top: 1px solid var(--rule) }
+#compilation pre { margin-top: 6px }
+.exam-question .workbench-actions { gap: 6px; justify-content: space-between }
+.attempt small { display: block; margin-top: 2px }
+.history summary { font-size: 14px; font-weight: 600 }
+.chip.warn, .reason.provisional { color: var(--warn); background: var(--warn-bg) }
+.grading { width: 100% }
+.grading pre { margin-top: 10px }
+.results + .actions { margin-top: 16px }
+.review-detail .actions { margin-top: 12px }
+@media (max-width: 1080px) {
+  .exam-shell { grid-template-columns: 218px minmax(0,1fr) }
+  .exam-nav { padding-inline: 9px }
+  .exam-question.split { height: auto; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto }
+  .exam-question.split .statement { overflow: visible }
+  .exam-question.split .workbench { height: clamp(420px,65vh,620px) }
+  .exam-tools { gap: 9px }
+  .exam-top { gap: 10px }
+  .timer { display: grid; grid-template-columns: auto auto; gap: 0 7px; padding: 6px 10px; font-size: 18px }
+  .timer .icon { grid-row: 1 / span 2 }
+  .timer small { grid-column: 2; text-align: center; font-size: 11px }
+  .results, .setup { gap: 18px }
+}
+@media (max-width: 900px) {
+  .setup .pad, .score-card, .review-list { padding: 18px }
+  .review-row { font-size: 13px; gap: 8px; padding-block: 11px }
+  .exam-top .brand-name { display: none }
+  .exam-top { gap: 9px; padding-inline: 2.5% }
+  .exam-heading, #exam-save { font-size: 12px }
+  .exam-top .btn { padding-inline: 12px }
+  .exam-heading small { font-size: 11px }
+  .exam-shell { grid-template-columns: 190px minmax(0,1fr) }
+  .exam-nav .nav-item { gap: 5px; padding: 10px 4px; font-size: 12px }
+  .exam-nav h2 { font-size: 14px }
+  .exam-scroll { padding: 24px 4% }
+  .exam-question h1 { font-size: 23px }
+  .exam-footer { flex-wrap: wrap; gap: 8px }
+  .exam-footer .btn { padding: 0 10px; min-height: 36px; font-size: 13px }
+}
+@media (max-width: 680px) {
+  .results, .setup { grid-template-columns: minmax(0,1fr) }
+  .exam-top .brand, .exam-heading { display: none }
+  .attempt { font-size: 12px; flex-wrap: wrap; gap: 8px }
+  .attempt > span:first-child { width: 100% }
+  .attempt .push { margin-left: 0 }
+  .history, .review-list, .grading { padding: 16px }
+  .timer { font-size: 16px; padding: 5px 7px; gap: 0 4px }
+  .timer small { font-size: 11px }
+  .timer .icon { width: 16px }
+  .exam-tools { flex: 1; justify-content: space-between; gap: 4px }
+  .exam-tools .btn { min-height: 35px; padding: 0 10px; font-size: 13px }
+  .exam-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) }
+  .exam-nav { display: flex; padding: 8px 4%; justify-content: space-between; gap: 12px; border: 0; border-bottom: 1px solid var(--rule) }
+  .exam-nav > h2, .exam-nav .track, .nav-label { display: none }
+  .exam-group { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; column-gap: 2px; flex: none }
+  .exam-nav h3 { margin: 0; grid-row: 1; grid-column: 1 / -1; font-size: 12px }
+  .exam-nav .nav-item { grid-row: 2; padding: 7px 3px; gap: 3px; justify-content: center; min-width: 29px }
+  .exam-nav .nav-item .state { width: 10px; height: 10px }
+  .exam-footer { padding: 8px 3% }
+  .exam-footer .btn .icon { display: none }
+}
+@media (max-width: 390px) {
+  #exam-save { display: none }
+}
+@media (forced-colors: active) {
+  .timer[data-urgency]:not([data-urgency="0"]) { outline: 2px solid CanvasText }
+  .timer[data-urgency="5"] { outline: 4px double CanvasText }
+  .nav-item[aria-current] { outline: 2px solid Highlight }
+  .state.answered { background: Highlight; forced-color-adjust: none }
+  .track .mark { background: CanvasText; forced-color-adjust: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .grading > .icon { animation: none }
 }

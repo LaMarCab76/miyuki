@@ -67,6 +67,29 @@ fn books() {
         out += "    ] },\n";
     }
     out += "];\n";
+    // Simulacros: one YAML per exam, outside every book.
+    let exams = root.join("simulacros");
+    out += "pub(crate) const EXAMS: &[(&str, &str)] = &[\n";
+    if exams.is_dir() {
+        println!("cargo:rerun-if-changed={}", exams.display());
+        for file in sorted(&exams) {
+            let file_name = name(&file);
+            if file_name.starts_with('.') || !file.is_file() {
+                continue;
+            }
+            assert!(
+                file_name.ends_with(".yml"),
+                "{}: los simulacros usan la extensión .yml",
+                file.display()
+            );
+            out += &format!(
+                "    ({:?}, include_str!({:?})),\n",
+                file_name,
+                file.to_str().unwrap()
+            );
+        }
+    }
+    out += "];\n";
     let generated = Path::new(&std::env::var("OUT_DIR").unwrap()).join("books.rs");
     fs::write(generated, out).expect("generar la lista de libros");
 }

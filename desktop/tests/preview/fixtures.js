@@ -22,6 +22,82 @@
     return copy(library);
   }
 
+  // Use the recorded corrections, never run evaluator code in a file:// preview.
+  const exam = copy(sample.exam), attempts = new Map([[exam.assessed.attempt,exam.assessed]]);
+  let running, grading, next = exam.view.attempt;
+  const items = a => a.parts.flatMap(p => p.items);
+  function previewResult(result) {
+    const {attempt,exam:card,submitted_at,auto,graded_at,outcome,started_at} = result;
+    attempts.set(attempt,copy(result));
+    exam.list.history = exam.list.history.filter(row => row.attempt !== attempt);
+    exam.list.history.unshift({attempt,exam:card.id,name:card.name,based_on:card.based_on,
+      started_at,submitted_at,auto,graded_at,outcome});
+    return copy(result);
+  }
+  function previewExam(command,args) {
+    const {attempt,item,content,note,marks} = args;
+    switch (command) {
+      case 'exam_list': return copy(exam.list);
+      case 'exam_status': {
+        const current = running || grading ? copy(exam.status.current) : null;
+        if (running) {
+          current.attempt = running.attempt;
+          current.answered = items(running).filter(q => q.saved?.content || q.saved?.note).map(q => q.id);
+        }
+        if (grading) Object.assign(current,grading);
+        return {current,now:exam.status.now};
+      }
+      case 'start_exam':
+        running = copy(exam.view);
+        running.attempt = next++;
+        running.started_at = running.now;
+        running.deadline = running.now+running.exam.minutes*60;
+        for (const q of items(running)) q.saved = null;
+        return copy(running);
+      case 'exam_view': return copy(running);
+      case 'save_exam_answer':
+        items(running).find(q => q.id === item).saved = {content,note,saved_at:running.now};
+        return;
+      case 'check_compiles': return copy(content.trim() ? exam.compile.ok : exam.compile.error);
+      case 'abandon_exam': running = null; return;
+      case 'submit_exam': {
+        const result = {...copy(exam.result),attempt,graded_at:null};
+        result.outcome.state = 'grading';
+        grading = {state:'grading',attempt,submitted_at:result.submitted_at,
+          progress:{total:3,done:0,failed:[],errors:[]}};
+        running = null;
+        return previewResult(result);
+      }
+      case 'grade_exam':
+        if (!args.retry) {
+          grading.progress = {total:3,done:2,failed:['wollok'],errors:['No pudimos iniciar el evaluador de Wollok.']};
+          const result = attempts.get(attempt);
+          const q = items(result).find(q => q.language === 'wollok');
+          Object.assign(q,{state:'runner_error',result:{error:grading.progress.errors[0]},earned:null});
+          return previewResult(result);
+        }
+        grading = null;
+        return previewResult({...copy(exam.result),attempt});
+      case 'exam_result': return copy(attempts.get(attempt));
+      case 'save_self_assessment': {
+        const n = marks.filter(Boolean).length;
+        const result = copy(n ? exam.assessed : exam.result);
+        const q = items(result).find(row => row.id === item);
+        q.marks = marks;
+        q.self_score = n*50;
+        const o = result.outcome, part = o.parts.find(p => p.paradigm === 'objetos');
+        o.pending = part.pending = 0;
+        o.self = q.self_score;
+        o.obtained = o.auto+o.self;
+        part.obtained = 166+o.self;
+        o.definitive = true;
+        if (!n) o.state = 'failed';
+        return previewResult({...result,attempt});
+      }
+      default: unsupported();
+    }
+  }
+
   async function invoke(command,args = {}) {
     const {id,action,content} = args;
     switch (command) {
@@ -55,8 +131,9 @@
           overview.failed = overview.failed.filter(n => n !== e.id);
         }
         return;
-      case 'runner_status': return [{language:'haskell',state:'ready',detail:'Vista previa sin Docker.'}];
-      default: unsupported();
+      case 'runner_status':
+      case 'prepare_runners': return args.languages.map(language => ({language,state:'ready',detail:'Vista previa sin Docker.'}));
+      default: return previewExam(command,args);
     }
   }
   window.__TAURI__ = {core:{invoke}};

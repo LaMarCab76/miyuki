@@ -1,0 +1,115 @@
+# Simulacro de prueba: solo lo cargan las pruebas de la interfaz (feature ui-test) y la vista previa.
+# Dura un minuto, para probar la entrega automática.
+id: 99
+name: Simulacro de prueba
+based_on: Final de prueba
+minutes: 1
+description: |
+  Un simulacro corto para probar la interfaz: una consigna de cada tipo en cada parte.
+parts:
+  - paradigm: funcional
+    title: Parte A · Funcional
+    context: |
+      Una veterinaria registra a sus pacientes:
+
+      ```haskell
+      data Mascota = Mascota { nombre :: String, edad :: Int } deriving (Show, Eq)
+      ```
+    items:
+      - name: Orden superior
+        description: ¿Qué es `map`?
+        points: 1
+        choices:
+          - Una función de orden superior
+          - option: Un tipo de dato
+            why: "`map` recibe una función por parámetro: es una función, y de orden superior."
+          - option: Una lista
+            why: "`map` devuelve una lista, pero ella misma es una función."
+        answer: Una función de orden superior
+      - name: Edades
+        description: |
+          Definí `edades :: [Mascota] -> [Int]`, que da la edad de cada mascota, en el mismo orden.
+        points: 2
+        stubs: |
+          data Mascota = Mascota { nombre :: String, edad :: Int } deriving (Show, Eq)
+        test: |
+          describe "edades" $ do
+            it "sin mascotas no hay edades" $ do
+              edades [] `shouldBe` []
+            it "da la edad de cada mascota en orden" $ do
+              edades [Mascota "Firulais" 3, Mascota "Michi" 5] `shouldBe` [3, 5]
+            it "repite las edades iguales" $ do
+              edades [Mascota "A" 1, Mascota "B" 1] `shouldBe` [1, 1]
+        solution: |
+          edades :: [Mascota] -> [Int]
+          edades = map edad
+  - paradigm: logico
+    title: Parte B · Lógico
+    context: |
+      ```prolog
+      progenitor(homero, bart).
+      progenitor(homero, lisa).
+      progenitor(abe, homero).
+      ```
+    items:
+      - name: Inversibilidad
+        description: Marcá los predicados que son inversibles en todos sus argumentos.
+        points: 1
+        choices:
+          - option: "`progenitor/2`"
+            why: "Son hechos: ligan cualquier argumento."
+          - option: "`mayor(X, Y) :- X > Y.`"
+            why: "`>` necesita los dos valores ligados: no genera."
+          - option: "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`"
+            why: "`progenitor/2` liga a los tres antes de comparar."
+        answers: ["`progenitor/2`", "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`"]
+      - name: Abuelo
+        description: Definí `abuelo/2`, que relaciona a un abuelo con su nieto. Tiene que ser inversible.
+        points: 2.5
+        stubs: |
+          progenitor(homero, bart).
+          progenitor(homero, lisa).
+          progenitor(abe, homero).
+        test: |
+          test(abe_es_abuelo_de_bart) :- abuelo(abe, bart).
+          test(nietos_de_abe, set(N == [bart, lisa])) :- abuelo(abe, N).
+          test(abuelos_de_lisa, set(A == [abe])) :- abuelo(A, lisa).
+          test(homero_no_es_abuelo, fail) :- abuelo(homero, _).
+        solution: |
+          abuelo(Abuelo, Nieto) :- progenitor(Abuelo, Padre), progenitor(Padre, Nieto).
+  - paradigm: objetos
+    title: Parte C · Objetos
+    items:
+      - name: Pepita
+        description: |
+          Definí el objeto `pepita`, que arranca con 100 de energía: `energia()` la informa y
+          `volar(kilometros)` gasta un punto por kilómetro.
+        points: 2.5
+        stubs: ""
+        test: |
+          describe "pepita" {
+            test "arranca con 100 de energía" { assert.equals(100, pepita.energia()) }
+            test "volar gasta un punto por kilómetro" {
+              pepita.volar(10)
+              assert.equals(90, pepita.energia())
+            }
+            test "los vuelos se acumulan" {
+              pepita.volar(10)
+              pepita.volar(5)
+              assert.equals(85, pepita.energia())
+            }
+          }
+        solution: |
+          object pepita {
+            var energia = 100
+            method energia() = energia
+            method volar(kilometros) { energia = energia - kilometros }
+          }
+      - name: Diagrama
+        description: Hacé el diagrama de objetos de `pepita` después de volar 10 kilómetros.
+        self_points: 1
+        rubric:
+          - Está `pepita` con su referencia `energia`
+          - "`energia` apunta a 90"
+        model: |
+          `pepita` → `energia` → `90`

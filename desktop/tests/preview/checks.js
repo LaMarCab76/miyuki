@@ -139,5 +139,145 @@
   await showExercise(5703);
   await perform('test');
   assert($('source').hidden && $('result').textContent.includes('resuelto'),'Editor 5');
+
+  // A resumed view comes from the backend, with its own clock and no answer key.
+  const fixture = structuredClone(sample.exam);
+  const view = fixture.view, status = fixture.status;
+  let releaseSave, submissions = 0, releaseGrade;
+  const saved = [], delayed = new Promise(resolve => { releaseSave = resolve; });
+  const submitted = {...fixture.result,attempt:view.attempt,auto:true,submitted_at:view.deadline,
+    outcome:{...fixture.result.outcome,state:'grading'}};
+  const progress = {total:3,done:1,failed:[],errors:[]};
+  const wait = async check => {
+    for (let i = 0; i < 180; i++) {
+      if (check()) return;
+      await new Promise(resolve => setTimeout(resolve,20));
+    }
+    throw Error(String(check));
+  };
+  let resumed = status.current, errorList = true, expiredSave = false;
+  const automatic = {...fixture.result,attempt:view.attempt,started_at:view.started_at,auto:true,submitted_at:view.deadline};
+  window.__TAURI__.core.invoke = async (cmd,args) => {
+    calls.push([cmd,structuredClone(args)]);
+    switch (cmd) {
+      case 'exam_list':
+        if (errorList) throw Error('Simulacro inválido');
+        return fixture.list;
+      case 'exam_status': return structuredClone({current:resumed,now:status.now});
+      case 'exam_view': return structuredClone(view);
+      case 'exam_result': return structuredClone(automatic);
+      case 'save_exam_answer':
+        if (expiredSave) throw Error('Se terminó el tiempo: el simulacro se entregó solo.');
+        await delayed;
+        saved.push(args);
+        return;
+      case 'check_compiles': return {compiles:true,out:'Advertencia\n<salida>'};
+      case 'submit_exam':
+        if (!submissions++) throw Error('No se confirmó la entrega');
+        resumed = {...status.current,state:'grading',auto:true,submitted_at:view.deadline,progress};
+        return structuredClone(submitted);
+      case 'grade_exam':
+        if (args.retry) return structuredClone(fixture.result);
+        return new Promise(resolve => { releaseGrade = resolve; });
+      case 'prepare_runners': return args.languages.map(language => ({language,state:'ready'}));
+      default: return stub(cmd,args);
+    }
+  };
+  useOverview(structuredClone(sample.overview));
+  showBook();
+  await frame();
+  assert(q('.sim-block [role=alert]')?.textContent.includes('Simulacro inválido'),'Lista de simulacros inválida');
+  errorList = false;
+  fixture.list.exams[0].languages = ['wollok','haskell','prolog'];
+  fixture.list.exams[0].minutes = 150;
+  await showExamSetup();
+  await wait(() => !$('exam-start').disabled);
+  const preflight = calls.filter(([cmd]) => cmd === 'prepare_runners').at(-1)[1];
+  assert(preflight.warm && preflight.languages[0] === 'haskell' && !$('timer') &&
+    $('exam-time-rule').textContent.includes('2:30 h'),'Preparar Haskell antes del reloj');
+  view.parts[0].items[1].initial = 'edades = undefined';
+  view.parts[0].items[1].note = true;
+  await launch();
+  assert(q('.exam-nav .answered') && q('[name=exam-choice]:checked') && $('time').textContent === '0:00:40','Reanudar intento');
+  const a = activeExam;
+  for (const m of [30,10,5]) {
+    a.endsAt = Date.now()+m*60000;
+    tickExam(a);
+    assert($('timer').dataset.urgency === String(m) && $('exam-status').textContent.includes(m+' min') &&
+      getComputedStyle($('timer')).outlineStyle !== 'none','Aviso accesible de '+m+' minutos');
+  }
+  await perform('exam-question',2);
+  assert(editor.getValue() === 'edades = undefined' && !q('#console, #result, #submit'),'Editor del simulacro');
+  editor.setValue('edades = map edad');
+  await compileExamAnswer();
+  assert(q('#compilation .pass') && q('#compilation pre').textContent === 'Advertencia\n<salida>','Compila con advertencia');
+  void autosaveExam(a);
+  $('exam-note').value = 'Nota de prueba';
+  $('exam-note').dispatchEvent(new Event('input'));
+  await perform('exam-question',3);
+  for (const i of [2,0]) q(`[name=exam-choice][value="${i}"]`).click();
+  await perform('exam-confirm');
+  assert(panel.open && panel.querySelectorAll('li').length === 3,'Lista de consignas en blanco');
+  occupied = true;
+  a.endsAt = Date.now();
+  tickExam(a);
+  await frame();
+  assert(!panel.open && q('.grading h1').textContent === 'Entregando…' && !submissions &&
+    $('exam-status').textContent.includes('terminó el tiempo'),'Entrega automática durante una escritura');
+  releaseSave();
+  await wait(() => releaseGrade && $('grading-label')?.textContent === 'Corrigiendo 2 de 3');
+  occupied = false;
+  assert(submissions === 2 && saved.length === 3 && saved[1].note === 'Nota de prueba' &&
+    saved[2].content === '0:2' && !localStorage.getItem(examKey),'Guardado ordenado y reintento de entrega');
+  progress.failed = ['prolog'];
+  progress.errors = ['Se interrumpió la conexión'];
+  releaseGrade(structuredClone(submitted));
+  await wait(() => $('grade-retry'));
+  assert(!q('.score-card') && q('.grading').textContent.includes('Prolog'),'No puntuar un evaluador caído');
+  $('grade-retry').click();
+  await wait(() => q('.score-card'));
+  const warm = calls.filter(([cmd]) => cmd === 'prepare_runners').at(-1)[1];
+  assert(warm.warm && warm.languages.join() === 'prolog' && q('.score-card .warn') && q('.total').textContent === '7,16',
+    'Reintentar el lenguaje pendiente y mostrar nota provisoria');
+  showExamReview(3);
+  assert(main.textContent.includes('Tu elección') && main.textContent.includes('liga a los tres'),'Justificaciones de multiselección');
+  showExamReview(5);
+  assert(main.textContent.includes('Expected <85>') && q('.review-detail .language-wollok'),'Pruebas y solución');
+  showExamReview(6);
+  assert(q('.self-check') && main.textContent.includes('pepita -> energia -> 90'),'Respuesta y rúbrica');
+  resumed = {...status.current,state:'grading',auto:true,submitted_at:view.deadline,progress};
+  releaseGrade = null;
+  await launch();
+  await wait(() => releaseGrade);
+  assert(q('.grading').textContent.includes(deliveryTime(resumed)),'Entrega automática al reabrir');
+  releaseGrade(structuredClone(automatic));
+  await wait(() => q('.score-card'));
+  assert(q('.page-title').textContent.includes(deliveryTime(resumed)),'Hora de entrega en el resultado');
+
+  // A save past the grace period has closed the attempt. Do not write or submit it again.
+  expiredSave = true;
+  resumed = status.current;
+  await launch();
+  q('[data-action=exam-clear]').click();
+  await wait(() => q('.score-card'));
+  assert(submissions === 2 && !activeExam && !localStorage.getItem(examKey),'Guardado fuera del margen');
+  // No pending code means exam_status goes straight to null after close_expired.
+  resumed = null;
+  localStorage.setItem(examKey,JSON.stringify({attempt:view.attempt,started_at:view.started_at,pending:[]}));
+  await showLibrary();
+  await launch();
+  assert(q('.score-card') && q('.page-title').textContent.includes(deliveryTime(automatic)),'Vencido sin código pendiente');
+  await launch();
+  assert(q('.library'),'No repetir la entrega al abrir de nuevo');
+  const errorItem = structuredClone(fixture.result.parts[0].items[1]);
+  for (const status of ['errored','aborted']) {
+    errorItem.result = {status,out:'Error <prueba>'};
+    const html = codeReview(errorItem);
+    assert(html.includes('Error &lt;prueba&gt;') && !html.includes('0 de'),'Error del código');
+  }
+  for (const state of ['pending','runner_error']) {
+    assert(itemScore({...errorItem,state,earned:null}) === 'Pendiente','Falla de infraestructura sin puntaje');
+  }
+  window.__TAURI__.core.invoke = stub;
   await showLibrary();
 })();

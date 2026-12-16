@@ -1,0 +1,1093 @@
+id: 95
+name: "Simulacro 5"
+based_on: "Final 23/02/2019"
+minutes: 150
+description: |
+  Reproduce el final del 23/02/2019, con sus tres partes en el orden original:
+
+  - **Parte A · Objetos**: el sistema de ventas de una empresa de venta online. Cuatro afirmaciones
+    para responder V o F con su justificación, y una solución superadora, con código y diagrama de
+    clases.
+  - **Parte B · Funcional**: futbolistas en Haskell. Qué pasa en tres consolas, una consulta con
+    composición y el tipo de tres expresiones.
+  - **Parte C · Lógico**: inscripciones a mesas de final en Prolog. Qué responde una consulta,
+    reescribir un predicado y qué significan otras dos consultas.
+
+  Para aprobar hace falta, a la vez, completar el 60 % del examen y tener al menos la mitad de los
+  puntos de cada paradigma. Como avisa el final: sé puntual y no pierdas el foco de lo que se
+  pregunta. Una respuesta demasiado general es tan mala como una incompleta.
+
+  El código de objetos está en la sintaxis actual de Wollok (el original también lo daba en
+  Smalltalk).
+parts:
+  - paradigm: objetos
+    title: "Parte A · Objetos"
+    context: |
+      Una empresa de venta online necesita desarrollar parte de su sistema de ventas. A los clientes
+      VIP les hacen un 25 % de descuento en cada compra, y a los demás, solo un 10 % si es la primera
+      vez que compran. Además hay que manejar el stock del producto comprado, de modo que no se venda
+      un producto que no hay disponible. Lógicamente, no debería venderse el producto a un cliente que
+      no tenga suficiente dinero para pagarlo. En cualquier momento un cliente debería poder solicitar
+      un cambio de plan.
+
+      Se desarrolló esta implementación del requerimiento (los atributos con `property` tienen su
+      getter y su setter):
+
+      ```wollok
+      class Empresa {
+        method venderA(producto, cliente) {
+          if (not producto.hayStock()) { return false }
+          if (cliente.plan().esVip()) {
+            cliente.pagar(producto.costo() * 0.75)
+          } else {
+            if (not cliente.yaCompro()) {
+              cliente.pagar(producto.costo() * 0.9)
+            } else {
+              cliente.pagar(producto.costo())
+            }
+          }
+          cliente.agregarProducto(producto)
+          producto.decrementarStock()
+          return true
+        }
+      }
+
+      class Producto {
+        const property costo
+        var property stock
+        method decrementarStock() { stock -= 1 }
+        method hayStock() = stock >= 1
+      }
+
+      class PlanVip {
+        method esVip() = true
+      }
+
+      class PlanNormal {
+        method esVip() = false
+      }
+
+      class Cliente {
+        var property dinero
+        var property plan
+        const property productos = []
+        method pagar(monto) {
+          if (dinero >= monto) { dinero -= monto }
+        }
+        method yaCompro() = not productos.isEmpty()
+        method agregarProducto(producto) { productos.add(producto) }
+      }
+      ```
+    items:
+      - name: "Centralizar en la empresa"
+        description: |
+          **1a.** Respondé Verdadero o Falso y justificá conceptualmente:
+
+          > Es correcto que sea la empresa quien centralice toda la lógica de venta de un producto,
+          > porque representa fielmente la realidad.
+        points: 0.4
+        choices:
+          - &a1a "Falso: que en la realidad «la empresa vende» no es motivo para que decida todo. Cada responsabilidad va al objeto que tiene la información para cumplirla."
+          - option: "Verdadero: en la realidad es la empresa la que vende, y un modelo que copia fielmente la realidad es más fácil de entender y de mantener para quien lo lea."
+            why: |
+              «Representar la realidad» no es el criterio para repartir responsabilidades (y ni
+              siquiera hay una sola realidad: también se podría decir que es el cliente el que
+              compra). El criterio es que cada responsabilidad vaya al objeto que tiene la
+              información para resolverla. Acá la empresa les pregunta su estado a todos
+              (`plan().esVip()`, `yaCompro()`, `hayStock()`) y decide por ellos: queda acoplada a
+              todos, y cualquier cambio de reglas obliga a cambiarla.
+          - option: "Falso: la lógica de venta tendría que estar entera en el producto, porque es lo que se vende y es el que conoce su costo y su stock; la empresa solo le avisaría."
+            why: |
+              Mover todo a otro objeto deja el mismo problema en otro lugar: el producto tendría que
+              preguntarle al cliente su plan y su dinero, y decidir por él. El problema no es *quién*
+              centraliza, sino que alguien centralice. Cada parte va al objeto que tiene la
+              información (el plan, el precio; el cliente, el pago; el producto, el stock) y quien
+              coordina la venta solo delega.
+          - option: "Verdadero: así toda la lógica de la venta queda en un solo método, y para cambiar una regla, como el descuento VIP, alcanza con tocar un solo lugar."
+            why: |
+              Un solo lugar suena cómodo, pero ese lugar conoce los detalles de todos: si se agrega
+              un plan, hay que agregar otro `if` en la empresa; si cambia cómo paga un cliente,
+              también. Eso es poca cohesión (la empresa hace cosas que no le corresponden) y mucho
+              acoplamiento. Con la lógica repartida, agregar un plan es agregar un objeto, sin tocar
+              al resto.
+        answer: *a1a
+        explanation: |
+          En objetos, el criterio para asignar una responsabilidad es **quién tiene la información**
+          para cumplirla, no qué se parece más al mundo real: el plan sabe su descuento, el cliente
+          su dinero y el producto su stock. En este diseño, en cambio, la empresa es un «objeto
+          dios»: les pregunta el plan, el historial y el stock a todos y hace las cuentas por ellos,
+          así que queda acoplada a todos, con poca cohesión, y cada regla nueva la obliga a cambiar.
+          Con la lógica repartida, cada objeto hace lo suyo y la empresa (o quien coordine) solo
+          **delega**: el plan calcula el precio, el cliente valida y paga, y el producto valida y
+          descuenta su stock.
+
+      - name: "Polimorfismo con esVip"
+        description: |
+          **1b.** Respondé Verdadero o Falso y justificá conceptualmente:
+
+          > Como ambos planes entienden el mensaje `esVip`, hay un buen uso del polimorfismo entre
+          > ellos.
+        points: 0.4
+        choices:
+          - option: "Verdadero: para que dos objetos sean polimórficos alcanza con que entiendan el mismo mensaje, y los dos planes entienden esVip, cada uno a su manera."
+            why: |
+              La primera parte es cierta: para quien les manda `esVip`, los dos planes son
+              polimórficos. Pero la afirmación habla de un **buen uso**, y no lo hay: `esVip` solo
+              sirve para que la empresa pregunte qué plan es y decida afuera, con un `if`, cuánto
+              cobrar. Lo que cambia entre los planes (el descuento) no está en los planes.
+          - &a1b "Falso: son polimórficos para quien les manda esVip, pero ese mensaje solo sirve para preguntarles qué plan son y decidir afuera, con un if, cuánto se cobra."
+          - option: "Falso: no hay polimorfismo porque PlanVip y PlanNormal son clases; para ser polimórficos, los planes tendrían que ser objetos bien conocidos, como planVip y planNormal."
+            why: |
+              El veredicto es correcto, pero el motivo no. El polimorfismo no depende de que sean
+              clases u objetos bien conocidos: dos instancias de clases distintas que entienden el
+              mismo mensaje son polimórficas para quien se lo envía. Que convenga modelar los planes
+              como objetos tiene otro motivo: no tienen estado, así que alcanza con uno de cada uno.
+              Y con objetos, `esVip` seguiría siendo una pregunta por el tipo.
+          - option: "Falso: no es un buen uso porque esVip responde distinto en cada plan; para aprovechar el polimorfismo, el mensaje tendría que responder lo mismo en los dos."
+            why: |
+              Es al revés: el polimorfismo es justamente que cada objeto responda el mismo mensaje a
+              su manera. Que `esVip` dé `true` en uno y `false` en el otro no es el problema; el
+              problema es para qué se usa esa respuesta: para que la empresa decida afuera, con un
+              `if`, cuánto cobrar. Si aparece un tercer plan (uno con 15 % de descuento, por
+              ejemplo), un booleano ya no alcanza y hay que tocar ese `if`.
+        answer: *a1b
+        explanation: |
+          Que dos objetos entiendan el mismo mensaje los hace polimórficos **para quien lo envía**,
+          pero el polimorfismo rinde cuando el mensaje es el comportamiento que varía. Un mensaje
+          `esX` que devuelve un booleano para que otro haga un `if` es preguntar el tipo con otro
+          nombre: el que pregunta tiene que conocer todos los casos. El arreglo es que cada plan
+          responda **cuánto se paga** (por ejemplo, `precioPara(producto, cliente)`), y que quien
+          vende le delegue ese cálculo sin preguntar qué plan es: así, un plan nuevo no obliga a
+          tocar a la empresa. El polimorfismo tampoco depende de la herencia ni de que los planes
+          sean clases u objetos bien conocidos: alcanza con que entiendan el mismo mensaje.
+
+      - name: "Cambio de plan"
+        description: |
+          **1c.** Respondé Verdadero o Falso y justificá conceptualmente:
+
+          > Por cómo se resolvió este requerimiento, no será un problema si se desea que un cliente
+          > cambie de plan.
+        points: 0.4
+        choices:
+          - option: "Falso: para cambiar de plan habría que cambiar la clase del cliente, y en Wollok un objeto no puede cambiar de clase una vez que se creó."
+            why: |
+              Eso pasaría si los planes fueran subclases de `Cliente` (`ClienteVip`,
+              `ClienteNormal`): ahí sí, un cliente no podría pasar de una a otra. Pero acá el plan es
+              un objeto aparte que el cliente conoce en un atributo. Cambiar de plan es asignarle
+              otro objeto a ese atributo (`cliente.plan(new PlanVip())`), sin cambiar la clase de
+              nadie.
+          - option: "Falso: la empresa decide el precio con un if sobre esVip, así que después de un cambio de plan le seguiría cobrando al cliente según el plan anterior."
+            why: |
+              La empresa le pide el plan al cliente en cada venta (`cliente.plan().esVip()`): si el
+              plan cambió, la venta siguiente ya ve el nuevo. El `if` es un problema para *agregar*
+              planes, no para *cambiar* de plan.
+          - option: "Verdadero: como Wollok tiene tipado dinámico, un objeto puede cambiar de clase en tiempo de ejecución, y el cliente pasa a ser del plan nuevo."
+            why: |
+              El veredicto es correcto, pero el motivo no: un objeto no cambia de clase, ni en
+              Wollok ni en los lenguajes de objetos que se ven en la materia. Lo que cambia es una
+              referencia: el atributo `plan` del cliente pasa a apuntar a otro objeto. Funciona
+              porque se usó composición y no herencia.
+          - &a1c "Verdadero: el plan es un objeto aparte que el cliente conoce (composición), así que cambiar de plan es cambiarle esa referencia, sin crear otro cliente."
+        answer: *a1c
+        explanation: |
+          Este es el punto que el diseño resolvió bien. Lo que puede cambiar durante la vida de un
+          objeto no se modela con herencia (la clase de un objeto es fija), sino con **composición**:
+          el cliente *tiene* un plan, y cambiarlo es cambiar una referencia. Si se hubiera modelado
+          `ClienteVip` y `ClienteNormal` como subclases, cambiar de plan obligaría a crear otro
+          cliente y copiarle el estado, con el riesgo de que alguien siga conociendo al viejo.
+
+      - name: "Pagar con un booleano"
+        description: |
+          **1d.** Respondé Verdadero o Falso y justificá conceptualmente:
+
+          > No está bien la lógica de venta, ya que si no se podía pagar el producto, no se le va a
+          > cobrar nada, pero el stock se va a decrementar igual y se va a agregar a los productos del
+          > cliente. Lo correcto sería que el método `pagar` retorne un booleano para saber si el
+          > producto fue abonado.
+        points: 0.4
+        choices:
+          - &a1d "Falso: el diagnóstico es correcto, pero un booleano se puede ignorar. Pagar tiene que lanzar una excepción si el dinero no alcanza, antes de que la venta cambie nada."
+          - option: "Falso: pagar tiene que lanzar una excepción en vez de devolver un booleano, porque la excepción deshace sola lo que la venta ya cambió (el stock y los productos del cliente)."
+            why: |
+              Que la excepción reemplace al booleano es correcto, pero el motivo no: una excepción
+              corta el flujo, no deshace nada. Lo que se hizo antes de lanzarla queda hecho: si la
+              venta bajara el stock y después fallara el pago, el stock quedaría mal. Por eso el
+              orden importa: primero se valida todo (stock y dinero) y recién después se producen
+              los efectos.
+          - option: "Verdadero: el diagnóstico es correcto, y un booleano sirve igual que una excepción: con un if en venderA se corta la venta antes de agregar el producto y bajar el stock."
+            why: |
+              El diagnóstico es correcto, pero la solución no. Un booleano es un código de error:
+              solo sirve si quien llama lo revisa, y nada lo obliga a hacerlo (hoy mismo, el `false`
+              que devuelve `venderA` cuando no hay stock no lo mira nadie). Además le agrega otro
+              `if` a la empresa. Una excepción corta la venta sola y le llega a quien llamó, aunque
+              no pregunte nada.
+          - option: "Falso: la lógica está bien, porque si al cliente no le alcanza, pagar no le descuenta nada; que el stock baje igual es un detalle que se corrige en Producto."
+            why: |
+              El cliente no pierde plata, pero la empresa sí: el producto se agrega a los del
+              cliente y el stock baja, sin haber cobrado. El sistema queda inconsistente, y no se
+              arregla en `Producto`, que no sabe si el pago salió bien. Esa parte de la afirmación
+              es correcta; lo que falla es la solución que propone.
+        answer: *a1d
+        explanation: |
+          La afirmación mezcla un diagnóstico correcto (si `pagar` no puede, no avisa, y la venta
+          sigue como si nada) con una solución incorrecta. Un valor de retorno que indica el error
+          (un booleano, un número, un string) depende de que alguien lo revise; una **excepción**
+          corta el flujo sola y viaja hasta quien la pueda tratar. Además, **el orden importa**: hay
+          que validar (stock y dinero) antes de producir cualquier efecto, porque la excepción no
+          deshace lo que ya se hizo.
+
+      - name: "Solución superadora"
+        description: |
+          **2.** Proponé una solución superadora de los problemas detectados. (El final también pide
+          el diagrama de clases: va en la consigna siguiente.)
+
+          El editor arranca con el código del enunciado, para que lo cambies. Las pruebas usan esta
+          interfaz; el resto lo decidís vos:
+
+          - `new Producto(costo = 100, stock = 5)`, que entiende `costo()` y `stock()`.
+          - `new Cliente(dinero = 1000, plan = planVip)`, que entiende `dinero()`, `productos()` (lo
+            que compró; arranca sin nada), `plan()` (su plan actual) y `plan(otroPlan)`, para
+            cambiarle el plan en cualquier momento.
+          - Los planes no tienen estado, así que son objetos: `planVip` y `planNormal`. Un plan
+            entiende `precioPara(producto, cliente)`, que devuelve cuánto paga ese cliente por ese
+            producto según lo que compró hasta ese momento. Las pruebas también usan planes nuevos,
+            definidos en el test, que entienden ese mensaje y ningún otro: tienen que funcionar sin
+            cambiar tu código.
+          - `new Empresa()`, que entiende `venderA(producto, cliente)`. Si el dinero alcanza justo,
+            se vende. Si no hay stock o al cliente no le alcanza, la venta tiene que fallar con una
+            excepción (las pruebas usan `assert.throwsException`) y no cambiar nada: ni el dinero
+            del cliente, ni sus productos, ni el stock.
+        points: 1.9
+        initial: |
+          class Empresa {
+            method venderA(producto, cliente) {
+              if (not producto.hayStock()) { return false }
+              if (cliente.plan().esVip()) {
+                cliente.pagar(producto.costo() * 0.75)
+              } else {
+                if (not cliente.yaCompro()) {
+                  cliente.pagar(producto.costo() * 0.9)
+                } else {
+                  cliente.pagar(producto.costo())
+                }
+              }
+              cliente.agregarProducto(producto)
+              producto.decrementarStock()
+              return true
+            }
+          }
+
+          class Producto {
+            const property costo
+            var property stock
+            method decrementarStock() { stock -= 1 }
+            method hayStock() = stock >= 1
+          }
+
+          class PlanVip {
+            method esVip() = true
+          }
+
+          class PlanNormal {
+            method esVip() = false
+          }
+
+          class Cliente {
+            var property dinero
+            var property plan
+            const property productos = []
+            method pagar(monto) {
+              if (dinero >= monto) { dinero -= monto }
+            }
+            method yaCompro() = not productos.isEmpty()
+            method agregarProducto(producto) { productos.add(producto) }
+          }
+        stubs: ""
+        test: |
+          describe "Venta online" {
+            const empresa = new Empresa()
+
+            test "Un cliente VIP paga el 75 % del costo en cada compra, aunque le alcance justo" {
+              const cliente = new Cliente(dinero = 150, plan = planVip)
+              const producto = new Producto(costo = 100, stock = 5)
+              empresa.venderA(producto, cliente)
+              assert.equals(75, cliente.dinero())
+              empresa.venderA(producto, cliente)
+              assert.equals(0, cliente.dinero())
+            }
+
+            test "Un cliente normal tiene el 10 % de descuento solo en su primera compra" {
+              const cliente = new Cliente(dinero = 1000, plan = planNormal)
+              const producto = new Producto(costo = 200, stock = 5)
+              empresa.venderA(producto, cliente)
+              assert.equals(820, cliente.dinero())
+              empresa.venderA(producto, cliente)
+              assert.equals(620, cliente.dinero())
+            }
+
+            test "Vender descuenta una unidad del stock y el producto queda entre los del cliente" {
+              const cliente = new Cliente(dinero = 1000, plan = planNormal)
+              const producto = new Producto(costo = 100, stock = 2)
+              empresa.venderA(producto, cliente)
+              assert.equals(1, producto.stock())
+              assert.that(cliente.productos().contains(producto))
+            }
+
+            test "Sin stock, la venta falla y al cliente no se le cobra nada" {
+              const cliente = new Cliente(dinero = 1000, plan = planVip)
+              const producto = new Producto(costo = 100, stock = 1)
+              empresa.venderA(producto, cliente)
+              assert.throwsException({ empresa.venderA(producto, cliente) })
+              assert.equals(925, cliente.dinero())
+            }
+
+            test "Sin stock, la venta falla, el producto no se agrega al cliente y el stock queda en cero" {
+              const cliente = new Cliente(dinero = 1000, plan = planVip)
+              const producto = new Producto(costo = 100, stock = 1)
+              empresa.venderA(producto, cliente)
+              assert.throwsException({ empresa.venderA(producto, cliente) })
+              assert.equals(1, cliente.productos().size())
+              assert.equals(0, producto.stock())
+            }
+
+            test "Si no le alcanza el dinero, la venta falla y no se toca el stock" {
+              const cliente = new Cliente(dinero = 100, plan = planVip)
+              empresa.venderA(new Producto(costo = 100, stock = 3), cliente)
+              const otro = new Producto(costo = 40, stock = 3)
+              assert.throwsException({ empresa.venderA(otro, cliente) })
+              assert.equals(25, cliente.dinero())
+              assert.equals(3, otro.stock())
+              assert.equals(1, cliente.productos().size())
+            }
+
+            test "Una venta que falló no cuenta como compra: la siguiente tiene el descuento de la primera" {
+              const cliente = new Cliente(dinero = 150, plan = planNormal)
+              assert.throwsException({ empresa.venderA(new Producto(costo = 200, stock = 3), cliente) })
+              assert.that(cliente.productos().isEmpty())
+              empresa.venderA(new Producto(costo = 100, stock = 3), cliente)
+              assert.equals(60, cliente.dinero())
+            }
+
+            test "Un cliente puede cambiar de plan en cualquier momento" {
+              const cliente = new Cliente(dinero = 1000, plan = planNormal)
+              const producto = new Producto(costo = 100, stock = 5)
+              empresa.venderA(producto, cliente)
+              cliente.plan(planVip)
+              empresa.venderA(producto, cliente)
+              assert.equals(835, cliente.dinero())
+              cliente.plan(planNormal)
+              empresa.venderA(producto, cliente)
+              assert.equals(735, cliente.dinero())
+            }
+
+            test "Cada plan sabe cuánto paga un cliente por un producto" {
+              const cliente = new Cliente(dinero = 1000, plan = planNormal)
+              const producto = new Producto(costo = 100, stock = 5)
+              assert.equals(90, cliente.plan().precioPara(producto, cliente))
+              empresa.venderA(producto, cliente)
+              assert.equals(100, cliente.plan().precioPara(producto, cliente))
+              cliente.plan(planVip)
+              assert.equals(75, cliente.plan().precioPara(producto, cliente))
+            }
+
+            test "Un plan nuevo funciona sin cambiar nada más" {
+              const mitadDePrecio = object {
+                method precioPara(producto, cliente) = producto.costo() / 2
+              }
+              const cliente = new Cliente(dinero = 1000, plan = mitadDePrecio)
+              const producto = new Producto(costo = 300, stock = 1)
+              empresa.venderA(producto, cliente)
+              assert.equals(850, cliente.dinero())
+              assert.equals(0, producto.stock())
+            }
+
+            test "Un plan nuevo puede cobrar según lo que el cliente compró antes" {
+              const fidelidad = object {
+                method precioPara(producto, cliente) = producto.costo() - cliente.productos().size() * 10
+              }
+              const cliente = new Cliente(dinero = 1000, plan = fidelidad)
+              empresa.venderA(new Producto(costo = 100, stock = 5), cliente)
+              empresa.venderA(new Producto(costo = 100, stock = 5), cliente)
+              empresa.venderA(new Producto(costo = 100, stock = 5), cliente)
+              assert.equals(730, cliente.dinero())
+            }
+          }
+        solution: |
+          class Empresa {
+            method venderA(producto, cliente) {
+              producto.validarStock()
+              cliente.comprar(producto)
+              producto.decrementarStock()
+            }
+          }
+
+          class Producto {
+            const property costo
+            var property stock
+
+            method validarStock() {
+              if (stock < 1) self.error("No hay stock de este producto")
+            }
+            method decrementarStock() { stock -= 1 }
+          }
+
+          object planVip {
+            method precioPara(producto, cliente) = producto.costo() * 0.75
+          }
+
+          object planNormal {
+            method precioPara(producto, cliente) = if (cliente.yaCompro()) producto.costo() else producto.costo() * 0.9
+          }
+
+          class Cliente {
+            var property dinero
+            var property plan
+            const property productos = []
+
+            method yaCompro() = not productos.isEmpty()
+
+            method comprar(producto) {
+              const precio = plan.precioPara(producto, self)
+              self.validarPago(precio)
+              dinero -= precio
+              productos.add(producto)
+            }
+
+            method validarPago(monto) {
+              if (dinero < monto) self.error("No le alcanza el dinero")
+            }
+          }
+        explanation: |
+          - **Polimorfismo en lugar de preguntar el tipo.** Cada plan sabe cuánto se paga con él
+            (`precioPara`), y el cliente se lo pide sin saber cuál tiene. El descuento de la primera
+            compra depende del historial del cliente, así que `planNormal` se lo pregunta
+            (`yaCompro()`), que es información del cliente y no su tipo. Un plan nuevo es un objeto
+            más que entiende `precioPara`: no hay `if` que tocar.
+          - **Delegación.** La empresa ya no hace las cuentas: el producto valida y descuenta su
+            stock, y el cliente calcula su precio con su plan, valida que le alcance y paga.
+          - **Excepciones y orden.** Lo que puede fallar va primero: se valida el stock, después el
+            cliente valida su dinero, y recién entonces se paga, se agrega el producto y baja el
+            stock. Si algo falla, la excepción corta todo antes de cualquier efecto, y nadie la
+            atrapa en el dominio. Por eso una venta fallida no cuenta como compra y la siguiente
+            conserva el descuento de la primera.
+          - **Composición.** El cliente sigue conociendo su plan en un atributo: cambiarlo es
+            `cliente.plan(otroPlan)`. Los planes, sin estado, pasan a ser objetos (alcanza con uno
+            de cada uno, compartido por todos los clientes).
+
+          Otra solución igual de válida: que la empresa le pida el precio al plan y le pase el monto
+          a un `cliente.pagar(monto)` que valide antes de descontar, siempre que todo se valide
+          antes de cambiar nada. Lo que no sirve es validar y descontar a la vez, por ejemplo con un
+          `producto.vender()` que valida el stock y lo baja, llamado antes de cobrar: si después
+          falla el pago, el stock ya bajó y la excepción no lo devuelve.
+
+      - name: "Diagrama de clases"
+        description: |
+          **2 (diagrama).** Hacé el diagrama de clases de tu solución superadora: las clases y los
+          objetos con sus atributos y métodos, y las relaciones entre ellos. Hacelo en papel o
+          describilo en la nota, y en la revisión comparalo con el modelo.
+        self_points: 0.5
+        rubric:
+          - "Están Empresa, Cliente y Producto, y los planes como objetos (o clases) que entienden precioPara(producto, cliente)"
+          - "El cliente conoce a su plan por una asociación (composición), no por herencia, y conoce sus productos"
+          - "Se marca que los planes son polimórficos: una interfaz o una nota con el mensaje que comparten"
+          - "Cada elemento muestra los métodos de tu solución, incluidas las validaciones"
+        model: |
+          ```text
+          ┌────────────────────────────┐
+          │ Empresa                    │
+          ├────────────────────────────┤
+          │ venderA(producto, cliente) │
+          └────────────────────────────┘
+            (usa a Cliente y a Producto: los recibe por parámetro)
+
+          ┌────────────────────────────┐   plan   ┌───────────────────────────────┐
+          │ Cliente                    │─────────▶│ «interface» Plan              │
+          ├────────────────────────────┤          ├───────────────────────────────┤
+          │ dinero                     │          │ precioPara(producto, cliente) │
+          │ plan                       │          └───────────────────────────────┘
+          │ productos                  │                  △                △
+          ├────────────────────────────┤                  ┆                ┆
+          │ yaCompro()                 │          ┌──────────────┐  ┌──────────────┐
+          │ comprar(producto)          │          │ planVip      │  │ planNormal   │
+          │ validarPago(monto)         │          │ «objeto»     │  │ «objeto»     │
+          └────────────────────────────┘          ├──────────────┤  ├──────────────┤
+                        │ productos               │ precioPara   │  │ precioPara   │
+                        ▼ *                       └──────────────┘  └──────────────┘
+          ┌────────────────────────────┐
+          │ Producto                   │
+          ├────────────────────────────┤
+          │ costo                      │
+          │ stock                      │
+          ├────────────────────────────┤
+          │ validarStock()             │
+          │ decrementarStock()         │
+          └────────────────────────────┘
+          ```
+
+          - No hay herencia: los planes son polimórficos porque entienden `precioPara`, no porque
+            compartan una superclase. En Wollok no se escribe la interfaz `Plan`; en el diagrama se
+            dibuja para mostrar el contrato que cumplen.
+          - `Cliente` → `Plan` es una asociación (la flecha del atributo `plan`): por eso se puede
+            cambiar de plan en cualquier momento.
+          - `Empresa` usa a `Cliente` y a `Producto` (los recibe por parámetro), pero no los guarda:
+            si se dibuja, es una dependencia punteada, no una asociación.
+
+  - paradigm: funcional
+    title: "Parte B · Funcional"
+    context: |
+      A partir del siguiente código:
+
+      ```haskell
+      data Futbolista = UnFutbolista { posiciones :: [Int], goles :: Int } deriving (Show, Eq)
+
+      tito = UnFutbolista [9, 10] 47
+
+      meterGoles cant (UnFutbolista posiciones goles) = UnFutbolista posiciones (goles + cant)
+
+      jugarDe posicion (UnFutbolista ps goles) = UnFutbolista (agregarPosicion posicion ps) goles
+
+      agregarPosicion p ps
+        | not (elem p ps) && between 1 11 p = p : ps
+        | otherwise = ps
+      ```
+
+      `between` no está en el Prelude: el final la da por definida. `between desde hasta n` dice si
+      `n` está entre `desde` y `hasta`, incluidos los dos.
+    items:
+      - name: "Los goles de tito"
+        description: |
+          **1, consola A.** ¿Qué sucede en la última consulta? ¿Hay respuesta? ¿Cuál es? Justificá
+          conceptualmente.
+
+          ```haskell
+          > tito
+          UnFutbolista {posiciones = [9,10], goles = 47}
+          > meterGoles 2 tito
+          UnFutbolista {posiciones = [9,10], goles = 49}
+          > goles tito
+          ???
+          ```
+        points: 0.3
+        choices:
+          - option: "Responde 49: meterGoles 2 tito le sumó dos goles a tito, y por eso la consulta siguiente ya ve al futbolista con el cambio."
+            why: |
+              Es pensar `meterGoles` como un método que modifica a `tito`, con asignación
+              destructiva. En funcional no hay efecto: `meterGoles 2 tito` **devuelve** un
+              futbolista nuevo con 49 goles, que la consola mostró y nadie guardó. `tito` es una
+              definición: vale lo mismo siempre.
+          - option: "Responde 49, porque por evaluación diferida meterGoles 2 tito recién se aplica cuando se consultan los goles."
+            why: |
+              La evaluación diferida decide *cuándo* se evalúa una expresión, no cambia el valor de
+              otra. Además, `meterGoles 2 tito` ya se evaluó (la consola lo mostró), y su resultado
+              es un futbolista distinto de `tito`. `goles tito` mira a `tito`, que tiene 47.
+          - &b1a "Responde 47: meterGoles devuelve otro futbolista, con 49 goles, y no modifica a tito, que es inmutable."
+          - option: "Responde 47, porque cada consulta de la consola arranca de cero y descarta lo que hizo la anterior; dentro de un programa, tito pasaría a tener 49."
+            why: |
+              El valor es correcto, pero el motivo no. No es una cuestión de la consola: en ningún
+              lugar, ni en un programa, una función puede modificar a `tito`. Es un valor
+              inmutable, y `meterGoles` siempre construye un futbolista nuevo.
+        answer: *b1a
+        explanation: |
+          **Inmutabilidad y transparencia referencial**: `tito` es una definición, no una variable
+          con estado, y `meterGoles` es una función que construye un futbolista nuevo a partir del
+          que recibe. Ese futbolista de 49 goles la consola lo mostró y nadie lo guardó: no hay
+          efecto, y `tito` sigue siendo el mismo valor de siempre. Para «quedarse» con el de 49
+          goles hay que usar el resultado, por ejemplo `goles (meterGoles 2 tito)`, que sí da 49.
+
+      - name: "Posiciones infinitas"
+        description: |
+          **1, consola B.** ¿Qué sucede en la consulta? ¿Hay respuesta? ¿Cuál es? Justificá
+          conceptualmente.
+
+          ```haskell
+          > jugarDe 2 (UnFutbolista [3..] 1)
+          ???
+          ```
+        points: 0.35
+        choices:
+          - option: "Empieza a mostrar un futbolista con posiciones 2, 3, 4, 5… y no termina nunca: el 2 no está, así que se agrega adelante y la lista infinita se sigue mostrando."
+            why: |
+              Para agregar el 2, `agregarPosicion` primero tiene que saber que **no** está, y para
+              eso `elem` tendría que recorrer la lista entera, que es infinita: nunca llega a
+              responder `False`. Por eso nunca se agrega el 2 ni se muestra ninguna posición. (Con
+              `jugarDe 5`, en cambio, `elem` encuentra el 5, no se agrega nada y sí se mostraría la
+              lista infinita, sin terminar.)
+          - option: "No termina, porque Haskell tiene que generar la lista [3..] completa antes de pasársela a UnFutbolista, como con cualquier argumento de una función."
+            why: |
+              El veredicto es correcto, pero el motivo no. Haskell tiene **evaluación diferida**:
+              `[3..]` no se genera de antemano, sino a medida que alguien pide sus elementos. El
+              problema es quién los pide: `elem 2` sigue pidiendo elementos para siempre porque
+              busca uno que no está.
+          - option: "Da un error de tipos: [3..] es una lista infinita, y el campo posiciones espera una lista de Int, que tiene que ser finita."
+            why: |
+              `[3..]` es un `[Int]` como cualquier otro: el tipo no distingue listas finitas de
+              infinitas. La expresión tipa sin problemas; lo que pasa es que su evaluación no
+              termina.
+          - &b1b "No termina: para saber si agrega el 2, elem 2 [3..] recorre la lista infinita buscando un 2 que nunca aparece, y no llega a mostrar ninguna posición."
+        answer: *b1b
+        explanation: |
+          Con evaluación diferida, una lista infinita no es un problema en sí: depende de cuánto se
+          necesite de ella. `elem` corta apenas encuentra el elemento (`elem 5 [3..]` da `True`),
+          pero para responder `False` necesita haber visto **todos** los elementos, y en una lista
+          infinita eso no pasa nunca. Como el guard pregunta `not (elem p ps)` antes que nada, para
+          mostrar las posiciones del resultado hay que esperar una respuesta que no llega: la
+          consola muestra, a lo sumo, el comienzo (`UnFutbolista {posiciones = `) y se queda ahí.
+
+      - name: "meterGoles 3 en la consola"
+        description: |
+          **1, consola C.** ¿Qué sucede en la consulta? ¿Hay respuesta? ¿Cuál es? Justificá
+          conceptualmente.
+
+          ```haskell
+          > meterGoles 3
+          ???
+          ```
+        points: 0.3
+        choices:
+          - option: "Da error porque a meterGoles le falta un argumento: una función definida con dos parámetros no se puede aplicar a uno solo sin que el compilador la rechace."
+            why: |
+              El veredicto es correcto, pero el motivo no. Aplicar una función a menos argumentos de
+              los que define es válido: es **aplicación parcial**, y da una función que espera el
+              resto (por ejemplo, `map (meterGoles 3) [tito]` funciona). El error aparece al
+              querer *mostrar* esa función.
+          - &b1c "Da error: meterGoles 3 es una función válida (aplicación parcial), pero las funciones no son instancia de Show y la consola no sabe mostrarla."
+          - option: "Responde un futbolista con 3 goles y sin posiciones: los campos que no se le pasan quedan con su valor por defecto, una lista vacía."
+            why: |
+              En Haskell los campos de un dato no tienen valores por defecto. Y `meterGoles` no
+              inventa un futbolista: suma goles al que recibe. Con un
+              solo argumento todavía no tiene a quién sumárselos; el resultado es una función que
+              espera ese futbolista.
+          - option: "Responde Futbolista -> Futbolista: como a meterGoles le falta el futbolista, la consola muestra el tipo de la función que queda esperándolo."
+            why: |
+              Eso es lo que respondería `:t meterGoles 3`, que pide el **tipo**. Evaluar una
+              expresión en la consola es pedir su **valor** para mostrarlo, y una función no se
+              puede mostrar.
+        answer: *b1c
+        explanation: |
+          `meterGoles 3` es un valor perfectamente válido: una función `Futbolista -> Futbolista`
+          que se puede pasar a `map`, componer o aplicar más tarde. Lo que falla es la consola, que
+          para mostrar un valor necesita que su tipo sea instancia de `Show`, y las funciones no lo
+          son: *No instance for (Show (Futbolista -> Futbolista))*.
+
+      - name: "Consulta con composición"
+        description: |
+          **2.** Usando composición, escribí una consulta que permita conocer si, luego de haber
+          jugado de 4 y después de nuevo de 10, es cierto que tito jugó en más de 2 posiciones.
+
+          Para que las pruebas la usen también con otros futbolistas, escribila como una función:
+          definí `jugoEnMasDeDosPosiciones :: Futbolista -> Bool`, que dice si el futbolista, después
+          de jugar de 4 y después de 10, jugó en más de 2 posiciones. La consulta del final es
+          `jugoEnMasDeDosPosiciones tito`. El código del enunciado (con `between`) ya está cargado.
+        points: 0.8
+        self_points: 0.2
+        rubric:
+          - "La consulta es una composición de funciones con (.), sin anidar aplicaciones entre paréntesis"
+          - "Usa aplicación parcial: jugarDe 4, jugarDe 10 y una sección como (> 2)"
+        initial: |
+          jugoEnMasDeDosPosiciones :: Futbolista -> Bool
+          jugoEnMasDeDosPosiciones = undefined
+        stubs: |
+          data Futbolista = UnFutbolista { posiciones :: [Int], goles :: Int } deriving (Show, Eq)
+
+          tito = UnFutbolista [9, 10] 47
+
+          meterGoles cant (UnFutbolista posiciones goles) = UnFutbolista posiciones (goles + cant)
+
+          jugarDe posicion (UnFutbolista ps goles) = UnFutbolista (agregarPosicion posicion ps) goles
+
+          agregarPosicion p ps
+            | not (elem p ps) && between 1 11 p = p : ps
+            | otherwise = ps
+
+          between desde hasta n = desde <= n && n <= hasta
+        test: |
+          describe "jugoEnMasDeDosPosiciones" $ do
+            it "tito llega a tres posiciones; quien ya jugó de 4 y de 10 se queda en dos" $
+              map jugoEnMasDeDosPosiciones [tito, UnFutbolista [4, 10] 5] `shouldBe` [True, False]
+            it "sin posiciones previas llega a dos, que no es más de dos; con una distinta de 4 y de 10 llega a tres" $
+              map jugoEnMasDeDosPosiciones [UnFutbolista [] 0, UnFutbolista [1] 0] `shouldBe` [False, True]
+            it "si solo había jugado de 4, el 10 lo deja en dos; con el 4 y otra, el 10 le da la tercera" $
+              map jugoEnMasDeDosPosiciones [UnFutbolista [4] 3, UnFutbolista [4, 7] 2] `shouldBe` [False, True]
+            it "si solo había jugado de 10, el 4 lo deja en dos; con el 10 y otra, el 4 le da la tercera" $
+              map jugoEnMasDeDosPosiciones [UnFutbolista [10] 1, UnFutbolista [10, 7] 2] `shouldBe` [False, True]
+            it "si solo había jugado de 9, suma el 4 y el 10 y llega a tres; con el 10 y el 4, en cualquier orden, se queda en dos" $
+              map jugoEnMasDeDosPosiciones [UnFutbolista [9] 0, UnFutbolista [10, 4] 0] `shouldBe` [True, False]
+        solution: |
+          jugoEnMasDeDosPosiciones :: Futbolista -> Bool
+          jugoEnMasDeDosPosiciones = (> 2) . length . posiciones . jugarDe 10 . jugarDe 4
+        explanation: |
+          La composición se lee de derecha a izquierda: primero `jugarDe 4`, después `jugarDe 10`,
+          después se toman las `posiciones`, se cuentan con `length` y se compara con `(> 2)`. Cada
+          pieza es una función de un parámetro gracias a la **aplicación parcial** (`jugarDe 4` ya
+          tiene la posición y espera el futbolista; `(> 2)` es una sección). La consulta del final
+          es `((> 2) . length . posiciones . jugarDe 10 . jugarDe 4) tito`, que da `True`: tito pasa
+          de `[9, 10]` a `[4, 9, 10]`, porque el 10 ya estaba.
+
+          Errores frecuentes: `(>= 2)` (dos posiciones no son «más de 2»); escribir
+          `... . jugarDe 4 tito` sin paréntesis alrededor de la composición (compone un futbolista,
+          que no es una función: no tipa); y olvidarse de `jugarDe 10` porque «ya estaba», cuando
+          justamente la consigna pide jugar de nuevo de 10.
+
+      - name: "Tipo de f h . g 3"
+        description: |
+          **3a.** Dadas las funciones `f`, `g` y `h`, de las que solo conocemos su tipo:
+
+          ```haskell
+          f :: (a -> b) -> c -> (b, c)
+          g :: a -> a -> Bool
+          h :: [a] -> [b]
+          ```
+
+          ¿Tipa la expresión `f h . g 3`? Si tipa, ¿de qué tipo es? Si no, ¿por qué?
+        points: 0.35
+        choices:
+          - &b3a "Tipa: Num a => a -> ([b], Bool)."
+          - option: "Tipa: Num a => a -> (b, Bool)."
+            why: |
+              Se toma el `b` de `f` como si quedara libre, pero `f h` lo fija: `f` recibe una
+              función `a -> b`, y `h` es `[a] -> [b]`, así que el `b` de `f` es una lista. La
+              primera componente del par es lo que devuelve `h`: `[b]`.
+          - option: "No tipa: h recibe una lista, y g 3 le pasa un Bool."
+            why: |
+              `h` no recibe nada de `g 3`: es el primer argumento de `f`. El resultado de `g 3` (un
+              `Bool`) lo recibe `f h` como su segundo argumento, el `c`, que puede ser de cualquier
+              tipo, incluso `Bool`.
+          - option: "Tipa: [a] -> ([b], Bool)."
+            why: |
+              El parámetro de una composición es el de la función de la derecha, `g 3`, que espera
+              otro valor del mismo tipo que el 3: un número. `h` no recibe ese parámetro; es un
+              argumento de `f`.
+        answer: *b3a
+        explanation: |
+          Paso a paso:
+
+          - `g 3 :: Num a => a -> Bool`: aplicación parcial; el 3 obliga a que `a` sea numérico.
+          - `f h :: c -> ([b], c)`: `h` ocupa el lugar de `a -> b`, así que el `a` de `f` es una
+            lista y su `b`, otra.
+          - `f h . g 3`: lo que devuelve `g 3` (un `Bool`) entra a `f h`, así que `c` es `Bool`.
+
+          Resultado: `Num a => a -> ([b], Bool)`.
+
+      - name: "Tipo de g 3 . h"
+        description: |
+          **3b.** Con las mismas funciones:
+
+          ```haskell
+          f :: (a -> b) -> c -> (b, c)
+          g :: a -> a -> Bool
+          h :: [a] -> [b]
+          ```
+
+          ¿Tipa la expresión `g 3 . h`? Si tipa, ¿de qué tipo es? Si no, ¿por qué?
+        points: 0.35
+        choices:
+          - option: "Tipa: [a] -> Bool, porque la composición le pasa a g 3 lo que devuelve h, y g acepta argumentos de cualquier tipo."
+            why: |
+              `g` acepta cualquier tipo, pero pide dos argumentos **del mismo tipo**
+              (`a -> a -> Bool`). El primero es un 3, así que el segundo también tiene que ser un
+              número; y la composición le pasa como segundo argumento la lista que devuelve `h`.
+              Una lista tendría que ser un número.
+          - option: "Tipa: Num a => [a] -> Bool, porque el 3 obliga a que sean números los elementos de la lista que recibe h."
+            why: |
+              La restricción numérica no cae sobre los elementos de la lista que recibe `h`, sino
+              sobre lo que recibe `g 3`, que es lo que **devuelve** `h`: una lista entera, `[b]`.
+              Habría que poder sumar listas como si fueran números, y no se puede.
+          - &b3b "No tipa: lo que devuelve h, una lista, le llega a g 3, que espera un número, como el 3."
+          - option: "No tipa: g recibe dos argumentos y en g 3 recibe uno solo, así que no es una función que se pueda componer."
+            why: |
+              El veredicto es correcto, pero el motivo no. `g 3` es una aplicación parcial válida:
+              una función `Num a => a -> Bool` que espera el segundo argumento. El problema es el
+              **tipo** de lo que le llega por la composición, no la cantidad de argumentos.
+        answer: *b3b
+        explanation: |
+          En `g 3 . h`, primero se aplica `h`, que devuelve un `[b]`, y eso es el segundo argumento
+          de `g`. Como `g :: a -> a -> Bool` pide que los dos argumentos sean del mismo tipo, y el
+          primero es un 3, haría falta que una lista fuera un número (`Num [b]`). No hay ninguna
+          instancia de `Num` para listas, así que no tipa. GHC la rechaza con
+          *No instance for (Num [b0]) arising from the literal ‘3’*.
+
+          (Según la versión y las extensiones, algún GHC puede mostrar con `:t` la restricción
+          pendiente `Num [b]` en lugar de rechazarla en el acto; aun así, la expresión no se puede
+          usar con ningún valor, porque esa instancia no existe. En la materia se responde que no
+          tipa.)
+
+      - name: "Tipo de f even . g 1 2"
+        description: |
+          **3c.** Con las mismas funciones:
+
+          ```haskell
+          f :: (a -> b) -> c -> (b, c)
+          g :: a -> a -> Bool
+          h :: [a] -> [b]
+          ```
+
+          ¿Tipa la expresión `f even . g 1 2`? Si tipa, ¿de qué tipo es? Si no, ¿por qué?
+        points: 0.35
+        choices:
+          - option: "Tipa: (Bool, Bool), porque f even recibe el Bool que devuelve g 1 2 y lo pone en el par."
+            why: |
+              Así se leería `f even (g 1 2)`, que es una **aplicación**: ahí sí, `f even` recibiría
+              el `Bool` de `g 1 2` y daría `(Bool, Bool)`. Pero con `.` es una **composición**, y
+              la composición necesita funciones de los dos lados.
+          - option: "No tipa: even espera un número, y por la composición g 1 2 le pasa un Bool."
+            why: |
+              El veredicto es correcto, pero el motivo no. `even` no recibe el resultado de
+              `g 1 2`: es el primer argumento de `f` (la función `a -> b`). `f even` es
+              `c -> (Bool, c)`, y aceptaría un `Bool` como `c` sin problema. El problema es que
+              `g 1 2` no es una función.
+          - option: "Tipa: Bool -> (Bool, Bool), una función que recibe el Bool de g 1 2 y lo pone en el par."
+            why: |
+              Para que la composición dé una función, el lado derecho tiene que ser una función
+              cuyo parámetro sea el de la composición. `g 1 2` no tiene ningún parámetro pendiente:
+              es un `Bool`, y no se puede componer.
+          - &b3c "No tipa: g 1 2 es un Bool, no una función, y la composición necesita funciones."
+        answer: *b3c
+        explanation: |
+          La aplicación tiene más precedencia que cualquier operador: `f even . g 1 2` es
+          `(f even) . (g 1 2)`. El operador `(.) :: (b -> c) -> (a -> b) -> a -> c` pide una
+          función a la derecha, y `g 1 2 :: Bool` no lo es. GHC la rechaza con *Couldn't match
+          expected type ‘a -> c’ with actual type ‘Bool’*. Con un argumento menos, en cambio, sí
+          tipa: `f even . g 1 :: Num a => a -> (Bool, Bool)`.
+
+  - paradigm: logico
+    title: "Parte C · Lógico"
+    context: |
+      Dada la siguiente base de conocimientos:
+
+      ```prolog
+      % Relaciona un alumno con un final al que se anotó (materia y día).
+      anotado(ana, paradigmas, 25).
+      anotado(ana, fisicaII, 9).
+      anotado(beto, paradigmas, 25).
+      anotado(camilo, paradigmas, 25).
+
+      % Relaciona una materia con un día en que se toma su final.
+      fecha(paradigmas, 11).
+      fecha(paradigmas, 18).
+      fecha(paradigmas, 25).
+      fecha(fisicaII, 9).
+      fecha(fisicaII, 16).
+      fecha(fisicaII, 23).
+
+      ultimaFecha(Materia, Fecha):- findall(Dia, fecha(Materia, Dia), Fechas),
+                                    max_list(Fechas, Fecha).
+      % El predicado max_list/2 relaciona una lista con su elemento máximo.
+      ```
+    items:
+      - name: "Última fecha con la materia libre"
+        description: |
+          **1.** Con la solución dada, ¿qué se obtiene como respuesta a la consulta
+          `ultimaFecha(Materia, Fecha)`? Explicá cómo se llega a esa conclusión.
+        points: 0.6
+        choices:
+          - option: "Dos respuestas, una por materia: Materia = paradigmas, Fecha = 25, y Materia = fisicaII, Fecha = 23."
+            why: |
+              Es lo que uno querría, pero nadie genera la materia. `findall` no liga las variables
+              de afuera: con `Materia` libre, junta los días de `fecha(Materia, Dia)` para
+              **cualquier** materia, en una sola lista, y responde una sola vez. Para tener una
+              respuesta por materia hace falta un generador antes (o reescribirlo sin listas).
+          - &c1 "Una sola respuesta, Fecha = 25, sin ligar Materia: findall junta los días de todas las materias, y el máximo de esa lista es 25."
+          - option: "Una sola respuesta: Materia = paradigmas, Fecha = 25, porque findall liga Materia con la primera materia que encuentra y junta solo sus días."
+            why: |
+              `findall` no liga las variables que no están en el término que junta: `Materia` queda
+              libre después del `findall`. Por eso la respuesta no dice nada de la materia, y el 25
+              sale del máximo de los días de **todas** las materias.
+          - option: "Da un error de instanciación: findall necesita que Materia esté ligada para saber de qué materia juntar los días."
+            why: |
+              `findall` acepta variables libres en la consulta que recorre: las trata como «cualquier
+              valor». No hay error; el problema es justamente que funciona y mezcla las fechas de
+              todas las materias.
+        answer: *c1
+        explanation: |
+          `findall(Dia, fecha(Materia, Dia), Fechas)` busca **todas** las soluciones de
+          `fecha(Materia, Dia)`. Con `Materia` libre, eso incluye las seis fechas, de las dos
+          materias: `[11, 18, 25, 9, 16, 23]`. `findall` no liga nada de afuera salvo la lista:
+          `Materia` sigue libre, y `max_list` da 25. Resultado: una sola respuesta, `Fecha = 25`,
+          y no una por materia. El predicado no es inversible para `Materia`.
+
+      - name: "Última fecha sin listas"
+        description: |
+          **2.** Reescribí el predicado `ultimaFecha/2` **sin usar listas** (ni `findall`, `setof`,
+          `bagof` o `aggregate_all`, ni predicados de listas como `max_list`), de modo que sea
+          **inversible**:
+          `ultimaFecha(Materia, Fecha)` relaciona una materia con la última (la mayor) de sus
+          fechas de final.
+
+          Las pruebas lo consultan con todo ligado y con variables libres, por ejemplo
+          `ultimaFecha(Materia, 25)` o `ultimaFecha(Materia, Fecha)`, y esperan una sola respuesta
+          por materia. La base de conocimientos (`anotado/3` y `fecha/2`) ya está cargada: no la
+          copies. Algunas pruebas le agregan fechas (de una materia que ya está o de una nueva), así
+          que tiene que funcionar con cualquier base; otras revisan que ni `ultimaFecha/2` ni los
+          predicados propios que use tengan listas.
+        points: 0.9
+        self_points: 0.2
+        rubric:
+          - "No usa listas, tampoco en predicados auxiliares: ni findall, setof, bagof o aggregate_all, ni max_list u otro predicado de listas"
+          - "Dice qué es la última fecha (una fecha de la materia sin otra posterior, con not o forall) y genera Materia y Fecha antes"
+        initial: |
+          % Escribí acá tu versión de ultimaFecha/2.
+        stubs: |
+          :- dynamic fecha/2.   % para que una prueba pueda sumar fechas
+
+          anotado(ana, paradigmas, 25).
+          anotado(ana, fisicaII, 9).
+          anotado(beto, paradigmas, 25).
+          anotado(camilo, paradigmas, 25).
+
+          fecha(paradigmas, 11).
+          fecha(paradigmas, 18).
+          fecha(paradigmas, 25).
+          fecha(fisicaII, 9).
+          fecha(fisicaII, 16).
+          fecha(fisicaII, 23).
+        test: |
+          test(con_todo_ligado_el_25_es_la_ultima_y_el_18_no) :- ultimaFecha(paradigmas, 25), not(ultimaFecha(paradigmas, 18)).
+          test(la_ultima_de_fisica_es_el_23, set(Fecha == [23])) :- ultimaFecha(fisicaII, Fecha).
+          test(un_dia_sin_final_no_es_la_ultima_fecha, fail) :- ultimaFecha(fisicaII, 30).
+          test(materia_cuya_ultima_fecha_es_el_25, set(Materia == [paradigmas])) :- ultimaFecha(Materia, 25).
+          test(materia_cuya_ultima_fecha_es_el_23, set(Materia == [fisicaII])) :- ultimaFecha(Materia, 23).
+          test(materias_con_ultima_fecha, set(Materia == [fisicaII, paradigmas])) :- ultimaFecha(Materia, _).
+          test(ultima_fecha_de_cada_materia, set(Materia-Fecha == [fisicaII-23, paradigmas-25])) :- ultimaFecha(Materia, Fecha).
+          test(una_sola_respuesta_por_materia) :- findall(Materia-Fecha, ultimaFecha(Materia, Fecha), Respuestas), length(Respuestas, 2).
+          test(si_se_agrega_una_fecha_posterior_pasa_a_ser_la_ultima, [setup(assertz(fecha(paradigmas, 30))), cleanup(retract(fecha(paradigmas, 30))), set(Fecha == [30])]) :- ultimaFecha(paradigmas, Fecha).
+          test(una_materia_nueva_tambien_tiene_su_ultima_fecha, [setup((assertz(fecha(quimica, 7)), assertz(fecha(quimica, 3)))), cleanup(retractall(fecha(quimica, _))), set(Materia-Fecha == [fisicaII-23, paradigmas-25, quimica-7])]) :- ultimaFecha(Materia, Fecha).
+          test(no_junta_soluciones_con_findall_setof_bagof_ni_aggregate_all) :- once(clause(ultimaFecha(_, _), _)), not(usaAlguno([findall, setof, bagof, aggregate_all], ultimaFecha(_, _), [ultimaFecha/2])).
+          test(no_usa_listas_ni_predicados_de_listas) :- once(clause(ultimaFecha(_, _), _)), not(usaAlguno(['[|]', max_list, min_list, max_member, min_member, member, memberchk, length, last, nth0, nth1, msort, sort, predsort, sum_list, sumlist, list_to_set, reverse, append, maplist, foldl, include, exclude], ultimaFecha(_, _), [ultimaFecha/2])).
+
+          % Para las dos pruebas anteriores: busca un término con alguno de esos nombres en las
+          % cláusulas del predicado (cabeza y cuerpo) y en las de los predicados propios que llama.
+          usaAlguno(Nombres, Cabeza, Vistos) :-
+            catch(clause(Cabeza, Cuerpo), _, fail),
+            sub_term(Termino, Cabeza-Cuerpo),
+            compound(Termino),
+            functor(Termino, Nombre, Aridad),
+            ( memberchk(Nombre, Nombres)
+            ; not(memberchk(Nombre/Aridad, Vistos)),
+              functor(Otro, Nombre, Aridad),
+              predicate_property(Otro, number_of_clauses(_)),
+              not((predicate_property(Otro, imported_from(Modulo)), Modulo \== user)),
+              usaAlguno(Nombres, Otro, [Nombre/Aridad | Vistos])
+            ).
+        solution: |
+          ultimaFecha(Materia, Fecha) :-
+            fecha(Materia, Fecha),
+            not((fecha(Materia, OtraFecha), OtraFecha > Fecha)).
+        explanation: |
+          La última fecha de una materia es **una de sus fechas para la que no existe otra
+          posterior**. `fecha(Materia, Fecha)` es el generador: liga los dos argumentos con un caso
+          concreto, y recién entonces el `not` verifica que no haya otra fecha mayor de la misma
+          materia (`OtraFecha` queda libre a propósito: es lo que el `not` busca). Como cada
+          materia tiene una sola fecha que cumple eso, hay una respuesta por materia.
+
+          También vale `forall(fecha(Materia, OtraFecha), OtraFecha =< Fecha)` después del mismo
+          generador. Sin el generador, ni el `not` ni el `forall` ligan nada: `ultimaFecha(M, F)` da
+          error de instanciación, `ultimaFecha(M, 25)` da `true` sin ligar `M`, y
+          `ultimaFecha(fisicaII, 30)` da `true` para un día sin final. Y con `>=` en lugar de `>`
+          dentro del `not`, la propia fecha cuenta como «otra», y el predicado falla siempre.
+
+      - name: "Declaratividad"
+        description: |
+          **2 (comparación).** Compará la solución dada, con `findall` y `max_list`, con la tuya, sin
+          listas, en términos de **declaratividad**. ¿Cuál es más declarativa y por qué?
+        points: 0.4
+        choices:
+          - &c2b "La versión sin listas es más declarativa: dice qué propiedad cumple la última fecha, sin decir cómo encontrarla."
+          - option: "La versión con findall es más declarativa, porque delega el cálculo en predicados ya hechos (findall y max_list) y queda más corta."
+            why: |
+              Usar predicados de biblioteca es abstracción, y la longitud no mide la
+              declaratividad. La versión con `findall` sigue describiendo un **procedimiento**:
+              armar una estructura intermedia (la lista) y después recorrerla para buscar el máximo.
+              La otra dice directamente qué es la última fecha.
+          - option: "La versión sin listas es más declarativa porque es inversible: cuanto más inversible es un predicado, más declarativo es."
+            why: |
+              Son dos conceptos distintos. La inversibilidad dice para qué argumentos libres
+              funciona un predicado; la declaratividad, cuánto se enfoca en el **qué** y no en el
+              **cómo**. A la versión con `findall` se le puede agregar un generador para que sea
+              inversible, y sigue describiendo el mismo procedimiento con la lista.
+          - option: "Son igual de declarativas: las dos están escritas en Prolog, que es un lenguaje declarativo, y el motor resuelve las dos de la misma manera."
+            why: |
+              La declaratividad no es todo o nada, ni la da el lenguaje: es una cualidad de cada
+              solución. En un mismo lenguaje hay soluciones más declarativas (que dicen qué es lo que
+              se busca) y menos declarativas (que detallan los pasos para calcularlo).
+        answer: *c2b
+        explanation: |
+          Una solución es más declarativa cuanto más se acerca a **definir** lo que se busca,
+          dejando el **cómo** al motor. «La última fecha es una fecha de la materia tal que no hay
+          otra posterior» es casi la definición, traducida a Prolog. La versión con listas, en
+          cambio, describe un procedimiento (juntar los días en una lista intermedia y después
+          buscar su máximo) y además depende de esa estructura intermedia. La inversibilidad es otra ventaja de la versión sin listas, pero
+          es un concepto distinto.
+
+      - name: "Consulta con forall"
+        description: |
+          **3a.** Suponiendo que `ultimaFecha/2` ya se corrigió como se pidió (sin listas e
+          inversible), ¿qué significa esta consulta y qué responde Prolog?
+
+          ```prolog
+          ?- forall(anotado(_, paradigmas, Fecha), ultimaFecha(paradigmas, Fecha)).
+          ```
+        points: 0.45
+        choices:
+          - option: "Pregunta en qué fecha se anotaron todos los alumnos de paradigmas, y responde Fecha = 25, la fecha de las tres inscripciones."
+            why: |
+              `forall` no liga variables: solo responde si se cumple o no. `Fecha` es interna al
+              `forall` (la va ligando el generador, inscripción por inscripción, y la suelta). La
+              respuesta es un `true` sin ligar nada.
+          - option: "Pregunta si alguno de los anotados a paradigmas se anotó en su última fecha, y responde true, porque ana lo hizo el 25."
+            why: |
+              El resultado es el mismo, pero el significado no: `forall(Antecedente, Consecuente)`
+              es universal, «para todo anotado a paradigmas, su fecha es la última». Si beto se
+              hubiera anotado el 18, esta consulta daría `false`, aunque ana y camilo estén
+              anotados el 25.
+          - option: "Responde true tres veces, una por cada alumno anotado a paradigmas, porque forall recorre las tres inscripciones."
+            why: |
+              `forall` es una sola consulta que recorre todos los casos del generador y responde
+              una vez: `true` si todos cumplen, `false` si alguno no. No da una respuesta por
+              caso.
+          - option: "Responde false, porque ana también está anotada al final de fisicaII del 9, que no es la última fecha de paradigmas."
+            why: |
+              El generador del `forall` es `anotado(_, paradigmas, Fecha)`: solo recorre las
+              inscripciones a paradigmas. La de ana a fisicaII no entra en el recorrido.
+          - &c3a "Pregunta si todos los anotados a paradigmas eligieron su última fecha, y responde true, sin ligar nada."
+        answer: *c3a
+        explanation: |
+          `forall(anotado(_, paradigmas, Fecha), ultimaFecha(paradigmas, Fecha))` se lee: «para toda
+          inscripción a un final de paradigmas, su fecha es la última de paradigmas». Las tres
+          inscripciones (ana, beto y camilo) son del 25 y `ultimaFecha(paradigmas, 25)` se cumple,
+          así que responde `true`. Como `forall` no liga variables, no hay nada más que mostrar.
+
+      - name: "Consulta con dos anotados"
+        description: |
+          **3b.** Con `ultimaFecha/2` ya corregido, ¿qué significa esta consulta y qué soluciones
+          genera Prolog?
+
+          ```prolog
+          ?- anotado(Alumno1, Materia, Fecha), anotado(Alumno2, Materia, Fecha), Alumno1 \= Alumno2.
+          ```
+        points: 0.45
+        choices:
+          - option: "Busca pares de alumnos distintos anotados al mismo final, y da 3 soluciones: ana y beto, ana y camilo, y beto y camilo."
+            why: |
+              Prolog no sabe que el orden del par no importa. Cada par sale dos veces: con
+              `Alumno1 = ana` encuentra a beto como `Alumno2`, y más adelante, con
+              `Alumno1 = beto`, encuentra a ana. Son 6 soluciones.
+          - option: "Da 9 soluciones: los 6 pares de alumnos distintos de paradigmas y además cada alumno de paradigmas consigo mismo."
+            why: |
+              La desigualdad del final descarta justamente los casos en que los dos son el mismo
+              alumno. Cuando se prueba, los dos ya están ligados (por los `anotado` anteriores), así
+              que compara bien: `ana \= ana` falla.
+          - &c3b "Busca pares de alumnos distintos anotados al mismo final, y da 6 soluciones: los pares del 25 de paradigmas, en los dos órdenes."
+          - option: "No da soluciones: Alumno1 \\= Alumno2 siempre falla, porque dos variables unifican entre sí, y con eso falla la consulta entera."
+            why: |
+              Eso pasaría si la desigualdad fuera lo primero de la consulta, con `Alumno1` y
+              `Alumno2` todavía libres. Acá llega al final, cuando los dos `anotado` ya ligaron a los
+              dos alumnos, y compara valores concretos.
+        answer: *c3b
+        explanation: |
+          Busca pares de alumnos distintos anotados al mismo final (misma materia y mismo día). El
+          primer `anotado` genera una inscripción; el segundo busca otra a la misma materia y el
+          mismo día; la desigualdad descarta que sea el mismo alumno. Las inscripciones a
+          paradigmas del 25 son tres, así que hay 3 × 2 = 6 pares ordenados: ana-beto, ana-camilo,
+          beto-ana, beto-camilo, camilo-ana y camilo-beto. La de ana a fisicaII del 9 solo se
+          encuentra a sí misma, y se descarta. Para no repetir cada par, se puede pedir un orden,
+          por ejemplo `Alumno1 @< Alumno2` en lugar de la desigualdad.

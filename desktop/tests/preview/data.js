@@ -1,4 +1,1119 @@
 const sample = {
+  "exam": {
+    "assessed": {
+      "attempt": 1,
+      "auto": false,
+      "deadline": 1799913660,
+      "exam": {
+        "based_on": "Final de prueba",
+        "id": 99,
+        "minutes": 1,
+        "name": "Simulacro de prueba"
+      },
+      "graded_at": 1799913680,
+      "outcome": {
+        "auto": 716,
+        "definitive": true,
+        "max": 1000,
+        "obtained": 766,
+        "parts": [
+          {
+            "max": 300,
+            "name": "Funcional",
+            "obtained": 300,
+            "paradigm": "funcional",
+            "pending": 0
+          },
+          {
+            "max": 350,
+            "name": "Lógico",
+            "obtained": 250,
+            "paradigm": "logico",
+            "pending": 0
+          },
+          {
+            "max": 350,
+            "name": "Objetos",
+            "obtained": 216,
+            "paradigm": "objetos",
+            "pending": 0
+          }
+        ],
+        "pending": 0,
+        "reasons": [],
+        "self": 50,
+        "self_max": 100,
+        "state": "passed"
+      },
+      "parts": [
+        {
+          "context": "<p>Una veterinaria registra a sus pacientes:</p>\n<pre><code class=\"language-haskell\">data Mascota = Mascota { nombre :: String, edad :: Int } deriving (Show, Eq)\n</code></pre>\n",
+          "items": [
+            {
+              "answer": "Una función de orden superior",
+              "answers": [],
+              "choices": [
+                {
+                  "option": "Una función de orden superior",
+                  "why": ""
+                },
+                {
+                  "option": "Un tipo de dato",
+                  "why": "<p><code>map</code> recibe una función por parámetro: es una función, y de orden superior.</p>\n"
+                },
+                {
+                  "option": "Una lista",
+                  "why": "<p><code>map</code> devuelve una lista, pero ella misma es una función.</p>\n"
+                }
+              ],
+              "content": "Una función de orden superior",
+              "description": "<p>¿Qué es <code>map</code>?</p>\n",
+              "earned": 100,
+              "expected": [],
+              "explanation": "",
+              "id": 9901,
+              "kind": "choice",
+              "language": null,
+              "marks": null,
+              "model": "",
+              "name": "Orden superior",
+              "note": "",
+              "number": 1,
+              "points": 100,
+              "result": {
+                "status": "passed"
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "edades = map edad",
+              "description": "<p>Definí <code>edades :: [Mascota] -&gt; [Int]</code>, que da la edad de cada mascota, en el mismo orden.</p>\n",
+              "earned": 200,
+              "expected": [],
+              "explanation": "",
+              "id": 9902,
+              "kind": "code",
+              "language": "haskell",
+              "marks": null,
+              "model": "",
+              "name": "Edades",
+              "note": "",
+              "number": 2,
+              "points": 200,
+              "result": {
+                "out": "",
+                "status": "passed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades sin mascotas no hay edades"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades da la edad de cada mascota en orden"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades repite las edades iguales"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "edades :: [Mascota] -> [Int]\nedades = map edad\n",
+              "state": "graded"
+            }
+          ],
+          "max": 300,
+          "paradigm": "funcional",
+          "title": "Parte A · Funcional"
+        },
+        {
+          "context": "<pre><code class=\"language-prolog\">progenitor(homero, bart).\nprogenitor(homero, lisa).\nprogenitor(abe, homero).\n</code></pre>\n",
+          "items": [
+            {
+              "answer": "",
+              "answers": [
+                "`progenitor/2`",
+                "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`"
+              ],
+              "choices": [
+                {
+                  "option": "`progenitor/2`",
+                  "why": "<p>Son hechos: ligan cualquier argumento.</p>\n"
+                },
+                {
+                  "option": "`mayor(X, Y) :- X > Y.`",
+                  "why": "<p><code>&gt;</code> necesita los dos valores ligados: no genera.</p>\n"
+                },
+                {
+                  "option": "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`",
+                  "why": "<p><code>progenitor/2</code> liga a los tres antes de comparar.</p>\n"
+                }
+              ],
+              "content": "0:1",
+              "description": "<p>Marcá los predicados que son inversibles en todos sus argumentos.</p>\n",
+              "earned": 0,
+              "expected": [
+                0,
+                2
+              ],
+              "explanation": "",
+              "id": 9903,
+              "kind": "multiple",
+              "language": null,
+              "marks": null,
+              "model": "",
+              "name": "Inversibilidad",
+              "note": "",
+              "number": 3,
+              "points": 100,
+              "result": {
+                "status": "failed"
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "abuelo(A, N) :- progenitor(A, P), progenitor(P, N).",
+              "description": "<p>Definí <code>abuelo/2</code>, que relaciona a un abuelo con su nieto. Tiene que ser inversible.</p>\n",
+              "earned": 250,
+              "expected": [],
+              "explanation": "",
+              "id": 9904,
+              "kind": "code",
+              "language": "prolog",
+              "marks": null,
+              "model": "",
+              "name": "Abuelo",
+              "note": "",
+              "number": 4,
+              "points": 250,
+              "result": {
+                "out": "",
+                "status": "passed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "abe_es_abuelo_de_bart"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "nietos_de_abe"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "abuelos_de_lisa"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "homero_no_es_abuelo"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "abuelo(Abuelo, Nieto) :- progenitor(Abuelo, Padre), progenitor(Padre, Nieto).\n",
+              "state": "graded"
+            }
+          ],
+          "max": 350,
+          "paradigm": "logico",
+          "title": "Parte B · Lógico"
+        },
+        {
+          "context": "",
+          "items": [
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "object pepita {\n  var energia = 100\n  method energia() = energia\n  method volar(km) { energia = energia - 10 }\n}",
+              "description": "<p>Definí el objeto <code>pepita</code>, que arranca con 100 de energía: <code>energia()</code> la informa y\n<code>volar(kilometros)</code> gasta un punto por kilómetro.</p>\n",
+              "earned": 166,
+              "expected": [],
+              "explanation": "",
+              "id": 9905,
+              "kind": "code",
+              "language": "wollok",
+              "marks": null,
+              "model": "",
+              "name": "Pepita",
+              "note": "",
+              "number": 5,
+              "points": 250,
+              "result": {
+                "out": "",
+                "status": "failed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "pepita arranca con 100 de energía"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "pepita volar gasta un punto por kilómetro"
+                  },
+                  {
+                    "result": "Expected <85> but found <80>",
+                    "status": "failed",
+                    "title": "pepita los vuelos se acumulan"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "object pepita {\n  var energia = 100\n  method energia() = energia\n  method volar(kilometros) { energia = energia - kilometros }\n}\n",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "",
+              "description": "<p>Hacé el diagrama de objetos de <code>pepita</code> después de volar 10 kilómetros.</p>\n",
+              "earned": 0,
+              "expected": [],
+              "explanation": "",
+              "id": 9906,
+              "kind": "open",
+              "language": null,
+              "marks": [
+                true,
+                false
+              ],
+              "model": "<p><code>pepita</code> → <code>energia</code> → <code>90</code></p>\n",
+              "name": "Diagrama",
+              "note": "pepita -> energia -> 90",
+              "number": 6,
+              "points": 0,
+              "result": {
+                "status": "self"
+              },
+              "rubric": [
+                "Está `pepita` con su referencia `energia`",
+                "`energia` apunta a 90"
+              ],
+              "self_points": 100,
+              "self_score": 50,
+              "solution": "",
+              "state": "graded"
+            }
+          ],
+          "max": 350,
+          "paradigm": "objetos",
+          "title": "Parte C · Objetos"
+        }
+      ],
+      "started_at": 1799913600,
+      "submitted_at": 1799913650
+    },
+    "compile": {
+      "error": {
+        "compiles": false,
+        "out": "Línea 2, columna 11:\n    Couldn't match expected type ‘Int’ with actual type ‘Bool’"
+      },
+      "ok": {
+        "compiles": true,
+        "out": ""
+      }
+    },
+    "list": {
+      "exams": [
+        {
+          "based_on": "Final de prueba",
+          "description": "<p>Un simulacro corto para probar la interfaz: una consigna de cada tipo en cada parte.</p>\n",
+          "id": 99,
+          "items": 6,
+          "languages": [
+            "haskell",
+            "prolog",
+            "wollok"
+          ],
+          "minutes": 1,
+          "name": "Simulacro de prueba",
+          "parts": [
+            {
+              "items": 2,
+              "max": 300,
+              "paradigm": "funcional",
+              "self_points": 0,
+              "title": "Parte A · Funcional"
+            },
+            {
+              "items": 2,
+              "max": 350,
+              "paradigm": "logico",
+              "self_points": 0,
+              "title": "Parte B · Lógico"
+            },
+            {
+              "items": 2,
+              "max": 350,
+              "paradigm": "objetos",
+              "self_points": 100,
+              "title": "Parte C · Objetos"
+            }
+          ],
+          "self_points": 100
+        },
+        {
+          "based_on": "Final 17/02/2024",
+          "description": "<p>Reproduce el final del <strong>17/02/2024</strong>, con sus tres partes en el orden de la mesa:</p>\n<ul>\n<li><strong>Parte A · Funcional</strong>: problemas y habilidades.</li>\n<li><strong>Parte B · Lógico</strong>: personas y cosas valiosas.</li>\n<li><strong>Parte C · Objetos</strong>: películas que rompen estereotipos.</li>\n</ul>\n<p><strong>Condiciones de aprobación</strong> (las del final): para aprobar es necesario, simultáneamente,\ncompletar el 60 % del examen y obtener al menos la mitad de los puntos en cada paradigma. En todas\ntus respuestas sé puntual: no pierdas el foco de lo que se pregunta. Respuestas en exceso generales\nson tan malas como respuestas incompletas.</p>\n<p>Cómo se corrige acá:</p>\n<ul>\n<li>Las preguntas de opción se corrigen al entregar. En un verdadero o falso, el veredicto correcto\ncon una justificación equivocada vale 0: la consigna pide justificar conceptualmente.</li>\n<li>El código se corre con pruebas ocultas recién al entregar, y vale según la proporción de pruebas\nque pasan. Mientras tanto, «Verificar que compila» te dice si compila, sin mostrar las pruebas.</li>\n<li>Lo que no se corrige solo (los conceptos de tu solución, el diseño y el diagrama) lo autoevaluás\nen la revisión, con una rúbrica y una respuesta modelo. Durante el examen, escribilo en la nota\nde la consigna.</li>\n</ul>\n",
+          "id": 91,
+          "items": 11,
+          "languages": [
+            "haskell",
+            "prolog",
+            "wollok"
+          ],
+          "minutes": 150,
+          "name": "Simulacro 1",
+          "parts": [
+            {
+              "items": 3,
+              "max": 300,
+              "paradigm": "funcional",
+              "self_points": 50,
+              "title": "Parte A · Funcional"
+            },
+            {
+              "items": 3,
+              "max": 300,
+              "paradigm": "logico",
+              "self_points": 0,
+              "title": "Parte B · Lógico"
+            },
+            {
+              "items": 5,
+              "max": 400,
+              "paradigm": "objetos",
+              "self_points": 150,
+              "title": "Parte C · Objetos"
+            }
+          ],
+          "self_points": 200
+        },
+        {
+          "based_on": "Final 16/12/2023",
+          "description": "<p>Reproduce el final del 16/12/2023, con sus tres partes en el orden de ese final:</p>\n<ul>\n<li><strong>Parte A · Funcional</strong>: un cóctel para un grupo de personas, a partir de dos funciones dadas,\ny los conceptos que usa tu solución.</li>\n<li><strong>Parte B · Lógico</strong>: completar de dos maneras un predicado misterioso, con sus consultas y\nnombres más expresivos.</li>\n<li><strong>Parte C · Objetos</strong>: refactorizar una radio que decide según su estilo, y los conceptos del\ncambio.</li>\n</ul>\n<p><strong>Condiciones de aprobación</strong>, como en la mesa: completar el 60 % del examen y obtener al menos la\nmitad de los puntos en cada paradigma. En todas tus respuestas sé puntual, no pierdas el foco de lo\nque se pregunta: las respuestas demasiado generales son tan malas como las incompletas.</p>\n",
+          "id": 92,
+          "items": 8,
+          "languages": [
+            "haskell",
+            "prolog",
+            "wollok"
+          ],
+          "minutes": 150,
+          "name": "Simulacro 2",
+          "parts": [
+            {
+              "items": 2,
+              "max": 300,
+              "paradigm": "funcional",
+              "self_points": 75,
+              "title": "Parte A · Funcional"
+            },
+            {
+              "items": 4,
+              "max": 300,
+              "paradigm": "logico",
+              "self_points": 0,
+              "title": "Parte B · Lógico"
+            },
+            {
+              "items": 2,
+              "max": 400,
+              "paradigm": "objetos",
+              "self_points": 0,
+              "title": "Parte C · Objetos"
+            }
+          ],
+          "self_points": 75
+        },
+        {
+          "based_on": "Final 14/12/2019",
+          "description": "<p>Reproduce el final del 14/12/2019, con sus tres partes en el mismo orden: <strong>lógico</strong> (el stock\nde una fábrica de muebles), <strong>funcional</strong> (una función con una lambda: qué hace, cómo escribirla\nmejor, listas infinitas y tipos) y <strong>objetos</strong> (un taller de confección de ropa: análisis de un\ndiseño dado y una solución superadora con su diagrama).</p>\n<p>Para aprobar hace falta, a la vez, el 60 % del examen y al menos la mitad de los puntos de cada\nparadigma. Como decía el enunciado: <em>«En todas tus respuestas sé puntual, no pierdas el foco de\nlo que se pregunta. Respuestas en exceso generales son tan malas como respuestas incompletas»</em>.</p>\n<p>Las consignas de código se corrigen al entregar, con pruebas ocultas: respetá los nombres y el\norden de los argumentos que pide cada una. Lo que no se puede corregir solo (la expresividad de\ntu versión de la función, el diseño de tu solución superadora y el diagrama) se autoevalúa en la\nrevisión, con una rúbrica.</p>\n",
+          "id": 93,
+          "items": 18,
+          "languages": [
+            "prolog",
+            "haskell",
+            "wollok"
+          ],
+          "minutes": 150,
+          "name": "Simulacro 3",
+          "parts": [
+            {
+              "items": 6,
+              "max": 350,
+              "paradigm": "logico",
+              "self_points": 0,
+              "title": "Parte A · Lógico"
+            },
+            {
+              "items": 6,
+              "max": 300,
+              "paradigm": "funcional",
+              "self_points": 70,
+              "title": "Parte B · Funcional"
+            },
+            {
+              "items": 6,
+              "max": 350,
+              "paradigm": "objetos",
+              "self_points": 120,
+              "title": "Parte C · Objetos"
+            }
+          ],
+          "self_points": 190
+        },
+        {
+          "based_on": "Final 10/02/2018",
+          "description": "<p>Un granjero alimenta a sus caballos y a sus chanchos. La Parte A discute el diseño en objetos y\npide mejorarlo; la Parte B analiza una traducción a Prolog del mismo problema y pide arreglarla; la\nParte C trabaja sobre una función de Haskell: su tipo, su expresividad y su evaluación con listas\ninfinitas.</p>\n<p>Para aprobar hace falta, a la vez, el 60 % del examen y al menos la mitad de los puntos de cada\nparadigma. En los verdadero o falso, cada opción trae su justificación: el veredicto correcto con\nuna justificación equivocada no suma, como en la mesa.</p>\n",
+          "id": 94,
+          "items": 14,
+          "languages": [
+            "wollok",
+            "prolog"
+          ],
+          "minutes": 150,
+          "name": "Simulacro 4",
+          "parts": [
+            {
+              "items": 5,
+              "max": 340,
+              "paradigm": "objetos",
+              "self_points": 0,
+              "title": "Parte A · Objetos"
+            },
+            {
+              "items": 4,
+              "max": 330,
+              "paradigm": "logico",
+              "self_points": 50,
+              "title": "Parte B · Lógico"
+            },
+            {
+              "items": 5,
+              "max": 330,
+              "paradigm": "funcional",
+              "self_points": 60,
+              "title": "Parte C · Funcional"
+            }
+          ],
+          "self_points": 110
+        },
+        {
+          "based_on": "Final 23/02/2019",
+          "description": "<p>Reproduce el final del 23/02/2019, con sus tres partes en el orden original:</p>\n<ul>\n<li><strong>Parte A · Objetos</strong>: el sistema de ventas de una empresa de venta online. Cuatro afirmaciones\npara responder V o F con su justificación, y una solución superadora, con código y diagrama de\nclases.</li>\n<li><strong>Parte B · Funcional</strong>: futbolistas en Haskell. Qué pasa en tres consolas, una consulta con\ncomposición y el tipo de tres expresiones.</li>\n<li><strong>Parte C · Lógico</strong>: inscripciones a mesas de final en Prolog. Qué responde una consulta,\nreescribir un predicado y qué significan otras dos consultas.</li>\n</ul>\n<p>Para aprobar hace falta, a la vez, completar el 60 % del examen y tener al menos la mitad de los\npuntos de cada paradigma. Como avisa el final: sé puntual y no pierdas el foco de lo que se\npregunta. Una respuesta demasiado general es tan mala como una incompleta.</p>\n<p>El código de objetos está en la sintaxis actual de Wollok (el original también lo daba en\nSmalltalk).</p>\n",
+          "id": 95,
+          "items": 18,
+          "languages": [
+            "wollok",
+            "haskell",
+            "prolog"
+          ],
+          "minutes": 150,
+          "name": "Simulacro 5",
+          "parts": [
+            {
+              "items": 6,
+              "max": 400,
+              "paradigm": "objetos",
+              "self_points": 50,
+              "title": "Parte A · Objetos"
+            },
+            {
+              "items": 7,
+              "max": 300,
+              "paradigm": "funcional",
+              "self_points": 20,
+              "title": "Parte B · Funcional"
+            },
+            {
+              "items": 5,
+              "max": 300,
+              "paradigm": "logico",
+              "self_points": 20,
+              "title": "Parte C · Lógico"
+            }
+          ],
+          "self_points": 90
+        }
+      ],
+      "history": [
+        {
+          "attempt": 1,
+          "auto": false,
+          "based_on": "Final de prueba",
+          "exam": 99,
+          "graded_at": 1799913680,
+          "name": "Simulacro de prueba",
+          "outcome": {
+            "auto": 716,
+            "definitive": true,
+            "max": 1000,
+            "obtained": 766,
+            "parts": [
+              {
+                "max": 300,
+                "name": "Funcional",
+                "obtained": 300,
+                "paradigm": "funcional",
+                "pending": 0
+              },
+              {
+                "max": 350,
+                "name": "Lógico",
+                "obtained": 250,
+                "paradigm": "logico",
+                "pending": 0
+              },
+              {
+                "max": 350,
+                "name": "Objetos",
+                "obtained": 216,
+                "paradigm": "objetos",
+                "pending": 0
+              }
+            ],
+            "pending": 0,
+            "reasons": [],
+            "self": 50,
+            "self_max": 100,
+            "state": "passed"
+          },
+          "started_at": 1799913600,
+          "submitted_at": 1799913650
+        }
+      ],
+      "now": 1800000000
+    },
+    "result": {
+      "attempt": 1,
+      "auto": false,
+      "deadline": 1799913660,
+      "exam": {
+        "based_on": "Final de prueba",
+        "id": 99,
+        "minutes": 1,
+        "name": "Simulacro de prueba"
+      },
+      "graded_at": 1799913680,
+      "outcome": {
+        "auto": 716,
+        "definitive": false,
+        "max": 1000,
+        "obtained": 716,
+        "parts": [
+          {
+            "max": 300,
+            "name": "Funcional",
+            "obtained": 300,
+            "paradigm": "funcional",
+            "pending": 0
+          },
+          {
+            "max": 350,
+            "name": "Lógico",
+            "obtained": 250,
+            "paradigm": "logico",
+            "pending": 0
+          },
+          {
+            "max": 350,
+            "name": "Objetos",
+            "obtained": 166,
+            "paradigm": "objetos",
+            "pending": 100
+          }
+        ],
+        "pending": 100,
+        "reasons": [
+          "Objetos 1,66/3,50: menos de la mitad"
+        ],
+        "self": 0,
+        "self_max": 100,
+        "state": "provisional"
+      },
+      "parts": [
+        {
+          "context": "<p>Una veterinaria registra a sus pacientes:</p>\n<pre><code class=\"language-haskell\">data Mascota = Mascota { nombre :: String, edad :: Int } deriving (Show, Eq)\n</code></pre>\n",
+          "items": [
+            {
+              "answer": "Una función de orden superior",
+              "answers": [],
+              "choices": [
+                {
+                  "option": "Una función de orden superior",
+                  "why": ""
+                },
+                {
+                  "option": "Un tipo de dato",
+                  "why": "<p><code>map</code> recibe una función por parámetro: es una función, y de orden superior.</p>\n"
+                },
+                {
+                  "option": "Una lista",
+                  "why": "<p><code>map</code> devuelve una lista, pero ella misma es una función.</p>\n"
+                }
+              ],
+              "content": "Una función de orden superior",
+              "description": "<p>¿Qué es <code>map</code>?</p>\n",
+              "earned": 100,
+              "expected": [],
+              "explanation": "",
+              "id": 9901,
+              "kind": "choice",
+              "language": null,
+              "marks": null,
+              "model": "",
+              "name": "Orden superior",
+              "note": "",
+              "number": 1,
+              "points": 100,
+              "result": {
+                "status": "passed"
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "edades = map edad",
+              "description": "<p>Definí <code>edades :: [Mascota] -&gt; [Int]</code>, que da la edad de cada mascota, en el mismo orden.</p>\n",
+              "earned": 200,
+              "expected": [],
+              "explanation": "",
+              "id": 9902,
+              "kind": "code",
+              "language": "haskell",
+              "marks": null,
+              "model": "",
+              "name": "Edades",
+              "note": "",
+              "number": 2,
+              "points": 200,
+              "result": {
+                "out": "",
+                "status": "passed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades sin mascotas no hay edades"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades da la edad de cada mascota en orden"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "edades repite las edades iguales"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "edades :: [Mascota] -> [Int]\nedades = map edad\n",
+              "state": "graded"
+            }
+          ],
+          "max": 300,
+          "paradigm": "funcional",
+          "title": "Parte A · Funcional"
+        },
+        {
+          "context": "<pre><code class=\"language-prolog\">progenitor(homero, bart).\nprogenitor(homero, lisa).\nprogenitor(abe, homero).\n</code></pre>\n",
+          "items": [
+            {
+              "answer": "",
+              "answers": [
+                "`progenitor/2`",
+                "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`"
+              ],
+              "choices": [
+                {
+                  "option": "`progenitor/2`",
+                  "why": "<p>Son hechos: ligan cualquier argumento.</p>\n"
+                },
+                {
+                  "option": "`mayor(X, Y) :- X > Y.`",
+                  "why": "<p><code>&gt;</code> necesita los dos valores ligados: no genera.</p>\n"
+                },
+                {
+                  "option": "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`",
+                  "why": "<p><code>progenitor/2</code> liga a los tres antes de comparar.</p>\n"
+                }
+              ],
+              "content": "0:1",
+              "description": "<p>Marcá los predicados que son inversibles en todos sus argumentos.</p>\n",
+              "earned": 0,
+              "expected": [
+                0,
+                2
+              ],
+              "explanation": "",
+              "id": 9903,
+              "kind": "multiple",
+              "language": null,
+              "marks": null,
+              "model": "",
+              "name": "Inversibilidad",
+              "note": "",
+              "number": 3,
+              "points": 100,
+              "result": {
+                "status": "failed"
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "abuelo(A, N) :- progenitor(A, P), progenitor(P, N).",
+              "description": "<p>Definí <code>abuelo/2</code>, que relaciona a un abuelo con su nieto. Tiene que ser inversible.</p>\n",
+              "earned": 250,
+              "expected": [],
+              "explanation": "",
+              "id": 9904,
+              "kind": "code",
+              "language": "prolog",
+              "marks": null,
+              "model": "",
+              "name": "Abuelo",
+              "note": "",
+              "number": 4,
+              "points": 250,
+              "result": {
+                "out": "",
+                "status": "passed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "abe_es_abuelo_de_bart"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "nietos_de_abe"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "abuelos_de_lisa"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "homero_no_es_abuelo"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "abuelo(Abuelo, Nieto) :- progenitor(Abuelo, Padre), progenitor(Padre, Nieto).\n",
+              "state": "graded"
+            }
+          ],
+          "max": 350,
+          "paradigm": "logico",
+          "title": "Parte B · Lógico"
+        },
+        {
+          "context": "",
+          "items": [
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "object pepita {\n  var energia = 100\n  method energia() = energia\n  method volar(km) { energia = energia - 10 }\n}",
+              "description": "<p>Definí el objeto <code>pepita</code>, que arranca con 100 de energía: <code>energia()</code> la informa y\n<code>volar(kilometros)</code> gasta un punto por kilómetro.</p>\n",
+              "earned": 166,
+              "expected": [],
+              "explanation": "",
+              "id": 9905,
+              "kind": "code",
+              "language": "wollok",
+              "marks": null,
+              "model": "",
+              "name": "Pepita",
+              "note": "",
+              "number": 5,
+              "points": 250,
+              "result": {
+                "out": "",
+                "status": "failed",
+                "tests": [
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "pepita arranca con 100 de energía"
+                  },
+                  {
+                    "result": "",
+                    "status": "passed",
+                    "title": "pepita volar gasta un punto por kilómetro"
+                  },
+                  {
+                    "result": "Expected <85> but found <80>",
+                    "status": "failed",
+                    "title": "pepita los vuelos se acumulan"
+                  }
+                ]
+              },
+              "rubric": [],
+              "self_points": 0,
+              "self_score": null,
+              "solution": "object pepita {\n  var energia = 100\n  method energia() = energia\n  method volar(kilometros) { energia = energia - kilometros }\n}\n",
+              "state": "graded"
+            },
+            {
+              "answer": "",
+              "answers": [],
+              "choices": [],
+              "content": "",
+              "description": "<p>Hacé el diagrama de objetos de <code>pepita</code> después de volar 10 kilómetros.</p>\n",
+              "earned": 0,
+              "expected": [],
+              "explanation": "",
+              "id": 9906,
+              "kind": "open",
+              "language": null,
+              "marks": null,
+              "model": "<p><code>pepita</code> → <code>energia</code> → <code>90</code></p>\n",
+              "name": "Diagrama",
+              "note": "pepita -> energia -> 90",
+              "number": 6,
+              "points": 0,
+              "result": {
+                "status": "self"
+              },
+              "rubric": [
+                "Está `pepita` con su referencia `energia`",
+                "`energia` apunta a 90"
+              ],
+              "self_points": 100,
+              "self_score": null,
+              "solution": "",
+              "state": "graded"
+            }
+          ],
+          "max": 350,
+          "paradigm": "objetos",
+          "title": "Parte C · Objetos"
+        }
+      ],
+      "started_at": 1799913600,
+      "submitted_at": 1799913650
+    },
+    "status": {
+      "closed": [],
+      "current": {
+        "answered": [
+          9901
+        ],
+        "attempt": 2,
+        "auto": false,
+        "deadline": 1800000040,
+        "exam": {
+          "based_on": "Final de prueba",
+          "id": 99,
+          "minutes": 1,
+          "name": "Simulacro de prueba"
+        },
+        "grace": 30,
+        "items": 6,
+        "now": 1800000000,
+        "progress": {
+          "done": 0,
+          "errors": [],
+          "failed": [],
+          "total": 0
+        },
+        "started_at": 1799999980,
+        "state": "in_progress",
+        "submitted_at": null
+      },
+      "now": 1800000000
+    },
+    "view": {
+      "attempt": 2,
+      "deadline": 1800000040,
+      "exam": {
+        "based_on": "Final de prueba",
+        "description": "<p>Un simulacro corto para probar la interfaz: una consigna de cada tipo en cada parte.</p>\n",
+        "id": 99,
+        "minutes": 1,
+        "name": "Simulacro de prueba"
+      },
+      "grace": 30,
+      "now": 1800000000,
+      "parts": [
+        {
+          "context": "<p>Una veterinaria registra a sus pacientes:</p>\n<pre><code class=\"language-haskell\">data Mascota = Mascota { nombre :: String, edad :: Int } deriving (Show, Eq)\n</code></pre>\n",
+          "items": [
+            {
+              "choices": [
+                "Una función de orden superior",
+                "Un tipo de dato",
+                "Una lista"
+              ],
+              "description": "<p>¿Qué es <code>map</code>?</p>\n",
+              "id": 9901,
+              "initial": "",
+              "kind": "choice",
+              "language": null,
+              "name": "Orden superior",
+              "note": false,
+              "number": 1,
+              "points": 100,
+              "saved": {
+                "content": "Una función de orden superior",
+                "note": "",
+                "saved_at": 1799999990
+              },
+              "self_points": 0
+            },
+            {
+              "choices": [],
+              "description": "<p>Definí <code>edades :: [Mascota] -&gt; [Int]</code>, que da la edad de cada mascota, en el mismo orden.</p>\n",
+              "id": 9902,
+              "initial": "",
+              "kind": "code",
+              "language": "haskell",
+              "name": "Edades",
+              "note": false,
+              "number": 2,
+              "points": 200,
+              "saved": null,
+              "self_points": 0
+            }
+          ],
+          "max": 300,
+          "paradigm": "funcional",
+          "title": "Parte A · Funcional"
+        },
+        {
+          "context": "<pre><code class=\"language-prolog\">progenitor(homero, bart).\nprogenitor(homero, lisa).\nprogenitor(abe, homero).\n</code></pre>\n",
+          "items": [
+            {
+              "choices": [
+                "`progenitor/2`",
+                "`mayor(X, Y) :- X > Y.`",
+                "`hermano(X, Y) :- progenitor(P, X), progenitor(P, Y), X \\= Y.`"
+              ],
+              "description": "<p>Marcá los predicados que son inversibles en todos sus argumentos.</p>\n",
+              "id": 9903,
+              "initial": "",
+              "kind": "multiple",
+              "language": null,
+              "name": "Inversibilidad",
+              "note": false,
+              "number": 3,
+              "points": 100,
+              "saved": null,
+              "self_points": 0
+            },
+            {
+              "choices": [],
+              "description": "<p>Definí <code>abuelo/2</code>, que relaciona a un abuelo con su nieto. Tiene que ser inversible.</p>\n",
+              "id": 9904,
+              "initial": "",
+              "kind": "code",
+              "language": "prolog",
+              "name": "Abuelo",
+              "note": false,
+              "number": 4,
+              "points": 250,
+              "saved": null,
+              "self_points": 0
+            }
+          ],
+          "max": 350,
+          "paradigm": "logico",
+          "title": "Parte B · Lógico"
+        },
+        {
+          "context": "",
+          "items": [
+            {
+              "choices": [],
+              "description": "<p>Definí el objeto <code>pepita</code>, que arranca con 100 de energía: <code>energia()</code> la informa y\n<code>volar(kilometros)</code> gasta un punto por kilómetro.</p>\n",
+              "id": 9905,
+              "initial": "",
+              "kind": "code",
+              "language": "wollok",
+              "name": "Pepita",
+              "note": false,
+              "number": 5,
+              "points": 250,
+              "saved": null,
+              "self_points": 0
+            },
+            {
+              "choices": [],
+              "description": "<p>Hacé el diagrama de objetos de <code>pepita</code> después de volar 10 kilómetros.</p>\n",
+              "id": 9906,
+              "initial": "",
+              "kind": "open",
+              "language": null,
+              "name": "Diagrama",
+              "note": true,
+              "number": 6,
+              "points": 0,
+              "saved": null,
+              "self_points": 100
+            }
+          ],
+          "max": 350,
+          "paradigm": "objetos",
+          "title": "Parte C · Objetos"
+        }
+      ],
+      "started_at": 1799999980
+    }
+  },
   "exercises": {
     "5701": {
       "choices": [],

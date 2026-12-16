@@ -58,6 +58,7 @@ impl Lab {
                 target INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,legacy));",
         )
         .map_err(error)?;
+        crate::exam::init(&user)?;
         let org = content::default_org()?;
         let catalog = catalog::open(None)?;
         let book = catalog::book(&catalog, org, true)?;

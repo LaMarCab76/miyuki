@@ -72,6 +72,7 @@ function showClosing(chapter) {
         <button class="btn primary" data-chapter="${next.id}">Ir a ${escape(next.name)} ${icon('arrow')}</button>
       </div>
     </section>${simulation()}</div>`, [...bookPath(chapter),['Cierre']]);
+  void loadExamList();
 }
 
 function studyBar({guide, chapter, entry}) {

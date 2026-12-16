@@ -63,6 +63,7 @@ async function refreshBook() {
 
 async function launch() {
   useOverview(await invoke('overview'));
+  if (await resumeExam()) return;
   await showLibrary();
   if (catalog.missing) notice('El catálogo anterior no está disponible. Reconectá el volumen o abrí otra copia.');
 }
@@ -75,6 +76,19 @@ async function perform(action, id, resume) {
   try {
     await writes;
     switch (action) {
+      case 'exam-resume': await launch(); break;
+      case 'exam-setup': await showExamSetup(); break;
+      case 'exam-start': await startExam(); break;
+      case 'exam-question': showExamQuestion(id); break;
+      case 'exam-clear': clearExamChoice(); break;
+      case 'exam-confirm': confirmExam(false); break;
+      case 'exam-abandon': confirmExam(true); break;
+      case 'exam-delete': await abandonExam(); break;
+      case 'exam-submit': void deliverExam(activeExam); break;
+      case 'exam-result': await openExamResult(id); break;
+      case 'exam-review': showExamReview(id); break;
+      case 'exam-rubric': showExamReview(id,true); break;
+      case 'exam-assess': await assessExamItem(); break;
       case 'accept':
         await invoke('accept_license');
         legal.accepted = true;
@@ -161,6 +175,7 @@ document.addEventListener('click', event => {
   if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.action === 'theme') chooseTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  else if (d.action === 'exam-compile') void compileExamAnswer();
   else if (d.action === 'dismiss') {
     $('verdict').textContent = '';
     $('result').replaceChildren();

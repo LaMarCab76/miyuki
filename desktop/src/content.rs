@@ -163,7 +163,7 @@ pub struct Expectation {
 }
 /// An option is plain text, or text with `why`: the reasoning that leads to choosing it and
 /// why it does not hold (or, for a correct option of a multiple selection, why it must be marked).
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize, Clone)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Choice {
     Plain(String),

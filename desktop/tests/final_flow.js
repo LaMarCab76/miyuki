@@ -17,8 +17,13 @@
   expectText('.hero .btn.primary','Empezar');
   expectText('.hero .next strong','Funcional · Teoría');
   shelf.click();
+  const expectSimulation = async () => {
+    const button = await waitFor(() => find('.sim-block [data-action=exam-setup]:enabled'));
+    if (!button.textContent.includes('Preparar simulacro')) throw Error('Falta el acceso al simulacro');
+  };
   const chapter = await waitFor(() => find('.book [data-chapter="301"]'));
-  if (!chapter.textContent.includes('Funcional') || !find('.sim-block button:disabled')) throw Error('Índice del final incompleto');
+  if (!chapter.textContent.includes('Funcional')) throw Error('Índice del final incompleto');
+  await expectSimulation();
   expectText('.book .page-title [data-ex="5101"]','Empezar');
   // Funcional: 7 topics (51 to 57), each with its reading and three exercises.
   if (document.querySelectorAll('.chapters .chapter').length !== 4 ||
@@ -108,7 +113,8 @@
   if (!find('.option-wrong input:checked') || !find('.option-right input:not(:checked)')) throw Error('Faltan marcas de multiselección');
   find('[data-action=next]').click();
   await waitFor(() => find('main h1')?.textContent === 'Cierre de Funcional');
-  if (!find('[data-chapter="302"]') || !find('.sim-block button:disabled')) throw Error('Falta el cierre del paradigma');
+  if (!find('[data-chapter="302"]')) throw Error('Falta el cierre del paradigma');
+  await expectSimulation();
   expectText('[data-chapter="302"]','Ir a Lógico');
   if (find('.card.chapter [role=meter]')?.getAttribute('aria-valuetext') !== '2 de 28') throw Error('Progreso de cierre incorrecto');
   expectText('.card.chapter .sub','Temas completos · 0 de 7');

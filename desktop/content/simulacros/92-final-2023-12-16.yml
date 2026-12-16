@@ -1,0 +1,671 @@
+id: 92
+name: Simulacro 2
+based_on: Final 16/12/2023
+minutes: 150
+description: |
+  Reproduce el final del 16/12/2023, con sus tres partes en el orden de ese final:
+
+  - **Parte A · Funcional**: un cóctel para un grupo de personas, a partir de dos funciones dadas,
+    y los conceptos que usa tu solución.
+  - **Parte B · Lógico**: completar de dos maneras un predicado misterioso, con sus consultas y
+    nombres más expresivos.
+  - **Parte C · Objetos**: refactorizar una radio que decide según su estilo, y los conceptos del
+    cambio.
+
+  **Condiciones de aprobación**, como en la mesa: completar el 60 % del examen y obtener al menos la
+  mitad de los puntos en cada paradigma. En todas tus respuestas sé puntual, no pierdas el foco de lo
+  que se pregunta: las respuestas demasiado generales son tan malas como las incompletas.
+parts:
+  - paradigm: funcional
+    title: Parte A · Funcional
+    context: |
+      Dadas las siguientes definiciones:
+
+      ```haskell
+      tomar :: Bebida -> Persona -> Persona
+      -- Devuelve a la persona luego de haberse tomado la bebida.
+
+      mezclar :: Bebida -> Bebida -> Bebida
+      -- Obtiene la nueva bebida resultante de mezclar las dos bebidas dadas.
+      ```
+
+      Las dos funciones ya están definidas, y también estos tipos, que son los que usan las pruebas:
+      usalos, pero no los copies ni los redefinas en tu respuesta.
+
+      ```haskell
+      data Bebida = Bebida {
+        nombreBebida :: String,
+        alcohol :: Int
+      } deriving (Show, Eq)
+
+      data Persona = Persona {
+        nombre :: String,
+        alcoholEnSangre :: Int,
+        tragos :: [String]  -- los nombres de lo que se tomó, lo último primero
+      } deriving (Show, Eq)
+      ```
+    items:
+      - name: Un cóctel para todos
+        description: |
+          **1.** Completá la definición de una función que permita obtener cómo queda un conjunto de
+          personas luego de que cada una se tome un «cóctel» producto de mezclar varias bebidas.
+
+          ```haskell
+          seTomanUnCoctelConEstasBebidas bebidas personas =
+            map ( ... ) personas
+          ```
+
+          Respetá el nombre y el orden de los parámetros: primero la lista de bebidas, que se
+          mezclan en el orden en que vienen (siempre hay al menos una), y después la lista de
+          personas. Las personas quedan en el mismo orden en el que vienen.
+        points: 2.25
+        initial: |
+          seTomanUnCoctelConEstasBebidas bebidas personas =
+            map ( ... ) personas
+        stubs: |
+          data Bebida = Bebida {
+            nombreBebida :: String,
+            alcohol :: Int
+          } deriving (Show, Eq)
+
+          data Persona = Persona {
+            nombre :: String,
+            alcoholEnSangre :: Int,
+            tragos :: [String]
+          } deriving (Show, Eq)
+
+          tomar :: Bebida -> Persona -> Persona
+          tomar bebida persona = persona {
+            alcoholEnSangre = alcoholEnSangre persona + alcohol bebida,
+            tragos = nombreBebida bebida : tragos persona
+          }
+
+          mezclar :: Bebida -> Bebida -> Bebida
+          mezclar unaBebida otraBebida =
+            Bebida (nombreBebida unaBebida ++ " con " ++ nombreBebida otraBebida) (alcohol unaBebida + alcohol otraBebida)
+        test: |
+          describe "seTomanUnCoctelConEstasBebidas" $ do
+            it "cada persona se toma un solo trago: el cóctel que sale de mezclar todas las bebidas" $
+              seTomanUnCoctelConEstasBebidas [Bebida "fernet" 20, Bebida "gancia" 10, Bebida "coca" 0] [Persona "Ana" 0 []]
+                `shouldBe` [Persona "Ana" 30 ["fernet con gancia con coca"]]
+            it "todas las personas suman el alcohol de todas las bebidas en un solo trago, conservan lo que ya tenían y quedan en el mismo orden" $ do
+              let despues = seTomanUnCoctelConEstasBebidas [Bebida "soda" 0, Bebida "vino" 12, Bebida "gancia" 10] [Persona "Ana" 0 [], Persona "Beto" 15 ["cerveza", "vino"], Persona "Caro" 4 ["sidra"]]
+              map nombre despues `shouldBe` ["Ana", "Beto", "Caro"]
+              map alcoholEnSangre despues `shouldBe` [22, 37, 26]
+              map (drop 1 . tragos) despues `shouldBe` [[], ["cerveza", "vino"], ["sidra"]]
+            it "con una sola bebida, el cóctel es esa bebida; y sin personas, no queda nadie" $ do
+              seTomanUnCoctelConEstasBebidas [Bebida "cerveza" 15] [Persona "Dani" 3 ["vino"]]
+                `shouldBe` [Persona "Dani" 18 ["cerveza", "vino"]]
+              seTomanUnCoctelConEstasBebidas [Bebida "fernet" 20, Bebida "coca" 0] []
+                `shouldBe` []
+            it "el cóctel lleva todas las bebidas, aunque sean muchas" $ do
+              let despues = seTomanUnCoctelConEstasBebidas [Bebida "ron" 40, Bebida "vodka" 40, Bebida "gin" 40, Bebida "tequila" 40, Bebida "triple sec" 30, Bebida "coca" 0] [Persona "Eli" 0 [], Persona "Fede" 1 ["agua"]]
+              map alcoholEnSangre despues `shouldBe` [190, 191]
+              map (length . tragos) despues `shouldBe` [1, 2]
+        solution: |
+          seTomanUnCoctelConEstasBebidas :: [Bebida] -> [Persona] -> [Persona]
+          seTomanUnCoctelConEstasBebidas bebidas personas = map (tomar (foldl1 mezclar bebidas)) personas
+        explanation: |
+          Lo que va en los `...` es una función `Persona -> Persona`, porque `map` la aplica a cada
+          persona. Esa función es `tomar` **aplicada parcialmente** con el cóctel: `tomar` espera la
+          bebida y la persona, y recibe solo la bebida.
+
+          El cóctel es una sola bebida que sale de reducir la lista con `mezclar`. Como `mezclar` es
+          una operación interna (`Bebida -> Bebida -> Bebida`) y no hay una bebida «neutra» que sirva
+          de semilla, el fold es sin semilla: `foldl1` o `foldr1`. Los dos agrupan distinto, pero
+          dejan las bebidas en el orden en que vienen y dan el mismo cóctel
+          (`"fernet con gancia con coca"`), así que las pruebas aceptan cualquiera.
+
+          Errores que las pruebas detectan:
+
+          - Que cada persona se tome las bebidas de a una (`foldr tomar persona bebidas`): suma el
+            alcohol, pero se toma un trago por bebida, y la consigna pide un solo cóctel.
+          - Que se tome solo la primera (o la última) bebida, o que se mezclen solo dos.
+          - Que el fold lleve una semilla inventada (`foldr mezclar (Bebida "" 0) bebidas`): el
+            cóctel queda mezclado con una bebida que no estaba, y con una sola bebida el cóctel ya
+            no es esa bebida.
+          - Que el cóctel se arme a mano (`Bebida "cóctel" (sum (map alcohol bebidas))`) o que se
+            cambien los campos de la persona sin pasar por `tomar`: suma bien el alcohol, pero no
+            es el cóctel que da `mezclar`, y la consigna pide usar las dos funciones dadas.
+      - name: Conceptos del cóctel
+        description: |
+          **2.** Indicá qué concepto/s se están utilizando en la solución anterior.
+
+          Marcá los que usa **tu** solución y escribí en la nota para qué usás cada uno. En la
+          revisión vas a ver cuáles usa la solución modelo, y lo autoevaluás con la rúbrica.
+        points: 0
+        self_points: 0.75
+        choices:
+          - option: Orden superior
+            why: |
+              Va marcado: el `map` del enunciado recibe la función que va en los `...` y la aplica a
+              cada persona. Si armaste el cóctel con `foldl1` o `foldr1`, también le pasaste una
+              función (`mezclar`). El «para qué» es eso: qué función recibe cada una y qué hace con
+              ella.
+          - option: Listas infinitas
+            why: |
+              No va. La solución trabaja con las listas que recibe, y nada en ella depende de que
+              alguna sea infinita. Que Haskell permita listas infinitas (por la evaluación diferida)
+              no quiere decir que esta solución las use; es más, con una lista infinita de bebidas el
+              cóctel nunca se terminaría de mezclar.
+          - option: Aplicación parcial
+            why: |
+              Va marcado si escribiste `tomar (...)` sin la persona: `tomar` espera dos parámetros,
+              la bebida y la persona, y recibe solo el cóctel, así que queda una función
+              `Persona -> Persona`, la que necesita `map`. También si compusiste
+              (`tomar . foldl1 mezclar`), porque `foldl1 mezclar` espera todavía la lista. Si usaste
+              una lambda (`\persona -> tomar (foldl1 mezclar bebidas) persona`), `tomar` recibe sus
+              dos parámetros y no va. Ojo: pasarle `mezclar` al fold no es aplicación parcial, es
+              orden superior.
+          - option: Efecto
+            why: |
+              No va: `tomar` no modifica a la persona, devuelve una persona nueva, y la lista
+              original de personas queda igual. `map` arma otra lista con los resultados. En funcional
+              no hay asignación destructiva.
+        answers: [Orden superior, Aplicación parcial]
+        rubric:
+          - Marcaste los conceptos que usa tu solución, y ninguno que no use
+          - Para cada uno dijiste para qué lo usás (qué función recibe `map` o el fold, a qué función le falta qué parámetro)
+          - No confundiste conceptos (por ejemplo, llamar aplicación parcial a pasarle `mezclar` al fold)
+        explanation: |
+          La solución modelo, `map (tomar (foldl1 mezclar bebidas)) personas`, usa los dos
+          primeros:
+
+          - **Orden superior**: `map` recibe la función que se le aplica a cada persona, y `foldl1`
+            recibe a `mezclar` para reducir la lista de bebidas a un solo cóctel.
+          - **Aplicación parcial**: `tomar (foldl1 mezclar bebidas)` es `tomar` con la bebida y sin
+            la persona: una función `Persona -> Persona`, que `map` le aplica a cada una.
+
+          No usa listas infinitas ni efecto. Con una lambda en lugar de `tomar (...)`, la aplicación
+          parcial desaparece y el orden superior sigue: lo que se autoevalúa es lo que usa **tu**
+          solución.
+  - paradigm: logico
+    title: Parte B · Lógico
+    context: |
+      Se asume que en la base de conocimiento hay numerosos hechos de
+      `tiene(Persona, Cosa, Cantidad)`, por ejemplo:
+
+      ```prolog
+      tiene(tito, arboles, 5).
+      tiene(tito, problemas, 2).
+      ```
+
+      Y esta solución propuesta, con los `...` por completar:
+
+      ```prolog
+      predicadoMisterioso(...) :-
+        tiene(...),
+        forall(tiene(...), CantidadM >= Cantidad).
+      ```
+
+      1. Completar los `...` de la solución propuesta del `predicadoMisterioso`,
+      2. hacer las consultas adecuadas
+      3. y, para ganar expresividad, ponerle mejor/es nombre/s a `predicadoMisterioso`,
+
+      para:
+
+      - **a.** permitir encontrar cuál es la cosa que tito tiene en mayor cantidad;
+      - **b.** permitir averiguar la cantidad máxima que cualquier persona tenga de una cosa dada.
+
+      Las pruebas usan su propia base de `tiene/3`, con varias personas, cosas que más de una
+      persona tiene y empates: no agregues hechos.
+    items:
+      - name: La cosa que más tiene
+        description: |
+          **1a.** Completá los `...` para **a**: que permita encontrar cuál es la cosa que tito tiene
+          en mayor cantidad.
+
+          Para que las pruebas lo puedan consultar, dejale el nombre `predicadoMisterioso` (los
+          nombres más expresivos se eligen en la consigna 3) y tres argumentos, en este orden: la
+          persona, la cosa y la cantidad que esa persona tiene de esa cosa. Si una persona tiene dos
+          cosas en la misma cantidad máxima, las dos son respuesta. Las pruebas también lo consultan
+          con la persona sin ligar.
+        points: 1
+        initial: |
+          predicadoMisterioso(...) :-
+            tiene(...),
+            forall(tiene(...), CantidadM >= Cantidad).
+        stubs: |
+          % tiene(Persona, Cosa, Cantidad)
+          tiene(tito, arboles, 5).
+          tiene(tito, problemas, 2).
+          tiene(tito, autos, 1).
+          tiene(ana, arboles, 8).
+          tiene(ana, libros, 12).
+          tiene(ana, problemas, 1).
+          tiene(beto, problemas, 7).
+          tiene(beto, libros, 7).
+          tiene(carla, gatos, 3).
+          tiene(dani, gatos, 3).
+        test: |
+          test(la_cosa_que_tito_tiene_en_mayor_cantidad, set(Cosa == [arboles])) :- predicadoMisterioso(tito, Cosa, _).
+          test(cuenta_aunque_otra_persona_tenga_mas_de_esa_cosa, nondet) :- predicadoMisterioso(tito, arboles, 5).
+          test(con_empate_valen_las_dos_cosas, set(Cosa == [libros, problemas])) :- predicadoMisterioso(beto, Cosa, _).
+          test(da_la_cantidad_que_tiene_de_esa_cosa, set(Cantidad == [12])) :- predicadoMisterioso(ana, _, Cantidad).
+          test(inversible_para_la_persona, set(Persona-Cosa == [ana-libros, beto-libros, beto-problemas, carla-gatos, dani-gatos, tito-arboles])) :- predicadoMisterioso(Persona, Cosa, _).
+        solution: |
+          predicadoMisterioso(Persona, Cosa, CantidadM) :-
+            tiene(Persona, Cosa, CantidadM),
+            forall(tiene(Persona, _, Cantidad), CantidadM >= Cantidad).
+        explanation: |
+          El primer `tiene` genera un candidato (persona, cosa y cantidad) y el `forall` verifica que
+          esa cantidad sea mayor o igual que **todas las cantidades de esa misma persona**. Por eso,
+          adentro del `forall`, `Persona` va ligada (la misma del candidato) y la cosa va anónima:
+          se recorren todas las cosas de esa persona.
+
+          - Con `forall(tiene(Persona, Cosa, Cantidad), ...)`, la única cantidad que se recorre es
+            la del candidato, y todo cumple: tito tendría en mayor cantidad todas sus cosas.
+          - Con `forall(tiene(_, _, Cantidad), ...)`, se compara con lo que tiene cualquier persona:
+            solo responde el máximo de toda la base (los libros de ana).
+          - Con `forall(tiene(_, Cosa, Cantidad), ...)` se resuelve **b**, no **a**: los árboles de
+            tito no cuentan, porque ana tiene más.
+
+          Es inversible para la persona y la cosa porque el primer `tiene` las liga antes del
+          `forall`.
+      - name: La cantidad máxima
+        description: |
+          **1b.** Completá los `...` de nuevo, ahora para **b**: que permita averiguar la cantidad
+          máxima que cualquier persona tenga de una cosa dada.
+
+          Mismo nombre y mismos argumentos que en **1a**: `predicadoMisterioso`, con la persona, la
+          cosa y la cantidad, en ese orden. Esta consigna se corrige sola, sin tu versión de **1a**.
+          Las pruebas lo consultan con la cosa ligada y también sin ligar.
+        points: 1
+        initial: |
+          predicadoMisterioso(...) :-
+            tiene(...),
+            forall(tiene(...), CantidadM >= Cantidad).
+        stubs: |
+          % tiene(Persona, Cosa, Cantidad)
+          tiene(tito, arboles, 5).
+          tiene(tito, problemas, 2).
+          tiene(tito, autos, 1).
+          tiene(ana, arboles, 8).
+          tiene(ana, libros, 12).
+          tiene(ana, problemas, 1).
+          tiene(beto, problemas, 7).
+          tiene(beto, libros, 7).
+          tiene(carla, gatos, 3).
+          tiene(dani, gatos, 3).
+        test: |
+          test(la_cantidad_maxima_de_arboles, set(Cantidad == [8])) :- predicadoMisterioso(_, arboles, Cantidad).
+          test(no_importa_lo_que_cada_uno_tenga_de_otras_cosas, set(Cantidad == [12])) :- predicadoMisterioso(_, libros, Cantidad).
+          test(si_dos_personas_empatan_la_cantidad_es_la_misma, set(Cantidad == [3])) :- predicadoMisterioso(_, gatos, Cantidad).
+          test(si_la_tiene_una_sola_persona_es_su_cantidad, set(Cantidad == [1])) :- predicadoMisterioso(_, autos, Cantidad).
+          test(inversible_para_la_cosa, set(Cosa-Cantidad == [arboles-8, autos-1, gatos-3, libros-12, problemas-7])) :- predicadoMisterioso(_, Cosa, Cantidad).
+        solution: |
+          predicadoMisterioso(Persona, Cosa, CantidadM) :-
+            tiene(Persona, Cosa, CantidadM),
+            forall(tiene(_, Cosa, Cantidad), CantidadM >= Cantidad).
+        explanation: |
+          Es el mismo esqueleto que en **1a**, pero ahora el `forall` recorre lo que tiene **de esa
+          misma cosa cualquier persona**: la cosa va ligada (la del candidato) y la persona,
+          anónima. El candidato que lo cumple es quien más tiene de esa cosa, y su cantidad es la
+          máxima.
+
+          - Con la versión de **1a** (`forall(tiene(Persona, _, Cantidad), ...)`), para los árboles
+            respondería 5: los árboles son lo que más tiene tito, aunque ana tenga 8.
+          - Si dos personas empatan (carla y dani tienen 3 gatos), las dos cumplen y la cantidad se
+            repite: el máximo es el mismo.
+
+          Lo único que cambia entre **a** y **b** es qué variable queda anónima dentro del `forall`,
+          y con eso cambia la relación que define el predicado.
+      - name: Consultas
+        description: |
+          **2.** Marcá las consultas adecuadas: la de **a** sobre tu versión de **1a**, y la de
+          **b**, para la cosa `arboles`, sobre tu versión de **1b**.
+        points: 0.5
+        choices:
+          - option: '`?- predicadoMisterioso(tito, Cosa, _).`'
+            why: |
+              Es la de **a**: liga la persona con el átomo `tito` y deja `Cosa` como incógnita, así
+              que responde las cosas que tito tiene en mayor cantidad. La cantidad no se pide, por eso
+              va anónima.
+          - option: '`?- predicadoMisterioso(Tito, Cosa, _).`'
+            why: |
+              `Tito`, con mayúscula, es una variable y no el individuo `tito`: la consulta responde lo
+              que más tiene cada una de las personas, no solo tito.
+          - option: '`?- predicadoMisterioso(tito, cosa, _).`'
+            why: |
+              `cosa`, con minúscula, es un átomo: la consulta pregunta si lo que tito tiene en mayor
+              cantidad es algo llamado `cosa`, y responde `false`. Para encontrar la cosa hace falta
+              una variable.
+          - option: '`?- predicadoMisterioso(_, arboles, Cantidad).`'
+            why: |
+              Es la de **b**: fija la cosa y deja la cantidad como incógnita. Quién la tiene no
+              importa, así que la persona va anónima.
+          - option: '`?- predicadoMisterioso(_, arboles, 8).`'
+            why: |
+              Con la cantidad ligada, la consulta solo verifica si 8 es la cantidad máxima de árboles
+              (responde `true` o `false`): no la averigua. Para averiguarla va una variable.
+        answers:
+          - '`?- predicadoMisterioso(tito, Cosa, _).`'
+          - '`?- predicadoMisterioso(_, arboles, Cantidad).`'
+      - name: Mejores nombres
+        description: |
+          **3.** Para ganar expresividad, ¿qué nombre/s conviene ponerle a `predicadoMisterioso`,
+          para **a** y para **b**?
+        points: 0.5
+        choices:
+          - 'Uno para cada versión, que diga qué relación define: `loQueMasTiene(Persona, Cosa, Cantidad)` para **a** y `quienMasTiene(Persona, Cosa, Cantidad)` para **b**.'
+          - option: 'Uno solo para las dos, por ejemplo `cantidadMaxima(Persona, Cosa, Cantidad)`: es el mismo predicado, y lo que cambia es la consulta.'
+            why: |
+              No es el mismo predicado: cambia qué se recorre en el `forall` (en **a**, las demás
+              cosas de esa persona; en **b**, lo que tienen de esa cosa las demás personas), así que
+              definen relaciones distintas. La consulta no alcanza para pasar de una a otra: con la
+              versión de **a**, `predicadoMisterioso(_, arboles, Cantidad)` no da el máximo de
+              árboles. Y con un solo nombre, quien lo lea no sabe cuál de las dos relaciones es.
+          - option: '`cosaQueMasTieneTito(Cosa)` para **a** y `maximoDeArboles(Cantidad)` para **b**: así las consultas quedan más cortas.'
+            why: |
+              Pierden generalidad: solo sirven para tito y para los árboles, y habría que escribir un
+              predicado por cada persona y por cada cosa. Los individuos van en la consulta, no en el
+              nombre del predicado.
+          - option: '`maximoConForall(Persona, Cosa, Cantidad)` para **a** y `maximoConForall2(Persona, Cosa, Cantidad)` para **b**: dicen cómo está resuelto cada uno.'
+            why: |
+              Nombran el cómo (el `forall`) y no el qué. La expresividad está en que el nombre diga
+              qué relación define el predicado; cómo se resuelve es un detalle que puede cambiar (con
+              un `not`, por ejemplo) sin que cambie lo que significa. Y `...2` no dice en qué se
+              diferencian.
+        answer: 'Uno para cada versión, que diga qué relación define: `loQueMasTiene(Persona, Cosa, Cantidad)` para **a** y `quienMasTiene(Persona, Cosa, Cantidad)` para **b**.'
+        explanation: |
+          Las dos versiones definen relaciones distintas, así que son dos predicados, y cada nombre
+          tiene que decir cuál es: «lo que más tiene una persona» y «quién más tiene de una cosa».
+          Con buenos nombres, las consultas se leen solas: `loQueMasTiene(tito, Cosa, _)` y
+          `quienMasTiene(_, arboles, Cantidad)`.
+  - paradigm: objetos
+    title: Parte C · Objetos
+    context: |
+      Se cuenta con la siguiente definición:
+
+      ```wollok
+      class Radio {
+        var property recursos
+        var property estilo
+        method muchosAnunciantes() = // Correctamente implementado
+        method esMovilizante() = // Correctamente implementado
+        method mejorar() {
+          // Correctamente implementado
+        }
+        method cambioDeEpoca() {
+          if (estilo == "comunitaria" && self.esMovilizante())
+            recursos = 0
+          if (estilo == "anarcoCapitalista")
+            self.mejorar()
+          if (estilo == "comercial" && self.muchosAnunciantes() && recursos > 100)
+            estilo = "anarcoCapitalista"
+        }
+      }
+      ```
+
+      Se asume que el código faltante (indicado como «// Correctamente implementado») está
+      correctamente implementado, por lo que la solución pasa todos los tests que pudiera haber.
+
+      Ahora, un profesional de sistemas quiere refactorizar la solución, definiendo para ello tres
+      objetos nuevos y delegando en ellos parte de las responsabilidades del sistema.
+    items:
+      - name: Radio con estilos
+        description: |
+          **1.** Completá la definición de estos objetos y reescribí el código del método
+          `cambioDeEpoca()`:
+
+          ```wollok
+          class Radio {
+            // Tiene los mismos métodos y propiedades que arriba.
+            method cambioDeEpoca() {
+              ...
+            }
+          }
+          object comunitaria {
+            ...
+          }
+          object anarcoCapitalista {
+            ...
+          }
+          object comercial {
+            ...
+          }
+          ```
+
+          En el editor, `Radio` ya trae implementados `muchosAnunciantes()`, `esMovilizante()` y
+          `mejorar()`, con dos propiedades para las pruebas, `anunciantes` y `movilizante`: no
+          cambies esos métodos ni las propiedades; sí podés agregarle métodos. Las pruebas crean las
+          radios con el estilo como uno de los tres objetos, por ejemplo
+          `new Radio(recursos = 500, estilo = comercial, anunciantes = 12)` o
+          `new Radio(recursos = 300, estilo = comunitaria, movilizante = true)` (`anunciantes` vale 0
+          y `movilizante`, `false`, si no se los da), y después de `cambioDeEpoca()` miran
+          `recursos()` y `estilo()`.
+
+          Las pruebas también les mandan a los estilos `cambioDeEpoca(radio)`, con la radio como
+          parámetro, y crean radios cuyo estilo es un objeto armado en la prueba que solo entiende
+          ese mensaje.
+        points: 3
+        initial: |
+          class Radio {
+            var property recursos
+            var property estilo
+            var property anunciantes = 0
+            var property movilizante = false
+
+            // Correctamente implementados: no hace falta tocarlos.
+            method muchosAnunciantes() = anunciantes > 10
+            method esMovilizante() = movilizante
+            method mejorar() {
+              recursos = recursos + 50
+            }
+
+            method cambioDeEpoca() {
+              // ...
+            }
+          }
+
+          object comunitaria {
+            // ...
+          }
+
+          object anarcoCapitalista {
+            // ...
+          }
+
+          object comercial {
+            // ...
+          }
+        stubs: ""
+        test: |
+          describe "Radio con estilos" {
+            // A cada estilo se le habla a través de este método: así, si a uno le falta
+            // cambioDeEpoca(radio), fallan solo las pruebas que lo usan y no todas.
+            method cambiarDeEpoca(estilo, radio) {
+              estilo.cambioDeEpoca(radio)
+            }
+
+            test "La comunitaria deja sin recursos a la radio que recibe, solo si es movilizante" {
+              const movilizante = new Radio(recursos = 300, estilo = comunitaria, movilizante = true)
+              const tranquila = new Radio(recursos = 400, estilo = comunitaria)
+              self.cambiarDeEpoca(comunitaria, movilizante)
+              self.cambiarDeEpoca(comunitaria, tranquila)
+              assert.equals(0, movilizante.recursos())
+              assert.equals(400, tranquila.recursos())
+              assert.equals(comunitaria, movilizante.estilo())
+            }
+            test "La anarcocapitalista mejora a la radio que recibe" {
+              const radio = new Radio(recursos = 40, estilo = anarcoCapitalista, anunciantes = 30, movilizante = true)
+              self.cambiarDeEpoca(anarcoCapitalista, radio)
+              assert.equals(90, radio.recursos())
+              assert.equals(anarcoCapitalista, radio.estilo())
+            }
+            test "La comercial pasa a anarcocapitalista a la radio que recibe, sin mejorarla, si tiene muchos anunciantes y más de 100 de recursos" {
+              const radio = new Radio(recursos = 101, estilo = comercial, anunciantes = 11)
+              self.cambiarDeEpoca(comercial, radio)
+              assert.equals(anarcoCapitalista, radio.estilo())
+              assert.equals(101, radio.recursos())
+            }
+            test "La comercial no cambia a la radio que recibe con pocos anunciantes ni con 100 de recursos justos, y sí con 101" {
+              const radio = new Radio(recursos = 500, estilo = comercial, anunciantes = 10)
+              self.cambiarDeEpoca(comercial, radio)
+              assert.equals(comercial, radio.estilo())
+              radio.anunciantes(20)
+              radio.recursos(100)
+              self.cambiarDeEpoca(comercial, radio)
+              assert.equals(comercial, radio.estilo())
+              assert.equals(100, radio.recursos())
+              radio.recursos(101)
+              self.cambiarDeEpoca(comercial, radio)
+              assert.equals(anarcoCapitalista, radio.estilo())
+            }
+            test "Un estilo nuevo, armado en la prueba, funciona sin tocar la radio" {
+              const cooperativa = object {
+                method cambioDeEpoca(radio) {
+                  radio.recursos(radio.recursos() + 10)
+                }
+              }
+              const radio = new Radio(recursos = 90, estilo = cooperativa)
+              radio.cambioDeEpoca()
+              assert.equals(100, radio.recursos())
+              assert.equals(cooperativa, radio.estilo())
+            }
+            test "Un estilo nuevo puede pasar la radio a otro estilo nuevo, y el cambio de época siguiente es el de ese" {
+              const solidaria = object {
+                method cambioDeEpoca(radio) {
+                  radio.recursos(radio.recursos() * 2)
+                }
+              }
+              const fundacion = object {
+                method cambioDeEpoca(radio) {
+                  radio.estilo(solidaria)
+                }
+              }
+              const radio = new Radio(recursos = 30, estilo = fundacion)
+              radio.cambioDeEpoca()
+              assert.equals(solidaria, radio.estilo())
+              assert.equals(30, radio.recursos())
+              radio.cambioDeEpoca()
+              assert.equals(60, radio.recursos())
+            }
+            test "Cada radio hace el cambio de época de su estilo" {
+              const comunitariaMovilizante = new Radio(recursos = 500, estilo = comunitaria, movilizante = true)
+              const anarquica = new Radio(recursos = 500, estilo = anarcoCapitalista)
+              const comercialGrande = new Radio(recursos = 101, estilo = comercial, anunciantes = 11)
+              comunitariaMovilizante.cambioDeEpoca()
+              anarquica.cambioDeEpoca()
+              comercialGrande.cambioDeEpoca()
+              assert.equals(0, comunitariaMovilizante.recursos())
+              assert.equals(550, anarquica.recursos())
+              assert.equals(anarcoCapitalista, comercialGrande.estilo())
+              assert.equals(101, comercialGrande.recursos())
+            }
+            test "Una vez anarcocapitalista, el cambio de época siguiente la mejora" {
+              const radio = new Radio(recursos = 200, estilo = comercial, anunciantes = 15)
+              radio.cambioDeEpoca()
+              radio.cambioDeEpoca()
+              assert.equals(anarcoCapitalista, radio.estilo())
+              assert.equals(250, radio.recursos())
+            }
+            test "Si la radio cambia de estilo, el cambio de época sigue al estilo nuevo" {
+              const radio = new Radio(recursos = 300, estilo = anarcoCapitalista, movilizante = true)
+              radio.estilo(comunitaria)
+              radio.cambioDeEpoca()
+              assert.equals(0, radio.recursos())
+            }
+            test "El mismo estilo sirve para varias radios a la vez" {
+              const movilizante = new Radio(recursos = 300, estilo = comunitaria, movilizante = true)
+              const tranquila = new Radio(recursos = 400, estilo = comunitaria)
+              movilizante.cambioDeEpoca()
+              tranquila.cambioDeEpoca()
+              assert.equals(0, movilizante.recursos())
+              assert.equals(400, tranquila.recursos())
+            }
+          }
+        solution: |
+          class Radio {
+            var property recursos
+            var property estilo
+            var property anunciantes = 0
+            var property movilizante = false
+
+            // Correctamente implementados: no hace falta tocarlos.
+            method muchosAnunciantes() = anunciantes > 10
+            method esMovilizante() = movilizante
+            method mejorar() {
+              recursos = recursos + 50
+            }
+
+            method cambioDeEpoca() {
+              estilo.cambioDeEpoca(self)
+            }
+          }
+
+          object comunitaria {
+            method cambioDeEpoca(radio) {
+              if (radio.esMovilizante()) {
+                radio.recursos(0)
+              }
+            }
+          }
+
+          object anarcoCapitalista {
+            method cambioDeEpoca(radio) {
+              radio.mejorar()
+            }
+          }
+
+          object comercial {
+            method cambioDeEpoca(radio) {
+              if (radio.muchosAnunciantes() && radio.recursos() > 100) {
+                radio.estilo(anarcoCapitalista)
+              }
+            }
+          }
+        explanation: |
+          - **Delegación y polimorfismo.** La radio ya no pregunta qué estilo tiene: le delega el
+            cambio de época a su estilo y se pasa a sí misma (`self`), porque el estilo necesita
+            consultarla y cambiarla. Los tres estilos (y cualquiera nuevo, como la cooperativa de
+            la prueba) entienden `cambioDeEpoca(radio)`, cada uno a su manera.
+          - **Cada estilo hace lo suyo, con la interfaz de la radio.** La comunitaria la deja sin
+            recursos si es movilizante, la anarcocapitalista la mejora y la comercial le cambia el
+            estilo por el objeto `anarcoCapitalista` (ya no un string) cuando tiene muchos
+            anunciantes y más de 100 de recursos.
+          - **El orden del original.** En el código con ifs, el `if` de comercial estaba último: una
+            radio que pasa a anarcocapitalista no mejora en ese mismo cambio de época, sino en el
+            siguiente. La comercial solo cambia el estilo; no le pide además que mejore.
+          - **Estilos sin estado.** Los estilos son objetos bien conocidos compartidos por todas las
+            radios: no guardan la radio, la reciben en cada mensaje.
+          - **Preguntar por el objeto no es polimorfismo.** Cambiar los strings por objetos y dejar
+            los ifs en `Radio` (`if (estilo == comunitaria) ...`, con los tres objetos vacíos) pasa
+            las pruebas que entran por la radio, pero ella sigue decidiendo según el tipo: no delega
+            nada. Por eso falla en todas las pruebas que le piden el cambio de época a cada estilo
+            y en las de los estilos nuevos armados en la prueba, que es justamente lo que el
+            refactor tenía que permitir. Si los estilos ya hacen lo suyo pero la radio pregunta cuál
+            tiene antes de delegarle (`if (estilo == comunitaria) comunitaria.cambioDeEpoca(self)`),
+            sigue sin poder usar un estilo nuevo: fallan esas dos.
+      - name: Conceptos del cambio
+        description: |
+          **2.** Indicá qué concepto/s se utilizaron en el cambio de solución.
+        points: 1
+        choices:
+          - option: Polimorfismo
+            why: |
+              Se usa: la radio le manda `cambioDeEpoca(radio)` a su estilo sin saber cuál es, y
+              `comunitaria`, `anarcoCapitalista` y `comercial` lo entienden, cada uno a su manera. Es
+              lo que reemplaza a los ifs que comparaban strings, y lo que permite sumar un estilo sin
+              tocar la radio.
+          - option: Herencia
+            why: |
+              No se usa: los tres estilos son objetos bien conocidos, sin una clase ni un objeto en
+              común del que hereden (todo objeto hereda de `Object`, pero eso no es algo que el
+              cambio haya introducido). Para que la radio los use indistintamente alcanza con que
+              entiendan el mismo mensaje: el polimorfismo no necesita herencia.
+          - option: Redefinición
+            why: |
+              No se usa: redefinir es escribir en una subclase (con `override`) un método que ya se
+              heredaba. Acá cada objeto define su `cambioDeEpoca(radio)` por primera vez; no hay
+              ningún método heredado que pisar.
+          - option: Clase abstracta
+            why: |
+              No se usa: no hay ninguna clase `Estilo`. En Wollok no hace falta una superclase que
+              declare el mensaje para que los objetos sean polimórficos; y sin herencia no hay clase
+              abstracta.
+        answers: [Polimorfismo]
+        explanation: |
+          Solo polimorfismo: tres objetos bien conocidos que entienden el mismo mensaje, sin
+          herencia, sin redefinición y sin clase abstracta. Marcar herencia o redefinición es la
+          trampa de esta pregunta: con objetos bien conocidos no hay jerarquía.

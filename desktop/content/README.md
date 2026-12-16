@@ -123,6 +123,99 @@ libros incluidos: solo cuentan las `expectations` declaradas, así que no hace f
   que todos tienen destino.
 - Solo se leen archivos `.yml` (un `.yaml` es un error); se ignoran los ocultos, como `.DS_Store`.
 
+## Simulacros
+
+Cada simulacro es un archivo de `simulacros/` (fuera de todo libro) que reproduce un final real con
+sus tres partes, en el orden de ese final. Dura `minutes` (150 en todos) y vale 10 puntos.
+
+```yaml
+id: 91                          # 2 a 999, distinto de toda guía; las consignas son id × 100 + n
+name: Simulacro 1
+based_on: Final 17/02/2024
+minutes: 150
+description: |                  # Markdown que se ve antes de empezar
+  Gestión de un barrio: …
+parts:
+  - paradigm: funcional         # funcional, logico y objetos, una vez cada uno
+    title: Parte A · Funcional
+    context: |                  # Markdown con el código que da el enunciado de la parte
+      ```haskell
+      data Persona = Persona { nombre :: String, habilidades :: [String] } deriving (Show, Eq)
+      ```
+    items:
+      - name: Quiénes pueden ayudar
+        description: Definí `podrianAyudar`, que …
+        points: 1.25            # lo que se corrige solo
+        initial: ""             # lo que aparece en el editor; nunca pasa todas las pruebas
+        stubs: |                # el resto del módulo, oculto: lo dado y lo que definen las demás consignas
+          data Persona = …
+        test: |
+          describe "podrianAyudar" $ do
+            it "…" $ …
+        solution: |
+          podrianAyudar problema = filter (any (sirve problema) . habilidades)
+      - name: Conceptos en tu solución
+        description: ¿Qué conceptos usaste?
+        self_points: 0.75       # lo que el alumno autoevalúa en la revisión
+        choices:
+          - option: Orden superior
+            why: …
+        answers: [Orden superior]
+        rubric: [Marcaste lo que tu solución usa, Explicás para qué sirve cada uno]
+      - name: Diagrama
+        description: Hacé el diagrama de clases.
+        self_points: 1
+        rubric: [Están las clases y sus métodos, Las relaciones son las correctas]
+        model: |                # respuesta modelo, para comparar en la revisión
+          …
+```
+
+Cada consigna es de uno de cuatro tipos, según sus campos:
+
+- **Opción** (`choices` + `answer`): una sola correcta, corregida al entregar. Cada opción incorrecta
+  lleva `why`. Un V/F justificado se escribe como opciones «Verdadero, porque…» / «Falso, porque…».
+- **Multiselección** (`choices` + `answers`): todo o nada, con `why` en todas las opciones.
+  Con `points: 0` y `self_points` (los conceptos de la propia solución), las respuestas son la clave
+  de la solución modelo: la revisión no las marca como correctas o incorrectas, y el alumno se
+  autoevalúa sabiendo que su solución puede usar otros conceptos.
+- **Código** (`test` + `solution` + `stubs`): corre recién al entregar y vale `points` × pruebas
+  que pasan / pruebas, truncado a centésimos; si no corrió ninguna prueba (no compila, no termina),
+  vale 0. El lenguaje es el de la parte (`language` lo cambia). Se compila sola, con `stubs` como el
+  resto del módulo: lo que da el enunciado y lo que piden las otras consignas. Nada puede estar a la
+  vez en la respuesta y en `stubs` (sería una definición repetida); si la consigna pide cambiar algo
+  dado (agregarle un método a una clase de Wollok, que no se puede reabrir), eso va en `initial`.
+  En Prolog cada prueba empieza su renglón con `test(nombre` (un átomo simple) y no repite nombre:
+  el evaluador solo informa las que fallan, y el puntaje se cuenta por nombre. No se usan
+  `blocked(…)` ni `fixme(…)`, porque esas pruebas no corren. Los `stubs` de Prolog van antes de la
+  respuesta, para que una directiva del alumno no los saltee.
+- **Abierta** (sin `choices` ni código): se escribe durante el examen y se autoevalúa. Lleva
+  `points: 0`, `self_points` y `model`.
+
+Lo que no se puede corregir solo (una justificación escrita, los conceptos de la propia solución, un
+diagrama) va en `self_points`, con una `rubric` de 2 a 4 criterios: en la revisión el alumno los
+marca contra `model` y la clave, y suma `self_points` × marcados / criterios. Cualquier consigna puede
+tener `self_points`; durante el examen tiene además una nota libre.
+
+Al cargar se valida que cada parte valga entre 3 y 4 puntos (`points + self_points`, con hasta dos
+decimales) y el total 10, y que ninguna consigna deje ver, mientras corre el examen, la solución de
+una consigna de código. Se comparan los renglones sin espacios: cada renglón de una `solution` de 8
+caracteres o más (sin contar comentarios, firmas de tipo ni renglones que terminan en `{`) que no
+esté en el `initial` de la misma consigna ni en el contexto de su parte es propio de la solución, y
+ningún renglón propio puede aparecer en la presentación, un contexto, un enunciado, un `initial` o
+una opción. Una solución sin renglones propios también es un error: copiaría lo dado. Las fechas
+reservadas no se validan acá: un simulacro cita su final.
+
+Mientras se escribe:
+
+```sh
+MIYUKI_CHECK_EXAM="$PWD/desktop/content/simulacros/91-final-2024-02-17.yml" MIYUKI_CHECK_LIVE=1 \
+  cargo test --locked --manifest-path desktop/Cargo.toml --lib check_exam_file -- --ignored --nocapture
+```
+
+Con `MIYUKI_CHECK_LIVE=1` también corre cada consigna de código en los evaluadores locales: la
+solución compila sin avisos y pasa todas sus pruebas, y el `initial` no las pasa. `live_exam_solutions`
+hace lo mismo con todos los simulacros incluidos.
+
 ## Progreso y migración
 
 No cambies el orden de los ejercicios de una guía ya usada: el progreso guardado se asocia a su

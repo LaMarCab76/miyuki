@@ -740,6 +740,81 @@ fn live_pdep_bash_html() {
     assert_ne!(run(&html, "test", "<p>hola</p>")["status"], "passed");
 }
 
+/// The test simulacro in every state the UI shows: to choose, in progress, graded (with a rubric
+/// pending) and the history.
+fn preview_exam() -> Value {
+    let db = Connection::open_in_memory().unwrap();
+    exam::init(&db).unwrap();
+    let fixture = exam::fixture();
+    let now = 1_800_000_000;
+    let done = exam::begin(&db, &fixture, now - 86_400).unwrap();
+    let answers = [
+        (9901, "Una función de orden superior", ""),
+        (9902, "edades = map edad", ""),
+        (9903, "0:1", ""),
+        (9904, "abuelo(A, N) :- progenitor(A, P), progenitor(P, N).", ""),
+        (9905, "object pepita {\n  var energia = 100\n  method energia() = energia\n  method volar(km) { energia = energia - 10 }\n}", ""),
+        (9906, "", "pepita -> energia -> 90"),
+    ];
+    for (item, content, note) in answers {
+        exam::save(&db, done, item, content, note, now - 86_400 + 30).unwrap();
+    }
+    exam::submit(&db, done, now - 86_400 + 50).unwrap();
+    let test = |title: &str, passed: bool, result: &str| json!({"title": title, "status": if passed { "passed" } else { "failed" }, "result": result});
+    let results = [
+        (
+            9902,
+            json!({"status":"passed","out":"","tests":[
+            test("edades sin mascotas no hay edades", true, ""),
+            test("edades da la edad de cada mascota en orden", true, ""),
+            test("edades repite las edades iguales", true, "")]}),
+        ),
+        (
+            9904,
+            json!({"status":"passed","out":"","tests":[
+            test("abe_es_abuelo_de_bart", true, ""), test("nietos_de_abe", true, ""),
+            test("abuelos_de_lisa", true, ""), test("homero_no_es_abuelo", true, "")]}),
+        ),
+        (
+            9905,
+            json!({"status":"failed","out":"","tests":[
+            test("pepita arranca con 100 de energía", true, ""),
+            test("pepita volar gasta un punto por kilómetro", true, ""),
+            test("pepita los vuelos se acumulan", false, "Expected <85> but found <80>")]}),
+        ),
+    ];
+    for (item, result) in results {
+        exam::record(&db, done, item, Ok(result), now - 86_400 + 80).unwrap();
+    }
+    let result = exam::result(&db, done).unwrap();
+    let assessed = exam::assess(&db, done, 9906, &[true, false], now - 86_400 + 120).unwrap();
+    let open = exam::begin(&db, &fixture, now - 20).unwrap();
+    exam::save(
+        &db,
+        open,
+        9901,
+        "Una función de orden superior",
+        "",
+        now - 10,
+    )
+    .unwrap();
+    let mut list = exam::list(&db, now).unwrap();
+    list["exams"]
+        .as_array_mut()
+        .unwrap()
+        .insert(0, exam::card(&fixture));
+    json!({
+        "list": list,
+        "status": exam::status(&db, now).unwrap(),
+        "view": exam::view(&db, open, now).unwrap(),
+        "result": result,
+        "assessed": assessed,
+        "compile": {
+            "ok": {"compiles": true, "out": ""},
+            "error": {"compiles": false, "out": "Línea 2, columna 11:\n    Couldn't match expected type ‘Int’ with actual type ‘Bool’"},
+        },
+    })
+}
 #[test]
 #[ignore = "set MIYUKI_WRITE_PREVIEW=1 to regenerate tests/preview/data.js"]
 fn preview_fixtures() {
@@ -770,8 +845,8 @@ fn preview_fixtures() {
         }
         exercises[id.to_string()] = json!(ex);
     }
-    let data =
-        json!({"library":library,"overview":overview,"exercises":exercises,"results":results});
+    let data = json!({"library":library,"overview":overview,"exercises":exercises,"results":results,
+        "exam":preview_exam()});
     std::fs::write(
         "tests/preview/data.js",
         format!(
