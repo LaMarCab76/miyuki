@@ -1,6 +1,6 @@
 # Plan: práctica de final por paradigma, simulacro de 2:30 y rediseño de Miyuki
 
-Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor), 2 (UI base), 3 (contenido: 26 temas, banco anterior retirado) y 4 (simulacro: backend, UI y los 5 simulacros) terminadas; sigue la fase 5 (build firmado, notarización, instalación y migración del progreso real).
+Estado: **completado el 16/12/2026** (plan v3 aprobado con las respuestas recomendadas de §10; incorpora dos rondas de revisión adversarial). Las 5 fases están terminadas: 1 (motor), 2 (UI base), 3 (contenido: 26 temas, banco anterior retirado), 4 (simulacro: backend, UI y los 5 simulacros) y 5 (tests de punta a punta, READMEs, build firmado y notarizado, instalación con respaldo y migración verificada sobre el progreso real). Queda opcional para después la segunda tanda de simulacros 2016–2019 (§10.6).
 Mock navegable: [`final-practica.html`](final-practica.html). Se abre en el navegador. Es HTML/CSS/JS real que se porta a `ui/`, salvo lo marcado como «solo demo» en §5.3.
 
 ## 0. Decisiones tomadas

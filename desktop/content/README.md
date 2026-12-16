@@ -214,7 +214,14 @@ MIYUKI_CHECK_EXAM="$PWD/desktop/content/simulacros/91-final-2024-02-17.yml" MIYU
 
 Con `MIYUKI_CHECK_LIVE=1` también corre cada consigna de código en los evaluadores locales: la
 solución compila sin avisos y pasa todas sus pruebas, y el `initial` no las pasa. `live_exam_solutions`
-hace lo mismo con todos los simulacros incluidos.
+hace lo mismo con todos los simulacros incluidos. Para probar una respuesta alternativa o errónea
+contra una sola consigna (o verificar compilación con `MIYUKI_MODE=compile`):
+
+```sh
+MIYUKI_CHECK_EXAM="$PWD/desktop/content/simulacros/91-final-2024-02-17.yml" \
+  MIYUKI_ITEM=9101 MIYUKI_ANSWER=/tmp/respuesta.hs \
+  cargo test --locked --manifest-path desktop/Cargo.toml --lib try_exam_answer -- --ignored --nocapture
+```
 
 ## Progreso y migración
 

@@ -21,7 +21,7 @@ This is a fork of mumuki-laboratory that:
 
 ## Escritorio en Rust
 
-La nueva aplicación de escritorio permite abrir guías y editar sin levantar Rails. En macOS, Windows y Linux utiliza el tema original del laboratorio y su navegación por libro, capítulo y guía. Abre el libro **Objetos: recuperatorio** e incluye por separado el libro **Final de Paradigmas** (parciales y finales resueltos por dificultad, con verdadero o falso justificado y ejercicios de Wollok), una guía inicial de Haskell y abre el catálogo PDEP desde SQLite. Consultá las [instrucciones de instalación, evaluación y migración del progreso](desktop/README.md).
+La aplicación de escritorio en Tauri 2 y Rust permite estudiar y resolver ejercicios sin levantar Rails. En macOS, Windows y Linux abre en una biblioteca propia (tema claro y oscuro) con el libro **Final de Paradigmas** (26 temas divididos por paradigma con lectura de teoría, tres niveles de dificultad y un simulacro de final cronometrado de 2:30 h con 5 finales reales), el libro **Objetos: recuperatorio** y apertura de catálogos SQLite externos como PDEP. Consultá las [instrucciones de compilación, evaluación, simulacros y migración del progreso](desktop/README.md).
 
 ## Principles
 
