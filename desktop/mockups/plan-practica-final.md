@@ -1,6 +1,6 @@
 # Plan: práctica de final por paradigma, simulacro de 2:30 y rediseño de Miyuki
 
-Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fase 1 terminada (commit «Restructure the Paradigmas final book into topics by paradigm»); sigue la fase 2.
+Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor) y 2 (UI base) terminadas; sigue la fase 3 (contenido).
 Mock navegable: [`final-practica.html`](final-practica.html). Se abre en el navegador. Es HTML/CSS/JS real que se porta a `ui/`, salvo lo marcado como «solo demo» en §5.3.
 
 ## 0. Decisiones tomadas
@@ -307,7 +307,7 @@ parts:
 
 ### 5.2 Técnico
 
-`ui/app.css` nuevo con tokens (claro/oscuro), fuentes OFL empaquetadas en `ui/fonts` (la app es offline), íconos SVG inline, CodeMirror 5 con tema propio, `app.js` partido en módulos chicos (`library.js`, `practice.js`, `exam.js`) sin framework. Se sacan del flujo principal el blockquote promocional y el concepto «organización» (queda en Configuración → Catálogo). `mumuki-styles` y Font Awesome se dejan de cargar. Puntajes siempre con dos decimales.
+`ui/app.css` nuevo con tokens (claro/oscuro), tipografías del sistema, como el mock (están siempre disponibles sin conexión, así que no se empaquetan fuentes; decidido en la revisión de la fase 2), íconos SVG inline, CodeMirror 5 con tema propio, `app.js` partido en módulos chicos (`library.js`, `practice.js`, `exam.js`) sin framework. Se sacan del flujo principal el blockquote promocional y el concepto «organización» (queda en Configuración → Catálogo). `mumuki-styles` y Font Awesome se dejan de cargar. Puntajes siempre con dos decimales.
 
 **Accesibilidad del cronómetro**: el aviso textual («Últimos 10 min») o un ícono con nombre accesible se mantiene a cualquier ancho (la ventana puede bajar a 420 px); `role="timer"` con `aria-live="off"` y anuncio en la región `status` a los 30, 10 y 5 minutos y en la entrega automática; con `forced-colors`, la urgencia se marca con borde o ícono, no solo con color.
 

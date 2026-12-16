@@ -299,6 +299,7 @@ fn library_puts_the_started_incomplete_book_first() {
     assert_eq!(order(&library), ["starter:3", "starter:2"]);
     assert_eq!(shelf(&library, "starter:3")["continue"], true);
     assert_eq!(shelf(&library, "starter:3")["started"], false);
+    assert_eq!(shelf(&library, "starter:3")["next"]["chapter"], "Funcional");
     // Started the recuperatorio: it goes first even though it comes later.
     lab.select(None, Some(2)).unwrap();
     let recu = ids(2);
@@ -576,6 +577,12 @@ fn migration_copies_once_and_never_overwrites() {
     assert_eq!(lab.pref("last:starter:3").unwrap().as_deref(), Some("6602"));
     assert_eq!(migrated(), 2, "solo lo que tenía progreso");
     assert_eq!(backups_made(), 1);
+    // Only the untouched copy may receive a pending legacy draft from localStorage.
+    let copies = lab.unchanged_copies().unwrap();
+    assert_eq!(copies.get("4101"), Some(&json!(7204)));
+    assert!(!copies.contains_key("4102"), "ya había trabajo en destino");
+    lab.save(7204, "edición posterior").unwrap();
+    assert!(lab.unchanged_copies().unwrap().is_empty());
     // Idempotent, and a reset of the new topic is not undone at the next launch.
     lab.user
         .execute(
@@ -731,4 +738,46 @@ fn live_pdep_bash_html() {
     let correct = run(&html, "test", html.request["test"].as_str().unwrap());
     assert_eq!(correct["status"], "passed", "{correct}");
     assert_ne!(run(&html, "test", "<p>hola</p>")["status"], "passed");
+}
+
+#[test]
+#[ignore = "set MIYUKI_WRITE_PREVIEW=1 to regenerate tests/preview/data.js"]
+fn preview_fixtures() {
+    // A full integration run with --include-ignored must leave the checkout alone.
+    if std::env::var("MIYUKI_WRITE_PREVIEW").as_deref() != Ok("1") {
+        return;
+    }
+    let lab = Lab::new(Connection::open_in_memory().unwrap()).unwrap();
+    let mut overview = lab.overview().unwrap();
+    let mut library = lab.library().unwrap();
+    for shelf in library["shelves"].as_array_mut().unwrap() {
+        shelf.as_object_mut().unwrap().remove("description");
+    }
+    // Keep the table of contents but only embed exercises for the sample topic.
+    for g in overview["book"]["guides"].as_array_mut().unwrap() {
+        if g["id"] != 57 {
+            g["description"] = json!("");
+        }
+    }
+    let mut exercises = json!({});
+    let mut results = json!({});
+    for id in 5701..=5704 {
+        let ex = catalog::exercise(&lab.catalog, id).unwrap();
+        if id == 5702 {
+            for choice in &ex.choices {
+                results[choice] = run(&ex, "test", choice);
+            }
+        }
+        exercises[id.to_string()] = json!(ex);
+    }
+    let data =
+        json!({"library":library,"overview":overview,"exercises":exercises,"results":results});
+    std::fs::write(
+        "tests/preview/data.js",
+        format!(
+            "const sample = {};\n",
+            serde_json::to_string_pretty(&data).unwrap()
+        ),
+    )
+    .unwrap();
 }

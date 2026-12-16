@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Miyuki · Biblioteca</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="stylesheet" href="../../../vendor/stylesheets/codemirror/codemirror.min.css">
+  <link rel="stylesheet" href="../../ui/app.css">
+  <!-- Except for data.js and fixtures.js, keep this list in sync with ui/index.html. -->
+  <script defer src="../../../vendor/javascripts/codemirror.min.js"></script>
+  <script defer src="../../../vendor/javascripts/codemirror-modes/haskell.min.js"></script><script defer src="../../../vendor/javascripts/codemirror-modes/prolog.js"></script>
+  <script defer src="../../../vendor/javascripts/codemirror-modes/wollok.js"></script><script defer src="../../../vendor/javascripts/codemirror-modes/shell.min.js"></script>
+  <script defer src="../../../vendor/javascripts/codemirror-modes/xml.min.js"></script><script defer src="../../../vendor/javascripts/codemirror-modes/javascript.min.js"></script>
+  <script defer src="../../../vendor/javascripts/codemirror-modes/css.min.js"></script><script defer src="../../../vendor/javascripts/codemirror-modes/htmlmixed.min.js"></script>
+  <script defer src="data.js"></script>
+  <script defer src="fixtures.js"></script>
+  <script defer src="../../ui/files.js"></script>
+  <script defer src="../../ui/art.js"></script>
+  <script defer src="../../ui/core.js"></script>
+  <script defer src="../../ui/library.js"></script>
+  <script defer src="../../ui/practice.js"></script>
+  <script defer src="../../ui/workbench.js"></script>
+  <script defer src="../../ui/runners.js"></script>
+  <script defer src="../../ui/feedback.js"></script>
+  <script defer src="../../ui/app.js"></script>
+</head>
+<body class="app">
+  <header id="header" class="topbar row"></header>
+  <div id="preparation" role="status"></div>
+  <div id="notice" role="alert"></div>
+  <main id="main" tabindex="-1"></main>
+  <dialog aria-labelledby="dialog-title" id="panel"></dialog>
+</body>
+</html>

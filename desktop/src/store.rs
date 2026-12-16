@@ -205,6 +205,26 @@ impl Lab {
             .map(|_| ())
             .map_err(error)
     }
+    // A local draft left behind at migration time can be newer than the copied row.
+    // Once the destination changes, the UI must give that work precedence.
+    pub(crate) fn unchanged_copies(&self) -> Result<Map<String, Value>> {
+        let mut stmt = self
+            .user
+            .prepare(
+                "SELECT m.legacy, m.target FROM migrated m
+                 JOIN progress src ON src.scope=m.scope AND src.id=m.legacy
+                 JOIN progress dst ON dst.scope=m.scope AND dst.id=m.target
+                 WHERE m.scope=? AND dst.draft IS src.draft AND dst.submitted IS src.submitted
+                       AND dst.result IS src.result AND dst.passed=src.passed",
+            )
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([&self.scope], |r| {
+                Ok((r.get::<_, i64>(0)?.to_string(), json!(r.get::<_, i64>(1)?)))
+            })
+            .map_err(error)?;
+        rows.collect::<rusqlite::Result<_>>().map_err(error)
+    }
     pub fn overview(&self) -> Result<Value> {
         let mut stmt = self
             .user
@@ -256,8 +276,13 @@ impl Lab {
         } else {
             Map::new()
         };
+        let unchanged = if moved.is_empty() {
+            Map::new()
+        } else {
+            self.unchanged_copies()?
+        };
         Ok(
-            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"failed":failed,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.missing()?,"moved":moved}),
+            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"failed":failed,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.missing()?,"moved":moved,"unchanged_copies":unchanged}),
         )
     }
     /// Every book the student can open: the built-in ones and the last external catalog. The
@@ -350,7 +375,7 @@ impl Lab {
             .map(|e| {
                 let guide = book.guides.iter().find(|g| g.id == e.guide);
                 json!({"id":e.id,"name":e.name,"guide":e.guide,"guide_name":guide.map(|g| g.name.as_str()),
-                    "kind":e.kind,"level":e.level})
+                    "chapter":guide.map(|g| g.chapter.as_str()),"kind":e.kind,"level":e.level})
             });
         let values = json!({"org":book.org_id,"name":book.name,"description":book.description,
             "scope":scope,"total":total,"solved":passed.len(),"started":!rows.is_empty() || last.is_some(),

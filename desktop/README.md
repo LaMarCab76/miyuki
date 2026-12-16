@@ -56,4 +56,17 @@ Los datos del nuevo escritorio viven en el directorio de datos de la aplicación
 
 ## Verificación
 
-`cargo test --locked --manifest-path desktop/Cargo.toml` cubre los libros incluidos, persistencia, aislamiento por organización, importación y estados de evaluación. Con el catálogo PDEP en `MIYUKI_TEST_CATALOG`, los runners listos y la imagen local de Wollok construida, `cargo test --locked --manifest-path desktop/Cargo.toml --lib -- --include-ignored` agrega las pruebas de integración. Con los evaluadores listos, `cargo test --locked --manifest-path desktop/Cargo.toml --lib live_builtin_solutions -- --include-ignored` (con Haskell, Prolog y Wollok listos; `MIYUKI_LIVE=wollok` elige lenguajes) comprueba que cada solución modelo de los libros incluidos pase y que cada código inicial falle. El test optativo `cargo test --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow` abre una WebView nativa con un perfil de prueba. Usa Haskell real si no se indica catálogo, y un ejercicio de elección real de PDEP si se indica la base.
+`cargo test --locked --manifest-path desktop/Cargo.toml` cubre los libros incluidos, persistencia, aislamiento por organización, importación y estados de evaluación. Con el catálogo PDEP en `MIYUKI_TEST_CATALOG`, los runners listos y la imagen local de Wollok construida, `cargo test --locked --manifest-path desktop/Cargo.toml --lib -- --include-ignored` agrega las pruebas de integración. Con los evaluadores listos, `cargo test --locked --manifest-path desktop/Cargo.toml --lib live_builtin_solutions -- --include-ignored` (con Haskell, Prolog y Wollok listos; `MIYUKI_LIVE=wollok` elige lenguajes) comprueba que cada solución modelo de los libros incluidos pase y que cada código inicial falle.
+
+Desde la raíz del repositorio, ejecutá cada flujo nativo por separado. Cada uno abre una WebView con un perfil de prueba aislado. El flujo predeterminado usa el evaluador real de Haskell. También podés elegirlo con `MIYUKI_UI_FLOW=haskell`. Si indicás una base con `MIYUKI_TEST_CATALOG`, se prueba un ejercicio de elección de ese catálogo.
+
+```sh
+cargo test --locked --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow
+MIYUKI_UI_FLOW=objetos cargo test --locked --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow
+MIYUKI_UI_FLOW=final cargo test --locked --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow
+MIYUKI_TEST_CATALOG="$PWD/dists/pdep/development.sqlite3" cargo test --locked --manifest-path desktop/Cargo.toml --features ui-test --test desktop_flow
+```
+
+Con Node 22 o posterior, ejecutá `node desktop/tests/preview/check.mjs` para verificar la vista previa sin Docker. Comprueba la CSP, la lista de scripts, los errores de página, la navegación por teclado y el desborde horizontal en ambos temas a 420×460 y 1120×760. También prueba los anchos equivalentes a un zoom del 125 al 200 % en la ventana grande.
+
+El verificador busca `chrome-headless-shell` en `~/Library/Caches/ms-playwright`. Si falta, informa `SKIP`. Podés indicar el ejecutable con `CHROME`. El perfil se crea en el directorio temporal del sistema. Para guardar capturas ahí también, usá `MIYUKI_PREVIEW_SHOTS=1 node desktop/tests/preview/check.mjs`.
