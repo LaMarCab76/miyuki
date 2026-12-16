@@ -4,7 +4,7 @@ const sample = {
       "choices": [],
       "comment_type": "cpp",
       "corollary": "",
-      "description": "<h2>La idea</h2>\n<p>En Haskell todo valor tiene un tipo, y el compilador lo conoce <strong>antes de ejecutar</strong>: si una\nexpresión no tipa, el programa no compila. Además, no hace falta escribir los tipos: Haskell los\n<strong>infiere</strong> a partir de cómo se usa cada cosa en la definición. Lo que escribís con <code>::</code> es la\n<strong>firma</strong>, y el compilador la chequea contra lo que infiere.</p>\n<pre><code class=\"language-haskell\">aprobo :: Int -&gt; Bool\naprobo nota = nota &gt;= 6\n</code></pre>\n<p>Aunque se puedan inferir, conviene escribir las firmas: documentan qué recibe y qué devuelve cada\nfunción, y hacen que un error aparezca donde está y no tres funciones más allá. En el final,\nademás, te las piden.</p>\n<p>Una aclaración de vocabulario que corrige la cátedra: el <strong>tipado estático</strong> es una\ncaracterística de Haskell, no del paradigma funcional. Hay lenguajes funcionales con tipado\ndinámico (Lisp, Scheme o Clojure, por ejemplo).</p>\n<h2>Variables de tipo: polimorfismo paramétrico</h2>\n<p>¿De qué tipo es <code>id x = x</code>? Sirve para un <code>Bool</code>, para un <code>String</code> y hasta para una función. Su\ntipo usa una <strong>variable de tipo</strong>, que se escribe en minúscula:</p>\n<pre><code class=\"language-haskell\">id :: a -&gt; a\nlength :: [a] -&gt; Int\nhead :: [a] -&gt; a\nfst :: (a, b) -&gt; a\nmap :: (a -&gt; b) -&gt; [a] -&gt; [b]\nfilter :: (a -&gt; Bool) -&gt; [a] -&gt; [a]\n</code></pre>\n<ul>\n<li><code>a</code> quiere decir «cualquier tipo, pero el mismo en todos los lugares donde aparece <code>a</code>».\n<code>id :: a -&gt; a</code> dice que devuelve algo del mismo tipo que recibe.</li>\n<li>Letras distintas quieren decir que <strong>pueden</strong> ser tipos distintos, no que <strong>tienen</strong> que\nserlo: <code>fst (2, 5)</code> es válido, con <code>a</code> y <code>b</code> ambos numéricos.</li>\n<li>Las variables de tipo de la firma no tienen nada que ver con las de la definición. En\n<code>id :: a -&gt; a</code> y <code>id a = a</code>, la primera <code>a</code> es un tipo y la segunda, un valor.</li>\n</ul>\n<p>Una función que acepta cualquier tipo, sin pedirle nada, tiene <strong>polimorfismo paramétrico</strong>: se\ndefine una vez y sirve para todos. <code>length</code> no mira los elementos de la lista; por eso no les\npide nada.</p>\n<p>Si lo probás con <code>:t</code> en un GHC actual, <code>length</code>, <code>elem</code>, <code>sum</code>, <code>maximum</code> o <code>foldr</code> aparecen\ncon <code>Foldable t =&gt; t a</code> en lugar de <code>[a]</code> (por ejemplo, <code>length :: Foldable t =&gt; t a -&gt; Int</code>):\nes una generalización para recorrer otras estructuras además de las listas. En la materia, como\nen el apunte, se responde con listas.</p>\n<h2>Typeclasses: cuando no sirve cualquier tipo</h2>\n<p><code>(+)</code> suma <code>Int</code>, <code>Float</code> y <code>Double</code>, pero su tipo no puede ser <code>a -&gt; a -&gt; a</code>: <code>True + False</code> o\n<code>head + last</code> no tienen sentido. Hace falta decir «cualquier tipo, siempre que sea un número».\nEso es una <strong>restricción de typeclass</strong>, y va antes de <code>=&gt;</code>:</p>\n<pre><code class=\"language-haskell\">(+)  :: Num a =&gt; a -&gt; a -&gt; a\n(&gt;)  :: Ord a =&gt; a -&gt; a -&gt; Bool\n(==) :: Eq a  =&gt; a -&gt; a -&gt; Bool\n</code></pre>\n<p>Una <strong>typeclass</strong> agrupa tipos que comparten una interfaz (operaciones que cada tipo\nimplementa) y puede dar implementaciones por defecto. Las tres que más aparecen:</p>\n<table><thead><tr><th>Typeclass</th><th>Qué permite</th><th>Ejemplos de tipos</th></tr></thead><tbody>\n<tr><td><code>Eq</code></td><td><code>==</code>, <code>/=</code> y lo que las usa, como <code>elem</code></td><td>números, <code>Char</code>, <code>Bool</code>, <code>String</code>, tuplas y listas de tipos <code>Eq</code></td></tr>\n<tr><td><code>Ord</code></td><td><code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>max</code>, <code>min</code>, <code>maximum</code>, <code>minimum</code></td><td>números, <code>Char</code>, <code>String</code> (orden alfabético), tuplas y listas de tipos <code>Ord</code></td></tr>\n<tr><td><code>Num</code></td><td><code>+</code>, <code>-</code>, <code>*</code>, <code>abs</code>, <code>negate</code>, <code>sum</code> y los literales como <code>10</code></td><td><code>Int</code>, <code>Integer</code>, <code>Float</code>, <code>Double</code></td></tr>\n</tbody></table>\n<p>Las relaciones que el final da por sabidas:</p>\n<ul>\n<li><strong>Todo <code>Ord</code> es <code>Eq</code></strong>: <code>Ord</code> extiende a <code>Eq</code> (para saber si <code>a &lt;= b</code>, hay que saber si son\niguales). Con <code>Ord a</code> ya podés usar <code>==</code>, sin agregar <code>Eq a</code>.</li>\n<li><strong><code>Num</code> no implica <code>Ord</code> ni <code>Eq</code></strong>: son typeclasses independientes. Un tipo puede sumarse sin\ntener orden (los números complejos, por ejemplo). Si una función suma <strong>y</strong> compara, lleva las\ndos restricciones: <code>(Ord a, Num a) =&gt;</code>.</li>\n<li><strong>Las funciones no son instancias de <code>Eq</code>, <code>Ord</code>, <code>Num</code> ni <code>Show</code></strong>: no se pueden comparar,\nordenar, sumar ni mostrar.</li>\n</ul>\n<p>Que <code>==</code>, <code>&gt;</code> o <code>+</code> acepten muchos tipos, pero no todos, se llama <strong>polimorfismo ad-hoc</strong>.</p>\n<p>Las restricciones de una función salen de lo que <strong>usa</strong> su definición:</p>\n<pre><code class=\"language-haskell\">estaEn elemento lista = elem elemento lista\n-- estaEn :: Eq a =&gt; a -&gt; [a] -&gt; Bool          (elem compara con ==)\n\nsuperaA10 numero = numero &gt; 10\n-- superaA10 :: (Ord a, Num a) =&gt; a -&gt; Bool    (&gt; pide Ord, el 10 pide Num)\n\nesCero numero = numero == 0\n-- esCero :: (Eq a, Num a) =&gt; a -&gt; Bool        (Num no trae ==)\n</code></pre>\n<p>Y si un campo de un <code>data</code> ya fija el tipo, no hay variable: con\n<code>data Cafe = Cafe { precio :: Number, ... }</code>, la función\n<code>aumentarPrecio monto cafe = cafe { precio = precio cafe + monto }</code> es <code>Number -&gt; Cafe -&gt; Cafe</code>, y\nno <code>Num a =&gt; a -&gt; Cafe -&gt; Cafe</code> (esa firma no compila: <code>monto</code> se suma con un <code>Number</code>).</p>\n<h2>Cómo inferir un tipo, paso a paso</h2>\n<p>El método de la cátedra:</p>\n<ol>\n<li><strong>Contá los parámetros</strong>, incluidos los implícitos. En una definición sin el último argumento\n(<em>point-free</em>), la composición devuelve una función: la lista que le falta a <code>filter</code> o a\n<code>map</code> es un parámetro más.</li>\n<li><strong>Seguí la composición de derecha a izquierda</strong>: en <code>g . h</code> primero se aplica <code>h</code>, y lo que\ndevuelve cada función es lo que recibe la siguiente. Escribí el tipo de cada pieza y hacelas\ncoincidir.</li>\n<li><strong>Juntá las restricciones</strong> según lo que se usa: comparaciones (<code>Ord</code>), igualdades (<code>Eq</code>),\ncuentas y literales numéricos (<code>Num</code>).</li>\n<li><strong>Dejá el tipo más general</strong>: si nada obliga a que algo sea <code>Int</code> o <code>String</code>, va una variable\nde tipo.</li>\n</ol>\n<p>Un ejemplo del final del 04/12/2018 (A1):</p>\n<pre><code class=\"language-haskell\">f h j = sum . map j . filter h\n</code></pre>\n<ul>\n<li>A la composición le falta un argumento, la lista: <code>f</code> recibe <code>h</code>, <code>j</code> y una lista.</li>\n<li><code>filter h</code> recibe la lista. Si es <code>[a]</code>, entonces <code>h :: a -&gt; Bool</code>, y devuelve <code>[a]</code>.</li>\n<li><code>map j</code> recibe esa <code>[a]</code>: <code>j :: a -&gt; c</code>, y devuelve <code>[c]</code>.</li>\n<li><code>sum</code> recibe <code>[c]</code> y devuelve un <code>c</code>. Para sumar, <code>Num c</code>.</li>\n<li>No hay ninguna comparación: no va <code>Ord</code>.</li>\n</ul>\n<pre><code class=\"language-haskell\">f :: Num c =&gt; (a -&gt; Bool) -&gt; (a -&gt; c) -&gt; [a] -&gt; c\n</code></pre>\n<p>Otro, con patrones y guardas (está en el apunte y lo tomó el final del 16/07/2016, C1):</p>\n<pre><code class=\"language-haskell\">f x _ [] = x\nf x y (z:zs)\n  | y z &gt; 0   = z + f x y zs\n  | otherwise = f x y zs\n</code></pre>\n<ul>\n<li>Por el primer patrón, el tercer parámetro es una lista y <code>f</code> devuelve lo mismo que recibe como\nprimer parámetro: <code>a -&gt; ?? -&gt; [b] -&gt; a</code>.</li>\n<li>En <code>y z &gt; 0</code>, <code>y</code> recibe un elemento de la lista y lo que devuelve se compara con <code>&gt;</code> contra un\nliteral: <code>y :: b -&gt; c</code>, con <code>Ord c</code> y <code>Num c</code>.</li>\n<li>En <code>z + f x y zs</code> se suma un elemento de la lista con lo que devuelve <code>f</code>: <code>b</code> y <code>a</code> son el\nmismo tipo, y numérico.</li>\n</ul>\n<pre><code class=\"language-haskell\">f :: (Num a, Ord c, Num c) =&gt; a -&gt; (a -&gt; c) -&gt; [a] -&gt; a\n</code></pre>\n<p>Fijate que los elementos de la lista no necesitan <code>Ord</code>: lo que se compara es lo que devuelve\n<code>y</code>, no los elementos.</p>\n<h2>Alias de tipo y listas de funciones</h2>\n<p><code>type</code> le pone un nombre del dominio a un tipo que ya existe. No crea un tipo nuevo: es un\nsinónimo que hace más legible la firma.</p>\n<pre><code class=\"language-haskell\">type Medicamento = [String] -&gt; [String]\ntype Requisito = Producto -&gt; Bool\n\njuan :: [Requisito]            -- lo mismo que [Producto -&gt; Bool]\njuan = [queEmpieceCon 'a', barato]\n</code></pre>\n<p>Una lista de funciones es tan válida como una de números, pero <strong>todas tienen que ser del mismo\ntipo</strong>. <code>[barato, queEmpieceCon]</code> no tipa: una es <code>Producto -&gt; Bool</code> y la otra,\n<code>Char -&gt; Producto -&gt; Bool</code>. Con aplicación parcial (<code>queEmpieceCon 'a'</code>) quedan iguales.</p>\n<h2>data, deriving y «No instance for Show»</h2>\n<p>Un <code>data</code> nuevo no sabe mostrarse, compararse ni ordenarse hasta que lo hacés instancia de esas\ntypeclasses:</p>\n<pre><code class=\"language-haskell\">data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente\n</code></pre>\n<pre><code>&gt; Regular\nNo instance for (Show Concepto) arising from a use of 'print'\n&gt; Sobresaliente &gt; Regular\nNo instance for (Ord Concepto) arising from a use of '&gt;'\n</code></pre>\n<p>La forma corta es <code>deriving</code>: Haskell genera las instancias por vos.</p>\n<pre><code class=\"language-haskell\">data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente\n  deriving (Show, Eq, Ord)\n</code></pre>\n<p>Lo que conviene saber de lo derivado:</p>\n<ul>\n<li><strong>El <code>Ord</code> derivado sigue el orden en que escribiste las cosas.</strong> En una enumeración, el primer\nconstructor es el menor: <code>Insuficiente &lt; Sobresaliente</code>. En un registro, compara campo por\ncampo <strong>empezando por el primero</strong>: si el primer campo de <code>Persona</code> es el nombre, las ordena\nalfabéticamente, no por edad. Para otro criterio, se escribe la instancia a mano\n(<code>instance Ord Persona where ...</code>) o, más simple, se compara por un criterio\n(<code>maximum (map edad personas)</code>).</li>\n<li><strong>Derivar exige que las partes sean instancias.</strong> <code>deriving Show</code> en un registro necesita que\ncada campo sea <code>Show</code>, y <code>deriving Ord</code> necesita <code>Eq</code>: GHC lo rechaza con\n<em>No instance for (Eq Persona) arising from the 'deriving' clause</em>.</li>\n<li><strong>Las tuplas y las listas ya son <code>Eq</code> y <code>Ord</code></strong> si sus componentes lo son, y comparan en orden:\nprimero el primer componente y, si empatan, el segundo. <code>(3, 2) &gt; (1, 9)</code> es <code>True</code>.</li>\n</ul>\n<h3>Cuando lo que se quiere mostrar es una función</h3>\n<pre><code>&gt; map (+ 1)\nNo instance for (Show ([b0] -&gt; [b0]))\n  (maybe you haven't applied enough arguments to a function?)\n</code></pre>\n<p>Una función no es instancia de <code>Show</code>: la consola no sabe imprimirla. Casi siempre quiere decir\nque <strong>faltan argumentos</strong> (<code>map (+ 1) [1, 2, 3]</code> sí se muestra). En los TP se agrega\n<code>import Text.Show.Functions</code>, que muestra cualquier función como <code>&lt;function&gt;</code>; eso también\npermite derivar <code>Show</code> en un <code>data</code> que tiene un campo función.</p>\n<p>El mismo error aparece en las pruebas: <code>shouldBe</code> necesita <code>Show</code> (para mostrar lo esperado y lo\nobtenido) y <code>Eq</code> (para compararlos) del tipo que compara. Si tu <code>data</code> no los deriva, esa prueba\nno compila.</p>\n<h2>Typeclasses propias</h2>\n<p>Las typeclasses son abiertas: podés declarar una y sumarle tipos.</p>\n<pre><code class=\"language-haskell\">class Nota a where\n  aprobo :: a -&gt; Bool\n\ninstance Nota Integer where\n  aprobo nota = nota &gt;= 6\n\ninstance Nota Concepto where\n  aprobo Insuficiente = False\n  aprobo _ = True\n</code></pre>\n<p><code>aprobo :: Nota a =&gt; a -&gt; Bool</code> es polimórfica ad-hoc: sirve para los tipos que se suscribieron\na <code>Nota</code>, y para ningún otro. La typeclass no es un tipo: es un contrato que cada tipo firma.</p>\n<h2>Errores comunes</h2>\n<ul>\n<li><strong>Olvidar <code>Ord</code> cuando hay una comparación contra un número</strong> (<code>numero &gt; 10</code>). El literal pide\n<code>Num</code> y la comparación pide <code>Ord</code>, y ninguna implica a la otra.</li>\n<li><strong>Dar un tipo particular cuando se pide el más general</strong>: si <code>mayoresA x = filter (&gt; x)</code> se\nusa con notas, <code>Int -&gt; [Int] -&gt; [Int]</code> es correcto para ese uso, pero no es <em>el</em> tipo de la\nfunción: nada en la definición exige <code>Int</code>.</li>\n<li><strong>Pedir de más</strong>: <code>(Ord a, Num a)</code> para <code>esCero numero = numero == 0</code>, que nunca usa <code>&lt;</code> ni\n<code>&gt;</code>. Compila, pero no es el más general.</li>\n<li><strong>Poner una variable donde un campo ya fija el tipo</strong>: si <code>precio :: Number</code>, el monto que se le\nsuma es <code>Number</code>, no <code>Num a =&gt; a</code>.</li>\n<li><strong>Leer la composición de izquierda a derecha.</strong> En <code>g . h . k</code>, primero <code>k</code>.</li>\n<li><strong>Olvidar el parámetro implícito</strong> de una definición point-free.</li>\n<li><strong>Confundir el tipo del criterio con el del resultado</strong>: <code>takeWhile (&lt; x)</code> devuelve una lista,\naunque <code>(&lt; x)</code> devuelva <code>Bool</code>. Las que devuelven <code>Bool</code> son las que responden algo sobre toda\nla lista, como <code>any</code> y <code>all</code>.</li>\n<li><strong>Creer que el chequeo de tipos sabe si algo termina</strong>: <code>[1 ..]</code> es una <code>[Integer]</code> como\ncualquier otra. Tipar y terminar son preguntas distintas.</li>\n<li><strong>Esperar que el <code>Ord</code> derivado de un registro compare por el campo que te interesa</strong>: compara\npor el primero.</li>\n<li><strong>Querer mostrar una función</strong>: <em>No instance for Show</em> casi siempre avisa que faltan argumentos.</li>\n</ul>\n<h2>Cómo lo pregunta el final</h2>\n<p>Los tipos aparecen en 9 de los 13 finales de 2023 a 2025, siempre en la parte de funcional y con\nalguno de estos formatos:</p>\n<ul>\n<li><strong>Inferí el tipo de una función point-free</strong> con composición y orden superior. Es la consigna\nclásica: 03/12/2016 A1 (<code>f x y = (&gt;10) . head . filter (x y)</code>), 04/12/2018 A1 (la de arriba) y\n24/02/2024 C1, con <code>sum</code>, <code>filter</code>, <code>head</code> y tuplas (es el Final de este tema). Suele venir con\nverdaderos o falsos sobre la misma función: si es de orden superior, si usa aplicación parcial,\nsi termina con listas infinitas.</li>\n<li><strong>Da el tipo de todas las funciones</strong> de un enunciado con <code>data</code>: 07/12/2024 (por ejemplo,\n<code>esDesarrolladoPor dev = (== dev) . desarrolladora</code> es <code>String -&gt; Videojuego -&gt; Bool</code>, porque\n<code>desarrolladora</code> devuelve un <code>String</code>), y los cafés de 27/09/2023 B1 (con <code>Double</code>) y\n19/07/2025 B1 (con el <code>Number</code> de PdePreludat:\n<code>modificarCalorias :: (Number -&gt; Number) -&gt; Cafe -&gt; Cafe</code>).</li>\n<li><strong>El tipo de una lista de funciones</strong>: 18/10/2024 A1c (<code>juan :: [Producto -&gt; Bool]</code>) y\n21/12/2024 B1 (<code>ana = [esBajoEnCalorias, tieneProteinas]</code>).</li>\n<li><strong>El tipo de un concepto del dominio</strong>: 27/07/2024 A1 pide el de un medicamento\n(<code>[String] -&gt; [String]</code>) y el de <code>curaTodosLos sintomas medicamento = medicamento sintomas == []</code>,\nque en su forma más general es <code>Eq b =&gt; a -&gt; (a -&gt; [b]) -&gt; Bool</code>.</li>\n<li><strong>¿Tipa?</strong>: decidir si una expresión tipa antes de preguntarse qué hace (03/08/2024 A2a).</li>\n<li><strong>Una firma demasiado específica</strong>: 20/02/2016 A3 pregunta qué problema tiene declarar\n<code>negate :: Int -&gt; Int</code> (pierde generalidad: es <code>Num a =&gt; a -&gt; a</code>).</li>\n</ul>\n<p>Al responder, escribí la firma completa con sus restricciones y justificá cada una con la parte\ndel código que la exige («<code>Ord</code>, por el <code>&gt;</code>»). El recuadro de cada final pide ser puntual\n(«respuestas en exceso generales son tan malas como respuestas incompletas»): eso habla de la\njustificación, que tiene que señalar el código concreto. El tipo, en cambio, sí tiene que ser el\nmás general.</p>\n",
+      "description": "<h2>La idea</h2>\n<p>En Haskell todo valor tiene un tipo, y el compilador lo conoce <strong>antes de ejecutar</strong>: si una\nexpresión no tipa, el programa no compila. Además, no hace falta escribir los tipos: Haskell los\n<strong>infiere</strong> a partir de cómo se usa cada cosa en la definición. Lo que escribís con <code>::</code> es la\n<strong>firma</strong>, y el compilador la chequea contra lo que infiere.</p>\n<pre><code class=\"language-haskell\">aprobo :: Int -&gt; Bool\naprobo nota = nota &gt;= 6\n</code></pre>\n<p>Aunque se puedan inferir, conviene escribir las firmas: documentan qué recibe y qué devuelve cada\nfunción, y hacen que un error aparezca donde está y no tres funciones más allá. En el final,\nademás, te las piden.</p>\n<p>Una aclaración de vocabulario que corrige la cátedra: el <strong>tipado estático</strong> es una\ncaracterística de Haskell, no del paradigma funcional. Hay lenguajes funcionales con tipado\ndinámico (Lisp, Scheme o Clojure, por ejemplo).</p>\n<h2>Variables de tipo: polimorfismo paramétrico</h2>\n<p>¿De qué tipo es <code>id x = x</code>? Sirve para un <code>Bool</code>, para un <code>String</code> y hasta para una función. Su\ntipo usa una <strong>variable de tipo</strong>, que se escribe en minúscula:</p>\n<pre><code class=\"language-haskell\">id :: a -&gt; a\nlength :: [a] -&gt; Int\nhead :: [a] -&gt; a\nfst :: (a, b) -&gt; a\nmap :: (a -&gt; b) -&gt; [a] -&gt; [b]\nfilter :: (a -&gt; Bool) -&gt; [a] -&gt; [a]\n</code></pre>\n<ul>\n<li><code>a</code> quiere decir «cualquier tipo, pero el mismo en todos los lugares donde aparece <code>a</code>».\n<code>id :: a -&gt; a</code> dice que devuelve algo del mismo tipo que recibe.</li>\n<li>Letras distintas quieren decir que <strong>pueden</strong> ser tipos distintos, no que <strong>tienen</strong> que\nserlo: <code>fst (2, 5)</code> es válido, con <code>a</code> y <code>b</code> ambos numéricos.</li>\n<li>Las variables de tipo de la firma no tienen nada que ver con las de la definición. En\n<code>id :: a -&gt; a</code> y <code>id a = a</code>, la primera <code>a</code> es un tipo y la segunda, un valor.</li>\n</ul>\n<p>Una función que acepta cualquier tipo, sin pedirle nada, tiene <strong>polimorfismo paramétrico</strong>: se\ndefine una vez y sirve para todos. <code>length</code> no mira los elementos de la lista; por eso no les\npide nada.</p>\n<p>Si lo probás con <code>:t</code> en un GHC actual, <code>length</code>, <code>elem</code>, <code>sum</code>, <code>maximum</code> o <code>foldr</code> aparecen\ncon <code>Foldable t =&gt; t a</code> en lugar de <code>[a]</code> (por ejemplo, <code>length :: Foldable t =&gt; t a -&gt; Int</code>):\nes una generalización para recorrer otras estructuras además de las listas. En la materia, como\nen el apunte, se responde con listas.</p>\n<h2>Typeclasses: cuando no sirve cualquier tipo</h2>\n<p><code>(+)</code> suma <code>Int</code>, <code>Float</code> y <code>Double</code>, pero su tipo no puede ser <code>a -&gt; a -&gt; a</code>: <code>True + False</code> o\n<code>head + last</code> no tienen sentido. Hace falta decir «cualquier tipo, siempre que sea un número».\nEso es una <strong>restricción de typeclass</strong>, y va antes de <code>=&gt;</code>:</p>\n<pre><code class=\"language-haskell\">(+)  :: Num a =&gt; a -&gt; a -&gt; a\n(&gt;)  :: Ord a =&gt; a -&gt; a -&gt; Bool\n(==) :: Eq a  =&gt; a -&gt; a -&gt; Bool\n</code></pre>\n<p>Una <strong>typeclass</strong> agrupa tipos que comparten una interfaz (operaciones que cada tipo\nimplementa) y puede dar implementaciones por defecto. Las tres que más aparecen:</p>\n<table><thead><tr><th>Typeclass</th><th>Qué permite</th><th>Ejemplos de tipos</th></tr></thead><tbody>\n<tr><td><code>Eq</code></td><td><code>==</code>, <code>/=</code> y lo que las usa, como <code>elem</code></td><td>números, <code>Char</code>, <code>Bool</code>, <code>String</code>, tuplas y listas de tipos <code>Eq</code></td></tr>\n<tr><td><code>Ord</code></td><td><code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>, <code>max</code>, <code>min</code>, <code>maximum</code>, <code>minimum</code></td><td>números, <code>Char</code>, <code>String</code> (orden alfabético), tuplas y listas de tipos <code>Ord</code></td></tr>\n<tr><td><code>Num</code></td><td><code>+</code>, <code>-</code>, <code>*</code>, <code>abs</code>, <code>negate</code>, <code>sum</code> y los literales como <code>10</code></td><td><code>Int</code>, <code>Integer</code>, <code>Float</code>, <code>Double</code></td></tr>\n</tbody></table>\n<p>Las relaciones que el final da por sabidas:</p>\n<ul>\n<li><strong>Todo <code>Ord</code> es <code>Eq</code></strong>: <code>Ord</code> extiende a <code>Eq</code> (para saber si <code>a &lt;= b</code>, hay que saber si son\niguales). Con <code>Ord a</code> ya podés usar <code>==</code>, sin agregar <code>Eq a</code>.</li>\n<li><strong><code>Num</code> no implica <code>Ord</code> ni <code>Eq</code></strong>: son typeclasses independientes. Un tipo puede sumarse sin\ntener orden (los números complejos, por ejemplo). Si una función suma <strong>y</strong> compara, lleva las\ndos restricciones: <code>(Ord a, Num a) =&gt;</code>.</li>\n<li><strong>Las funciones no son instancias de <code>Eq</code>, <code>Ord</code>, <code>Num</code> ni <code>Show</code></strong>: no se pueden comparar,\nordenar, sumar ni mostrar.</li>\n</ul>\n<p>Que <code>==</code>, <code>&gt;</code> o <code>+</code> acepten muchos tipos, pero no todos, se llama <strong>polimorfismo ad-hoc</strong>.</p>\n<p>Las restricciones de una función salen de lo que <strong>usa</strong> su definición:</p>\n<pre><code class=\"language-haskell\">estaEn elemento lista = elem elemento lista\n-- estaEn :: Eq a =&gt; a -&gt; [a] -&gt; Bool          (elem compara con ==)\n\nsuperaA10 numero = numero &gt; 10\n-- superaA10 :: (Ord a, Num a) =&gt; a -&gt; Bool    (&gt; pide Ord, el 10 pide Num)\n\nesCero numero = numero == 0\n-- esCero :: (Eq a, Num a) =&gt; a -&gt; Bool        (Num no trae ==)\n</code></pre>\n<p>Y si un campo de un <code>data</code> ya fija el tipo, no hay variable: con\n<code>data Cafe = Cafe { precio :: Number, ... }</code>, la función\n<code>aumentarPrecio monto cafe = cafe { precio = precio cafe + monto }</code> es <code>Number -&gt; Cafe -&gt; Cafe</code>, y\nno <code>Num a =&gt; a -&gt; Cafe -&gt; Cafe</code> (esa firma no compila: <code>monto</code> se suma con un <code>Number</code>).</p>\n<h2>Cómo inferir un tipo, paso a paso</h2>\n<p>El método de la cátedra:</p>\n<ol>\n<li><strong>Contá los parámetros</strong>, incluidos los implícitos. En una definición sin el último argumento\n(<em>point-free</em>), la composición devuelve una función: la lista que le falta a <code>filter</code> o a\n<code>map</code> es un parámetro más.</li>\n<li><strong>Seguí la composición de derecha a izquierda</strong>: en <code>g . h</code> primero se aplica <code>h</code>, y lo que\ndevuelve cada función es lo que recibe la siguiente. Escribí el tipo de cada pieza y hacelas\ncoincidir.</li>\n<li><strong>Juntá las restricciones</strong> según lo que se usa: comparaciones (<code>Ord</code>), igualdades (<code>Eq</code>),\ncuentas y literales numéricos (<code>Num</code>).</li>\n<li><strong>Dejá el tipo más general</strong>: si nada obliga a que algo sea <code>Int</code> o <code>String</code>, va una variable\nde tipo.</li>\n</ol>\n<p>Un ejemplo del final del 04/12/2018 (A1):</p>\n<pre><code class=\"language-haskell\">f h j = sum . map j . filter h\n</code></pre>\n<ul>\n<li>A la composición le falta un argumento, la lista: <code>f</code> recibe <code>h</code>, <code>j</code> y una lista.</li>\n<li><code>filter h</code> recibe la lista. Si es <code>[a]</code>, entonces <code>h :: a -&gt; Bool</code>, y devuelve <code>[a]</code>.</li>\n<li><code>map j</code> recibe esa <code>[a]</code>: <code>j :: a -&gt; c</code>, y devuelve <code>[c]</code>.</li>\n<li><code>sum</code> recibe <code>[c]</code> y devuelve un <code>c</code>. Para sumar, <code>Num c</code>.</li>\n<li>No hay ninguna comparación: no va <code>Ord</code>.</li>\n</ul>\n<pre><code class=\"language-haskell\">f :: Num c =&gt; (a -&gt; Bool) -&gt; (a -&gt; c) -&gt; [a] -&gt; c\n</code></pre>\n<p>Otro, con patrones y guardas (está en el apunte y lo tomó el final del 16/07/2016, C1):</p>\n<pre><code class=\"language-haskell\">f x _ [] = x\nf x y (z:zs)\n  | y z &gt; 0   = z + f x y zs\n  | otherwise = f x y zs\n</code></pre>\n<ul>\n<li>Por el primer patrón, el tercer parámetro es una lista y <code>f</code> devuelve lo mismo que recibe como\nprimer parámetro: <code>a -&gt; ?? -&gt; [b] -&gt; a</code>.</li>\n<li>En <code>y z &gt; 0</code>, <code>y</code> recibe un elemento de la lista y lo que devuelve se compara con <code>&gt;</code> contra un\nliteral: <code>y :: b -&gt; c</code>, con <code>Ord c</code> y <code>Num c</code>.</li>\n<li>En <code>z + f x y zs</code> se suma un elemento de la lista con lo que devuelve <code>f</code>: <code>b</code> y <code>a</code> son el\nmismo tipo, y numérico.</li>\n</ul>\n<pre><code class=\"language-haskell\">f :: (Num a, Ord c, Num c) =&gt; a -&gt; (a -&gt; c) -&gt; [a] -&gt; a\n</code></pre>\n<p>Fijate que los elementos de la lista no necesitan <code>Ord</code>: lo que se compara es lo que devuelve\n<code>y</code>, no los elementos.</p>\n<h2>Alias de tipo y listas de funciones</h2>\n<p><code>type</code> le pone un nombre del dominio a un tipo que ya existe. No crea un tipo nuevo: es un\nsinónimo que hace más legible la firma.</p>\n<pre><code class=\"language-haskell\">type Medicamento = [String] -&gt; [String]\ntype Requisito = Alimento -&gt; Bool\n\ncalorias :: Alimento -&gt; Float\nesBajoEnCalorias :: Alimento -&gt; Bool\ntieneProteinas :: Alimento -&gt; Bool\n\nana :: [Requisito]             -- lo mismo que [Alimento -&gt; Bool]\nana = [esBajoEnCalorias, tieneProteinas]\n</code></pre>\n<p>Una lista de funciones es tan válida como una de números, pero <strong>todas tienen que ser del mismo\ntipo</strong>. <code>[esBajoEnCalorias, calorias]</code> no tipa: una es <code>Alimento -&gt; Bool</code> y la otra,\n<code>Alimento -&gt; Float</code> (GHC: <em>Couldn't match type ‘Float’ with ‘Bool’</em>). No alcanza con que las\ndos reciban un <code>Alimento</code>: también tiene que coincidir lo que devuelven.</p>\n<h2>data, deriving y «No instance for Show»</h2>\n<p>Un <code>data</code> nuevo no sabe mostrarse, compararse ni ordenarse hasta que lo hacés instancia de esas\ntypeclasses:</p>\n<pre><code class=\"language-haskell\">data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente\n</code></pre>\n<pre><code>&gt; Regular\nNo instance for (Show Concepto) arising from a use of 'print'\n&gt; Sobresaliente &gt; Regular\nNo instance for (Ord Concepto) arising from a use of '&gt;'\n</code></pre>\n<p>La forma corta es <code>deriving</code>: Haskell genera las instancias por vos.</p>\n<pre><code class=\"language-haskell\">data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente\n  deriving (Show, Eq, Ord)\n</code></pre>\n<p>Lo que conviene saber de lo derivado:</p>\n<ul>\n<li><strong>El <code>Ord</code> derivado sigue el orden en que escribiste las cosas.</strong> En una enumeración, el primer\nconstructor es el menor: <code>Insuficiente &lt; Sobresaliente</code>. En un registro, compara campo por\ncampo <strong>empezando por el primero</strong>: si el primer campo de <code>Persona</code> es el nombre, las ordena\nalfabéticamente, no por edad. Para otro criterio, se escribe la instancia a mano\n(<code>instance Ord Persona where ...</code>) o, más simple, se compara por un criterio\n(<code>maximum (map edad personas)</code>).</li>\n<li><strong>Derivar exige que las partes sean instancias.</strong> <code>deriving Show</code> en un registro necesita que\ncada campo sea <code>Show</code>, y <code>deriving Ord</code> necesita <code>Eq</code>: GHC lo rechaza con\n<em>No instance for (Eq Persona) arising from the 'deriving' clause</em>.</li>\n<li><strong>Las tuplas y las listas ya son <code>Eq</code> y <code>Ord</code></strong> si sus componentes lo son, y comparan en orden:\nprimero el primer componente y, si empatan, el segundo. <code>(3, 2) &gt; (1, 9)</code> es <code>True</code>.</li>\n</ul>\n<h3>Cuando lo que se quiere mostrar es una función</h3>\n<pre><code>&gt; map (+ 1)\nNo instance for (Show ([b0] -&gt; [b0]))\n  (maybe you haven't applied enough arguments to a function?)\n</code></pre>\n<p>Una función no es instancia de <code>Show</code>: la consola no sabe imprimirla. Casi siempre quiere decir\nque <strong>faltan argumentos</strong> (<code>map (+ 1) [1, 2, 3]</code> sí se muestra). En los TP se agrega\n<code>import Text.Show.Functions</code>, que muestra cualquier función como <code>&lt;function&gt;</code>; eso también\npermite derivar <code>Show</code> en un <code>data</code> que tiene un campo función.</p>\n<p>El mismo error aparece en las pruebas: <code>shouldBe</code> necesita <code>Show</code> (para mostrar lo esperado y lo\nobtenido) y <code>Eq</code> (para compararlos) del tipo que compara. Si tu <code>data</code> no los deriva, esa prueba\nno compila.</p>\n<h2>Typeclasses propias</h2>\n<p>Las typeclasses son abiertas: podés declarar una y sumarle tipos.</p>\n<pre><code class=\"language-haskell\">class Nota a where\n  aprobo :: a -&gt; Bool\n\ninstance Nota Integer where\n  aprobo nota = nota &gt;= 6\n\ninstance Nota Concepto where\n  aprobo Insuficiente = False\n  aprobo _ = True\n</code></pre>\n<p><code>aprobo :: Nota a =&gt; a -&gt; Bool</code> es polimórfica ad-hoc: sirve para los tipos que se suscribieron\na <code>Nota</code>, y para ningún otro. La typeclass no es un tipo: es un contrato que cada tipo firma.</p>\n<h2>Errores comunes</h2>\n<ul>\n<li><strong>Olvidar <code>Ord</code> cuando hay una comparación contra un número</strong> (<code>numero &gt; 10</code>). El literal pide\n<code>Num</code> y la comparación pide <code>Ord</code>, y ninguna implica a la otra.</li>\n<li><strong>Dar un tipo particular cuando se pide el más general</strong>: si <code>mayoresA x = filter (&gt; x)</code> se\nusa con notas, <code>Int -&gt; [Int] -&gt; [Int]</code> es correcto para ese uso, pero no es <em>el</em> tipo de la\nfunción: nada en la definición exige <code>Int</code>.</li>\n<li><strong>Pedir de más</strong>: <code>(Ord a, Num a)</code> para <code>esCero numero = numero == 0</code>, que nunca usa <code>&lt;</code> ni\n<code>&gt;</code>. Compila, pero no es el más general.</li>\n<li><strong>Poner una variable donde un campo ya fija el tipo</strong>: si <code>precio :: Number</code>, el monto que se le\nsuma es <code>Number</code>, no <code>Num a =&gt; a</code>.</li>\n<li><strong>Leer la composición de izquierda a derecha.</strong> En <code>g . h . k</code>, primero <code>k</code>.</li>\n<li><strong>Olvidar el parámetro implícito</strong> de una definición point-free.</li>\n<li><strong>Confundir el tipo del criterio con el del resultado</strong>: <code>takeWhile (&lt; x)</code> devuelve una lista,\naunque <code>(&lt; x)</code> devuelva <code>Bool</code>. Las que devuelven <code>Bool</code> son las que responden algo sobre toda\nla lista, como <code>any</code> y <code>all</code>.</li>\n<li><strong>Creer que el chequeo de tipos sabe si algo termina</strong>: <code>[1 ..]</code> es una <code>[Integer]</code> como\ncualquier otra. Tipar y terminar son preguntas distintas.</li>\n<li><strong>Esperar que el <code>Ord</code> derivado de un registro compare por el campo que te interesa</strong>: compara\npor el primero.</li>\n<li><strong>Querer mostrar una función</strong>: <em>No instance for Show</em> casi siempre avisa que faltan argumentos.</li>\n</ul>\n<h2>Cómo lo pregunta el final</h2>\n<p>Los tipos aparecen en 9 de los 13 finales de 2023 a 2025, siempre en la parte de funcional y con\nalguno de estos formatos:</p>\n<ul>\n<li><strong>Inferí el tipo de una función point-free</strong> con composición y orden superior. Es la consigna\nclásica: 03/12/2016 A1 (<code>f x y = (&gt;10) . head . filter (x y)</code>), 04/12/2018 A1 (la de arriba) y\n24/02/2024 C1, con <code>sum</code>, <code>filter</code>, <code>head</code> y tuplas (es el Final de este tema). Suele venir con\nverdaderos o falsos sobre la misma función: si es de orden superior, si usa aplicación parcial,\nsi termina con listas infinitas.</li>\n<li><strong>Da el tipo de todas las funciones</strong> de un enunciado con <code>data</code>: 07/12/2024 (por ejemplo,\n<code>esDesarrolladoPor dev = (== dev) . desarrolladora</code> es <code>String -&gt; Videojuego -&gt; Bool</code>, porque\n<code>desarrolladora</code> devuelve un <code>String</code>), y los cafés de 27/09/2023 B1 (con <code>Double</code>) y\n19/07/2025 B1 (con el <code>Number</code> de PdePreludat:\n<code>modificarCalorias :: (Number -&gt; Number) -&gt; Cafe -&gt; Cafe</code>).</li>\n<li><strong>El tipo de una lista de funciones</strong>: 18/10/2024 A1c (el de <code>juan</code>, una persona modelada\ncomo la lista de sus requisitos) y 21/12/2024 B1 (el de <code>ana</code>).</li>\n<li><strong>El tipo de un concepto del dominio</strong>: 27/07/2024 A1 pide el de un medicamento\n(<code>[String] -&gt; [String]</code>) y el de <code>curaTodosLos sintomas medicamento = medicamento sintomas == []</code>,\nque en su forma más general es <code>Eq b =&gt; a -&gt; (a -&gt; [b]) -&gt; Bool</code>.</li>\n<li><strong>¿Tipa?</strong>: decidir si una expresión tipa antes de preguntarse qué hace (03/08/2024 A2a).</li>\n<li><strong>Una firma demasiado específica</strong>: 20/02/2016 A3 pregunta qué problema tiene declarar\n<code>negate :: Int -&gt; Int</code> (pierde generalidad: es <code>Num a =&gt; a -&gt; a</code>).</li>\n</ul>\n<p>Al responder, escribí la firma completa con sus restricciones y justificá cada una con la parte\ndel código que la exige («<code>Ord</code>, por el <code>&gt;</code>»). El recuadro de cada final pide ser puntual\n(«respuestas en exceso generales son tan malas como respuestas incompletas»): eso habla de la\njustificación, que tiene que señalar el código concreto. El tipo, en cambio, sí tiene que ser el\nmás general.</p>\n",
       "editor": 0,
       "evaluator": false,
       "extension": "txt",
@@ -100,9 +100,9 @@ const sample = {
         "name": "Final de Paradigmas",
         "next": {
           "chapter": "Funcional",
-          "guide": 57,
-          "guide_name": "Sistema de tipos, typeclasses e inferencia",
-          "id": 5701,
+          "guide": 51,
+          "guide_name": "Funciones, transparencia referencial y guardas",
+          "id": 5101,
           "kind": "Reading",
           "level": null,
           "name": "Teoría"
@@ -112,7 +112,7 @@ const sample = {
         "shelf": "starter:3",
         "solved": 0,
         "started": false,
-        "total": 35
+        "total": 104
       },
       {
         "activity": 0,
@@ -168,17 +168,226 @@ const sample = {
           "name": "Entre paradigmas",
           "number": 4,
           "paradigm": "entre"
-        },
-        {
-          "description": "<p>Las preguntas de la versión anterior de este libro. Se van mudando a sus temas: cuando todas\ntengan su lugar, este capítulo desaparece y tu progreso queda en el tema nuevo.</p>\n",
-          "id": 305,
-          "name": "Banco anterior",
-          "number": 5,
-          "paradigm": null
         }
       ],
       "description": "<p>Práctica para el final de Paradigmas de Programación (UTN FRBA), por paradigma. Cada tema\nempieza con su teoría y sigue con tres ejercicios: uno <strong>fácil</strong>, uno de <strong>parcial</strong> y uno de\n<strong>final</strong>, tomado de una mesa real. Al terminar, un simulacro de los tres paradigmas con el\nreloj de la mesa: 2:30 h.</p>\n<p>Para aprobar hace falta completar el 60 % del examen y sacar al menos la mitad de los puntos\n<strong>en cada paradigma</strong>.</p>\n<p>Las preguntas de opción se corrigen al instante. El código se corrige con los evaluadores\nlocales (Docker): la primera vez tocá <strong>Preparar evaluador</strong>.</p>\n",
       "exercises": [
+        {
+          "guide": 51,
+          "id": 5101,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 51,
+          "id": 5102,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "¿Da lo mismo sumar dos veces que duplicar?",
+          "source": ""
+        },
+        {
+          "guide": 51,
+          "id": 5103,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Scoring: velocidades, guardas y multas",
+          "source": ""
+        },
+        {
+          "guide": 51,
+          "id": 5104,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Jon Snow después de cursar",
+          "source": "Final 16/12/2017 · A1b"
+        },
+        {
+          "guide": 52,
+          "id": 5201,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 52,
+          "id": 5202,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Sin la lambda: composición y aplicación parcial",
+          "source": "Final 18/07/2015 · B3"
+        },
+        {
+          "guide": 52,
+          "id": 5203,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Cafetería: agregados con composición y aplicación parcial",
+          "source": "Final 27/09/2023 · B2"
+        },
+        {
+          "guide": 52,
+          "id": 5204,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Mayorista: generalizar queEmpieceConA",
+          "source": "Final 18/10/2024 · A1"
+        },
+        {
+          "guide": 53,
+          "id": 5301,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 53,
+          "id": 5302,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Saludos: el número mágico",
+          "source": "Final 15/07/2017 · Ad"
+        },
+        {
+          "guide": 53,
+          "id": 5303,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Club de lectura: el gusto de cada lector",
+          "source": ""
+        },
+        {
+          "guide": 53,
+          "id": 5304,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Atletas y competencias: ¿qué modelado cubre el enunciado?",
+          "source": "Final 14/12/2024 · B1-B2"
+        },
+        {
+          "guide": 54,
+          "id": 5401,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 54,
+          "id": 5402,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "¿Termina (length . iterate (+5)) 0?",
+          "source": "Final 27/02/2016 · A2b"
+        },
+        {
+          "guide": 54,
+          "id": 5403,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Café infinito: iterate, takeWhile y recursividad",
+          "source": "Final 19/07/2025 · B3"
+        },
+        {
+          "guide": 54,
+          "id": 5404,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Lazy: el mejor medicamento para la varicela",
+          "source": "Final 27/07/2024 · A3"
+        },
+        {
+          "guide": 55,
+          "id": 5501,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 55,
+          "id": 5502,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "¿f es de orden superior?",
+          "source": "Final 04/12/2018 · A3a"
+        },
+        {
+          "guide": 55,
+          "id": 5503,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Inmobiliaria: requisitos y ajustes sin recursividad",
+          "source": ""
+        },
+        {
+          "guide": 55,
+          "id": 5504,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "¿destinosElegidos funciona?",
+          "source": "Final 03/08/2024 · A2a"
+        },
+        {
+          "guide": 56,
+          "id": 5601,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 56,
+          "id": 5602,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Expresividad y declaratividad",
+          "source": ""
+        },
+        {
+          "guide": 56,
+          "id": 5603,
+          "kind": "Problem",
+          "language": "haskell",
+          "level": "parcial",
+          "name": "Productora de cine: lambdas, where y uncurry",
+          "source": ""
+        },
+        {
+          "guide": 56,
+          "id": 5604,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Alimentos: ¿funciona, es declarativa, es expresiva?",
+          "source": "Final 21/12/2024 · B3a-c"
+        },
         {
           "guide": 57,
           "id": 5701,
@@ -214,6 +423,186 @@ const sample = {
           "level": "final",
           "name": "Inferir el tipo y decidir si termina",
           "source": "Final 24/02/2024 · C1-C2"
+        },
+        {
+          "guide": 61,
+          "id": 6101,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 61,
+          "id": 6102,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Universo cerrado: lo que Brunilda no disfrutó",
+          "source": "Final 19/07/2025 · A3"
+        },
+        {
+          "guide": 61,
+          "id": 6103,
+          "kind": "Problem",
+          "language": "prolog",
+          "level": "parcial",
+          "name": "Los amigos de Ted: hechos, reglas y consultas",
+          "source": "Final 27/02/2016 · B1"
+        },
+        {
+          "guide": 61,
+          "id": 6104,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Acuerdos comerciales: lo que no hubo y lo que no se puede generar",
+          "source": "Final 04/12/2018 · B1 y B4"
+        },
+        {
+          "guide": 62,
+          "id": 6201,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 62,
+          "id": 6202,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Correlativas: el problema del is",
+          "source": "Final 03/12/2016 · B1"
+        },
+        {
+          "guide": 62,
+          "id": 6203,
+          "kind": "Problem",
+          "language": "prolog",
+          "level": "parcial",
+          "name": "Obreros: el sueldo con una cláusula por functor",
+          "source": "Final 16/07/2016 · B1-B3"
+        },
+        {
+          "guide": 62,
+          "id": 6204,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Supermercado: comproMarca/2 con latas y lácteos",
+          "source": "Final 18/10/2024 · B1"
+        },
+        {
+          "guide": 63,
+          "id": 6301,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 63,
+          "id": 6302,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Parque: ¿para quiénes vale el forall?",
+          "source": "Final 27/09/2023 · A1"
+        },
+        {
+          "guide": 63,
+          "id": 6303,
+          "kind": "Problem",
+          "language": "prolog",
+          "level": "parcial",
+          "name": "Criadero: promedio de peso por salud y el mayor promedio",
+          "source": "Final 06/12/2025 · 5a-5b"
+        },
+        {
+          "guide": 63,
+          "id": 6304,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Quisquillosos: la variable libre en el forall",
+          "source": "Final 22/02/2025 · B1"
+        },
+        {
+          "guide": 64,
+          "id": 6401,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 64,
+          "id": 6402,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Todos resistentes: la recursión que da false",
+          "source": "Final 20/02/2016 · C1"
+        },
+        {
+          "guide": 64,
+          "id": 6403,
+          "kind": "Problem",
+          "language": "prolog",
+          "level": "parcial",
+          "name": "Acuerdos comerciales: quién recibe de quién",
+          "source": "Final 04/12/2018 · B2-B3"
+        },
+        {
+          "guide": 64,
+          "id": 6404,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Comidas ricas: findall contra una recursión que vuelve atrás",
+          "source": "Final 15/07/2017 · B1-B3"
+        },
+        {
+          "guide": 65,
+          "id": 6501,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 65,
+          "id": 6502,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Bodegones: ¿ofrece mila?",
+          "source": "Final 16/02/2019 · B2"
+        },
+        {
+          "guide": 65,
+          "id": 6503,
+          "kind": "Problem",
+          "language": "prolog",
+          "level": "parcial",
+          "name": "Correo: refactorizar sin listas de más ni lógica repetida",
+          "source": ""
+        },
+        {
+          "guide": 65,
+          "id": 6504,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Bandas: ¿42 es una banda rockera?",
+          "source": "Final 03/08/2024 · B1-B2"
         },
         {
           "guide": 66,
@@ -252,6 +641,42 @@ const sample = {
           "source": "Final 24/02/2024 · B1-B2"
         },
         {
+          "guide": 71,
+          "id": 7101,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 71,
+          "id": 7102,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Farmacia: ¿el medicamento conoce el descuento?",
+          "source": "Final 04/12/2018 · C1c"
+        },
+        {
+          "guide": 71,
+          "id": 7103,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Datos compartidos: Mica, Tomi y el plan familiar",
+          "source": ""
+        },
+        {
+          "guide": 71,
+          "id": 7104,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Comité de videojuegos: ¿quién recibe preferidosDelComite?",
+          "source": "Final 07/12/2024 · Objetos 1c"
+        },
+        {
           "guide": 72,
           "id": 7201,
           "kind": "Reading",
@@ -288,214 +713,481 @@ const sample = {
           "source": "Final 03/08/2024 · C1a"
         },
         {
-          "guide": 41,
-          "id": 4101,
-          "kind": "Problem",
+          "guide": 73,
+          "id": 7301,
+          "kind": "Reading",
           "language": "text",
           "level": null,
-          "name": "Peajes: ¿hace falta Vehiculo?",
+          "name": "Teoría",
           "source": ""
         },
         {
-          "guide": 41,
-          "id": 4102,
+          "guide": 73,
+          "id": 7302,
           "kind": "Problem",
           "language": "text",
-          "level": null,
-          "name": "Peajes: cambiar de medio de pago",
-          "source": ""
+          "level": "facil",
+          "name": "Compliqueti101: la bandera que busca un 10",
+          "source": "Final 16/12/2017 · C1c"
         },
         {
-          "guide": 41,
-          "id": 4103,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Peajes: ¿queda consistente?",
-          "source": ""
-        },
-        {
-          "guide": 41,
-          "id": 4104,
+          "guide": 73,
+          "id": 7303,
           "kind": "Problem",
           "language": "wollok",
-          "level": null,
-          "name": "Peajes: la solución superadora",
+          "level": "parcial",
+          "name": "Vivero: consultas y riego sin recorrer a mano",
           "source": ""
         },
         {
-          "guide": 41,
-          "id": 4105,
+          "guide": 73,
+          "id": 7304,
           "kind": "Problem",
           "language": "text",
-          "level": null,
-          "name": "Publicidades: ¿son polimórficas?",
-          "source": ""
-        },
-        {
-          "guide": 41,
-          "id": 4106,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Calendario: preguntar el tipo",
-          "source": ""
-        },
-        {
-          "guide": 41,
-          "id": 4107,
-          "kind": "Problem",
-          "language": "wollok",
-          "level": null,
-          "name": "Calendario: la solución",
-          "source": ""
-        },
-        {
-          "guide": 41,
-          "id": 4108,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
+          "level": "final",
           "name": "Jugadores: ¿hay efecto?",
+          "source": "Final 22/02/2025 · A1a"
+        },
+        {
+          "guide": 74,
+          "id": 7401,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
           "source": ""
         },
         {
-          "guide": 41,
-          "id": 4109,
+          "guide": 74,
+          "id": 7402,
           "kind": "Problem",
           "language": "text",
+          "level": "facil",
+          "name": "Cajero: ¿qué tiene que entender el cliente de prueba?",
+          "source": ""
+        },
+        {
+          "guide": 74,
+          "id": 7403,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Lucía, la paseadora: perros de prueba",
+          "source": ""
+        },
+        {
+          "guide": 74,
+          "id": 7404,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Bibliotecaria: ¿qué prueban estos tests?",
+          "source": ""
+        },
+        {
+          "guide": 75,
+          "id": 7501,
+          "kind": "Reading",
+          "language": "text",
           "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 75,
+          "id": 7502,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Farmacia: ¿la jubilación mínima es del cliente?",
+          "source": "Final 04/12/2018 · C1d"
+        },
+        {
+          "guide": 75,
+          "id": 7503,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Bodega: de objetos repetidos a una clase",
+          "source": ""
+        },
+        {
+          "guide": 75,
+          "id": 7504,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Comité de videojuegos: ¿cómo representar a los jugadores?",
+          "source": "Final 07/12/2024 · Objetos 1a"
+        },
+        {
+          "guide": 76,
+          "id": 7601,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 76,
+          "id": 7602,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Una función de teatro: ¿se puede pasar una const?",
+          "source": ""
+        },
+        {
+          "guide": 76,
+          "id": 7603,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Reservas: quién las crea y dónde se guardan",
+          "source": "Final 13/02/2016 · B1-B2"
+        },
+        {
+          "guide": 76,
+          "id": 7604,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Parque de diversiones: ¿cuál es el diagrama?",
+          "source": "Final 14/12/2024 · C2"
+        },
+        {
+          "guide": 77,
+          "id": 7701,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 77,
+          "id": 7702,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Líneas: ¿el error devuelto frena algo?",
+          "source": "Final 27/07/2024 · C1b"
+        },
+        {
+          "guide": 77,
+          "id": 7703,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Peajes: la solución superadora",
+          "source": "Final 03/08/2024 · C2"
+        },
+        {
+          "guide": 77,
+          "id": 7704,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Peajes: ¿queda consistente?",
+          "source": "Final 03/08/2024 · C1d"
+        },
+        {
+          "guide": 78,
+          "id": 7801,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 78,
+          "id": 7802,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Alcancía: ¿con cuántas monedas arranca el test?",
+          "source": ""
+        },
+        {
+          "guide": 78,
+          "id": 7803,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Billetera virtual: errores que no dejan nada a medias",
+          "source": ""
+        },
+        {
+          "guide": 78,
+          "id": 7804,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Kaio Ken: ¿qué test verifica lo pedido?",
+          "source": "Final 03/12/2016 · C-B3"
+        },
+        {
+          "guide": 79,
+          "id": 7901,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 79,
+          "id": 7902,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
           "name": "Ferretería: polimorfismo con una implementación",
           "source": ""
         },
         {
-          "guide": 41,
-          "id": 4110,
+          "guide": 79,
+          "id": 7903,
           "kind": "Problem",
           "language": "wollok",
+          "level": "parcial",
+          "name": "Cursadas: lo común arriba, lo propio con super",
+          "source": "Final 16/12/2017 · C2-C3"
+        },
+        {
+          "guide": 79,
+          "id": 7904,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Mesas de trabajo: ¿la herencia alcanzó?",
+          "source": "Final 20/02/2016 · B1-B2"
+        },
+        {
+          "guide": 80,
+          "id": 8001,
+          "kind": "Reading",
+          "language": "text",
           "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 80,
+          "id": 8002,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Butacas: ¿está ocupada?",
+          "source": ""
+        },
+        {
+          "guide": 80,
+          "id": 8003,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Calendario: la solución",
+          "source": "Final 18/10/2024 · C2"
+        },
+        {
+          "guide": 80,
+          "id": 8004,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Calendario: preguntar el tipo",
+          "source": "Final 18/10/2024 · C1"
+        },
+        {
+          "guide": 81,
+          "id": 8101,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
+          "source": ""
+        },
+        {
+          "guide": 81,
+          "id": 8102,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Peajes: cambiar de medio de pago",
+          "source": "Final 03/08/2024 · C1c"
+        },
+        {
+          "guide": 81,
+          "id": 8103,
+          "kind": "Problem",
+          "language": "wollok",
+          "level": "parcial",
           "name": "Críticos: preferencias combinables",
+          "source": "Final 19/07/2025 · C1-C2"
+        },
+        {
+          "guide": 81,
+          "id": 8104,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Cuentas de streaming: cambiar de tipo sin perder los datos",
+          "source": "Final 21/12/2024 · A2"
+        },
+        {
+          "guide": 85,
+          "id": 8501,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
           "source": ""
         },
         {
-          "guide": 41,
-          "id": 4111,
+          "guide": 85,
+          "id": 8502,
+          "kind": "Problem",
+          "language": "text",
+          "level": "facil",
+          "name": "Efecto contra inmutabilidad: invocación y respuesta",
+          "source": "Final 06/12/2025 · 1b y 3b"
+        },
+        {
+          "guide": 85,
+          "id": 8503,
           "kind": "Problem",
           "language": "wollok",
-          "level": null,
+          "level": "parcial",
           "name": "Pollos: el mismo problema en objetos",
+          "source": "Final 06/12/2025 · 3a"
+        },
+        {
+          "guide": 85,
+          "id": 8504,
+          "kind": "Problem",
+          "language": "text",
+          "level": "final",
+          "name": "Polimorfismo en los tres paradigmas: el comité y el jugador flexible",
+          "source": "Final 07/12/2024 · Funcional 1, Objetos 1d y Lógico 1-2"
+        },
+        {
+          "guide": 86,
+          "id": 8601,
+          "kind": "Reading",
+          "language": "text",
+          "level": null,
+          "name": "Teoría",
           "source": ""
         },
         {
-          "guide": 42,
-          "id": 4201,
+          "guide": 86,
+          "id": 8602,
           "kind": "Problem",
           "language": "text",
-          "level": null,
-          "name": "Lazy: ¿termina con listas infinitas?",
-          "source": ""
+          "level": "facil",
+          "name": "Autores de un solo género: ¿qué respuesta suma?",
+          "source": "Final 21/12/2024 · C3"
         },
         {
-          "guide": 42,
-          "id": 4202,
+          "guide": 86,
+          "id": 8603,
           "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Lazy: el medicamento para la varicela",
-          "source": ""
+          "language": "wollok",
+          "level": "parcial",
+          "name": "Clima: polimorfismo, delegación y encapsulamiento, cada uno en su lugar",
+          "source": "Final 18/07/2015 · A1 y A4"
         },
         {
-          "guide": 42,
-          "id": 4203,
+          "guide": 86,
+          "id": 8604,
           "kind": "Problem",
           "language": "text",
-          "level": null,
-          "name": "Tipos de una función de orden superior",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4204,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "¿Tipa?",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4205,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Prolog: la variable libre en el forall",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4206,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Prolog: ¿42 es una banda rockera?",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4207,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Prolog: not sin generador",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4208,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Universo cerrado",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4209,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Polimorfismo en los tres paradigmas",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4210,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Efecto contra inmutabilidad",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4211,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Cambiar en tiempo de ejecución",
-          "source": ""
-        },
-        {
-          "guide": 42,
-          "id": 4212,
-          "kind": "Problem",
-          "language": "text",
-          "level": null,
-          "name": "Expresividad y declaratividad",
-          "source": ""
+          "level": "final",
+          "name": "Admisión a competencias: dónde y para qué",
+          "source": "Final 14/12/2024 · B3-B4"
         }
       ],
       "guides": [
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "Baja",
+          "frequency_note": "Consigna directa: 16/12/2017 A1b. En finales recientes aparece de costado, en el contraste con objetos (06/12/2025; 22/02/2025 A1a). Las guardas aparecen dentro del código dado (24/05/2016, punto 2a).",
+          "id": 51,
+          "modules": "Módulo 1",
+          "name": "Funciones, transparencia referencial y guardas",
+          "number": 1,
+          "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "13/13 finales",
+          "frequency_note": "Casi nunca sola: viene con el tipo de la función generalizada, con el concepto que se aprovecha o con una lista de criterios que después se recorre con orden superior.",
+          "id": 52,
+          "modules": "Módulo 2",
+          "name": "Composición y aplicación parcial",
+          "number": 2,
+          "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "Media-alta",
+          "frequency_note": "Modelar (definir los tipos y representar los ejemplos, con criterios como funciones) se pidió en 07/12/2024, 14/12/2024 y 06/12/2025; varios otros finales (27/09/2023, 03/08/2024, 18/10/2024, 19/07/2025) dan un data con record syntax como contexto.",
+          "id": 53,
+          "modules": "Módulo 3",
+          "name": "Modelado de información: listas, tuplas y data",
+          "number": 3,
+          "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "8/13 finales",
+          "frequency_note": "Cuenta la pregunta de evaluación diferida («¿termina?», «¿qué responde?» con una lista infinita). La recursividad sola casi nunca es una consigna propia: aparece como trampa («no termina por ser recursiva») o para compararla con map y filter.",
+          "id": 54,
+          "modules": "Módulo 4",
+          "name": "Recursividad y evaluación diferida (+ repeat e iterate)",
+          "number": 4,
+          "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "13/13 finales",
+          "frequency_note": "Casi siempre junto con composición y aplicación parcial. El patrón que más se repite es una persona (o un comité, o una competencia) modelada como una lista de criterios.",
+          "id": 55,
+          "modules": "Módulo 5",
+          "name": "Orden superior: filter, map, any/all, find, fold, zipWith, flip y $",
+          "number": 5,
+          "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Funcional",
+          "chapter_id": 301,
+          "description": "",
+          "frequency": "Media",
+          "frequency_note": "En 2023-2025, como la elección entre lambda y aplicación parcial (07/12/2024) y como una lista de requisitos que hay que aplicarle a un valor (18/10/2024, 21/12/2024). where y la currificación no se preguntan solos: sostienen la aplicación parcial.",
+          "id": 56,
+          "modules": "Módulo 6",
+          "name": "Lambdas, where y currificación (+ expresividad vs declaratividad)",
+          "number": 6,
+          "paradigm": "funcional"
+        },
         {
           "appendix": "",
           "chapter": "Funcional",
@@ -506,8 +1198,73 @@ const sample = {
           "id": 57,
           "modules": "Módulo 7",
           "name": "Sistema de tipos, typeclasses e inferencia",
-          "number": 1,
+          "number": 7,
           "paradigm": "funcional"
+        },
+        {
+          "appendix": "",
+          "chapter": "Lógico",
+          "chapter_id": 302,
+          "description": "",
+          "frequency": "Media",
+          "frequency_note": "Universo cerrado: 27/02/2016, 15/07/2017, 04/12/2018 y 19/07/2025. Dar o predecir consultas individuales y existenciales: 16/12/2017, 27/07/2024, 03/08/2024 y 07/12/2024. Además, hechos y reglas son la base de toda la parte de lógico.",
+          "id": 61,
+          "modules": "Módulos 1 y 2",
+          "name": "Hechos, reglas y consultas: universo cerrado, inversibilidad y respuestas repetidas por el generador",
+          "number": 1,
+          "paradigm": "logico"
+        },
+        {
+          "appendix": "",
+          "chapter": "Lógico",
+          "chapter_id": 302,
+          "description": "",
+          "frequency": "Alta",
+          "frequency_note": "Functores y pattern matching sobre functores aparecen en los finales del 27/09/2023, 18/10/2024, 07/12/2024 y 19/07/2025, y en varios de 2016 y 2017; la aritmética con is y con listas, como error o como parte de la consigna, en 19/07/2025 y 06/12/2025.",
+          "id": 62,
+          "modules": "Módulo 3",
+          "name": "Individuos simples y compuestos: aritmética, listas y functores",
+          "number": 2,
+          "paradigm": "logico"
+        },
+        {
+          "appendix": "",
+          "chapter": "Lógico",
+          "chapter_id": 302,
+          "description": "",
+          "frequency": "13/13 finales",
+          "frequency_note": "forall, not o findall aparecen en los 13 finales de 2023 a 2025, casi siempre junto con generadores e inversibilidad. El máximo y el promedio por grupo los pide 06/12/2025.",
+          "id": 63,
+          "modules": "Módulo 4",
+          "name": "Orden superior: not, forall, findall, generadores y máximos/agregados por grupo",
+          "number": 3,
+          "paradigm": "logico"
+        },
+        {
+          "appendix": "",
+          "chapter": "Lógico",
+          "chapter_id": 302,
+          "description": "",
+          "frequency": "Baja",
+          "frequency_note": "En tres finales entre 2016 y 2018 (el último, el 04/12/2018); en ninguno de los de 2023 a 2025.",
+          "id": 64,
+          "modules": "Módulo 5",
+          "name": "Recursividad en lógico",
+          "number": 4,
+          "paradigm": "logico"
+        },
+        {
+          "appendix": "",
+          "chapter": "Lógico",
+          "chapter_id": 302,
+          "description": "",
+          "frequency": "Alta",
+          "frequency_note": "Mejorar una solución dada (más declarativa, sin lógica repetida o con un nombre expresivo) se pide en la parte de Lógico de 7 de los 13 finales de 2023 a 2025.",
+          "id": 65,
+          "modules": "Módulo 6",
+          "name": "Diseño en lógico: modelado, acoplamiento y code smells",
+          "number": 5,
+          "paradigm": "logico"
         },
         {
           "appendix": "",
@@ -519,8 +1276,21 @@ const sample = {
           "id": 66,
           "modules": "Módulos 2 a 4",
           "name": "Inversibilidad a fondo: análisis por argumento y contraejemplos",
-          "number": 1,
+          "number": 6,
           "paradigm": "logico"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Media",
+          "frequency_note": "Casi nunca como definición: aparece al justificar quién recibe un mensaje y qué parámetros\n(27/09/2023, 07/12/2024), si un método produce efecto (22/02/2025) o qué pasa con la identidad\nal reemplazar un objeto (03/08/2024).\n",
+          "id": 71,
+          "modules": "Módulos 01 y 02",
+          "name": "Objetos, mensajes, estado e identidad",
+          "number": 1,
+          "paradigm": "objetos"
         },
         {
           "appendix": "",
@@ -532,34 +1302,151 @@ const sample = {
           "id": 72,
           "modules": "Módulo 03",
           "name": "Polimorfismo (sin herencia; tipado dinámico)",
-          "number": 1,
+          "number": 2,
           "paradigm": "objetos"
         },
         {
           "appendix": "",
-          "chapter": "Banco anterior",
-          "chapter_id": 305,
+          "chapter": "Objetos",
+          "chapter_id": 303,
           "description": "",
-          "frequency": "",
-          "frequency_note": "",
-          "id": 41,
-          "modules": "",
-          "name": "Final: la parte de objetos",
-          "number": 1,
-          "paradigm": null
+          "frequency": "Alta",
+          "frequency_note": "Como eje de una pregunta aparece en pocos finales (22/02/2025 A1, 19/07/2025 C1 y, antes,\n18/07/2015, 13/02/2016, 27/02/2016 y 16/12/2017), pero la mayoría de las soluciones superadoras\nde objetos se escriben con `filter`, `all`, `any` o `sum`, y el final corrige si usaste `forEach`\npara consultar.\n",
+          "id": 73,
+          "modules": "Módulo 04 (y los bloques del Módulo 12)",
+          "name": "Objetos básicos, bloques y colecciones",
+          "number": 3,
+          "paradigm": "objetos"
         },
         {
           "appendix": "",
-          "chapter": "Banco anterior",
-          "chapter_id": 305,
+          "chapter": "Objetos",
+          "chapter_id": 303,
           "description": "",
-          "frequency": "",
-          "frequency_note": "",
-          "id": 42,
+          "frequency": "Muy baja",
+          "frequency_note": "Un solo pedido explícito de test (03/12/2016, C-B3). En los finales recientes aparece de costado:\n«Mostrar ejemplos de invocación y respuesta» (06/12/2025) y «¿Sería posible incorporarlo sin\ncambiar lo anteriormente desarrollado?» (07/12/2024), que se demuestra con un objeto que tu\ncódigo no conoce.\n",
+          "id": 74,
+          "modules": "Módulos 05 y 06",
+          "name": "Testeo unitario y objetos anónimos",
+          "number": 4,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Media",
+          "frequency_note": "Casi nunca se pregunta sola. Aparece al modelar, cuando hay que decidir entre objeto bien\nconocido y clase (27/09/2023, 07/12/2024, 06/12/2025); en el código que dan para criticar,\ndonde a menudo todo es `var property` aunque no se pregunte aparte (27/07/2024, 21/12/2024), y\nen preguntas sobre dónde guardar un dato (04/12/2018).\n",
+          "id": 75,
+          "modules": "Módulos 07 y 08",
+          "name": "Propiedades y clases",
+          "number": 5,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Baja",
+          "frequency_note": "Como tema propio aparece poco (13/02/2016 B1). Lo que sí se repite es el diagrama de clases:\nviene en el enunciado o se pide junto con la solución superadora («con código y diagrama»), como\nen 03/08/2024, 18/10/2024 y 14/12/2024.\n",
+          "id": 76,
+          "modules": "Módulos 09 y 12",
+          "name": "Instanciación y colecciones con clases (+ elegir el diagrama)",
+          "number": 6,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Alta",
+          "frequency_note": "En 4 de los 13 finales de 2023 a 2025, como verdadero o falso sobre código dado: «si falla a\nmitad de camino, ¿el estado queda consistente?» o un error devuelto como string. En esos mismos\ncuatro finales, la solución superadora tiene que validar con excepciones.\n",
+          "id": 77,
+          "modules": "Módulo 10",
+          "name": "Manejo de errores: excepciones y consistencia",
+          "number": 7,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Muy baja",
+          "frequency_note": "Un solo final pidió escribir un test (03/12/2016), y ninguno de 2023 a 2025 lo pide. Sirve para\njustificar los V/F de consistencia ante errores pensando qué test lo probaría, y para leer las\npruebas de la app.\n",
+          "id": 78,
+          "modules": "Módulo 11",
+          "name": "Testeo unitario avanzado",
+          "number": 8,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Alta",
+          "frequency_note": "Casi siempre dentro de un rediseño: algo que se comporta como otro y «además» pide más\n(`override` con `super`), la superclase con lo común y un método abstracto, o el verdadero o\nfalso «la repetición se arregla con herencia».\n",
+          "id": 79,
+          "modules": "Módulo 13",
+          "name": "Herencia, super, redefinición y clases abstractas",
+          "number": 9,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "Alta",
+          "frequency_note": "La asignación de responsabilidades aparece en unos 7 de los 13 finales de 2023 a 2025: «la\nresponsabilidad está bien asignada», «¿se puede agregar un tipo sin tocar esta clase?», «¿quién\nrecibe el mensaje?». La igualdad y la identidad casi nunca se preguntan solas, pero están en\ntoda comparación.\n",
+          "id": 80,
+          "modules": "Módulos 14 y 15",
+          "name": "Igualdad e identidad; cohesión, acoplamiento y delegación",
+          "number": 10,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Objetos",
+          "chapter_id": 303,
+          "description": "",
+          "frequency": "10/13 finales",
+          "frequency_note": "Es el cierre típico de la parte de objetos: te dan un código con una subclase por combinación (o\ncon un string y una cadena de `if`), te preguntan si algo puede cambiar en tiempo de ejecución y\nte piden una solución superadora con composición.\n",
+          "id": 81,
+          "modules": "Módulo 16",
+          "name": "Herencia vs. composición: strategy, template method, composite, decorator y null object",
+          "number": 11,
+          "paradigm": "objetos"
+        },
+        {
+          "appendix": "",
+          "chapter": "Entre paradigmas",
+          "chapter_id": 304,
+          "description": "",
+          "frequency": "2/13 finales",
+          "frequency_note": "Con un dominio único resuelto en los tres paradigmas: 07/12/2024 (videojuegos), 06/12/2025\n(pollos) y, antes, 21/02/2015 (pelotero, con objetos en Smalltalk). Como pregunta puntual:\n27/02/2016 B3 y 04/12/2018 A3.\n",
+          "id": 85,
+          "modules": "Funcional 5-6, Lógico 3-4, Objetos 03-04 y 12",
+          "name": "El mismo problema en los tres paradigmas",
+          "number": 1,
+          "paradigm": "entre"
+        },
+        {
+          "appendix": "",
+          "chapter": "Entre paradigmas",
+          "chapter_id": 304,
+          "description": "",
+          "frequency": "8/13 finales",
+          "frequency_note": "Se pidió en 8 de los 13 finales de 2023 a 2025, y ningún otro tema lo practica. Sin conceptos\ntriviales: el 07/12/2024 lo aclara para objetos («objeto», «mensaje», «referencia»), y lo mismo\nvale para «uso funciones» o «uso variables».\n",
+          "id": 86,
           "modules": "",
-          "name": "Final: funcional, lógico y comparación",
+          "name": "Identificar conceptos: dónde y para qué",
           "number": 2,
-          "paradigm": null
+          "paradigm": "entre"
         }
       ],
       "name": "Final de Paradigmas",
@@ -569,7 +1456,31 @@ const sample = {
     "failed": [],
     "last": null,
     "missing": false,
-    "moved": {},
+    "moved": {
+      "4101": 7204,
+      "4102": 8102,
+      "4103": 7704,
+      "4104": 7703,
+      "4105": 7202,
+      "4106": 8004,
+      "4107": 8003,
+      "4108": 7304,
+      "4109": 7902,
+      "4110": 8103,
+      "4111": 8503,
+      "4201": 5704,
+      "4202": 5404,
+      "4203": 5702,
+      "4204": 5504,
+      "4205": 6304,
+      "4206": 6504,
+      "4207": 6602,
+      "4208": 6102,
+      "4209": 8504,
+      "4210": 8502,
+      "4211": 8104,
+      "4212": 5602
+    },
     "organizations": [
       {
         "id": 1,

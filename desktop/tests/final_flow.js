@@ -19,15 +19,19 @@
   shelf.click();
   const chapter = await waitFor(() => find('.book [data-chapter="301"]'));
   if (!chapter.textContent.includes('Funcional') || !find('.sim-block button:disabled')) throw Error('Índice del final incompleto');
-  expectText('.book .page-title [data-ex="5701"]','Empezar');
+  expectText('.book .page-title [data-ex="5101"]','Empezar');
+  // Funcional: 7 topics (51 to 57), each with its reading and three exercises.
   if (document.querySelectorAll('.chapters .chapter').length !== 4 ||
-      chapter.querySelector('[role=meter]')?.getAttribute('aria-valuetext') !== '0 de 4') throw Error('Faltan paradigmas o su progreso');
+      chapter.querySelector('[role=meter]')?.getAttribute('aria-valuetext') !== '0 de 28') throw Error('Faltan paradigmas o su progreso');
   chapter.click();
-  const reading = await waitFor(() => find('.topic.active .step[data-ex="5701"]'));
-  expectText('.page-title [data-ex="5701"]','Empezar');
-  expectText('.topic.active .frequency','9/13');
-  expectText('.topic.active .frequency','Módulo 7');
-  if (!reading.querySelector('.state.current') || document.querySelectorAll('.topic.active .step .state.pending').length !== 3) throw Error('Faltan marcas del tema');
+  const first = await waitFor(() => find('.topic.active .step[data-ex="5101"]'));
+  expectText('.page-title [data-ex="5101"]','Empezar');
+  expectText('.topic.active .frequency','Módulo 1 · En finales · Baja');
+  if (!first.querySelector('.state.current') || document.querySelectorAll('.topic.active .step .state.pending').length !== 3) throw Error('Faltan marcas del tema');
+  if (document.querySelectorAll('.theme-list .topic').length !== 7) throw Error('Faltan temas de Funcional');
+  // The sample journey continues on the types topic, the last one of the chapter.
+  const reading = find('.topic .step[data-ex="5701"]');
+  if (!reading.closest('.topic').querySelector('.frequency').textContent.includes('Módulo 7 · 9/13')) throw Error('Falta la frecuencia de Tipos');
   reading.click();
   await waitFor(() => find('.article .final-heading') && find('.article .language-haskell [class^=cm-]'));
   if (document.querySelectorAll('.steps button').length !== 4) throw Error('Faltan pasos');
@@ -106,7 +110,8 @@
   await waitFor(() => find('main h1')?.textContent === 'Cierre de Funcional');
   if (!find('[data-chapter="302"]') || !find('.sim-block button:disabled')) throw Error('Falta el cierre del paradigma');
   expectText('[data-chapter="302"]','Ir a Lógico');
-  if (find('.card.chapter [role=meter]')?.getAttribute('aria-valuetext') !== '2 de 4') throw Error('Progreso de cierre incorrecto');
+  if (find('.card.chapter [role=meter]')?.getAttribute('aria-valuetext') !== '2 de 28') throw Error('Progreso de cierre incorrecto');
+  expectText('.card.chapter .sub','Temas completos · 0 de 7');
   find('[data-chapter="302"]').click();
   (await waitFor(() => find('.topic [data-ex="6601"]'))).click();
   await waitFor(() => find('.article .language-prolog [class^=cm-]'));
@@ -124,6 +129,7 @@
   (await waitFor(() => find('.book [data-chapter="301"]'))).click();
   await waitFor(() => find('.topic .steps [data-ex="5701"] .state.done') &&
     find('.topic .steps [data-ex="5702"] .state.done') && find('.topic .steps [data-ex="5704"] .state.wrong'));
-  expectText('.page-title [data-ex="5703"]','Continuar');
+  // The chapter resumes on its first pending step: the first topic was never opened.
+  expectText('.page-title [data-ex="5101"]','Continuar');
   window.testResult = 'ok';
 })().catch(error => { window.testResult = String(error); });

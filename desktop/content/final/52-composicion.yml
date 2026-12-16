@@ -1,0 +1,596 @@
+id: 52
+chapter: 1
+paradigm: funcional
+name: "Composición y aplicación parcial"
+description: |
+  Cómo armar funciones nuevas encadenando otras (composición) o pasándoles menos argumentos de los
+  que esperan (aplicación parcial). En el final aparece siempre: escribir una línea con las dos,
+  generalizar una función que tiene un valor fijo o decir qué concepto se usó y dónde.
+modules: "Módulo 2"
+frequency: "13/13 finales"
+frequency_note: "Casi nunca sola: viene con el tipo de la función generalizada, con el concepto que se aprovecha o con una lista de criterios que después se recorre con orden superior."
+theory: |
+  ## La idea
+
+  En funcional, una función es un valor como cualquier otro. Este tema muestra dos formas de
+  **fabricar funciones nuevas con las que ya existen**, sin escribir una definición con
+  parámetros:
+
+  - La **composición** (`.`) encadena funciones: lo que devuelve una es lo que recibe la
+    siguiente.
+  - La **aplicación parcial** le pasa a una función menos argumentos de los que espera, y el
+    resultado es otra función, que espera los que faltan.
+
+  Juntas resuelven en una línea buena parte de lo que pide un final. Y el final, además, te pide
+  **nombrar** cuál usaste y para qué.
+
+  ## Composición
+
+  Si `f` va de `A` a `B` y `g` va de `B` a `C`, la composición `g . f` va de `A` a `C`: aplica
+  primero `f` y después `g` sobre el resultado. Se escribe al revés de como se ejecuta, igual que
+  `g ∘ f` en matemática.
+
+  ```haskell
+  doble numero = numero * 2
+  cuadruple = doble . doble
+
+  tieneLongitudPar = even . length
+  ```
+
+  ```
+  > cuadruple 3
+  12
+  > tieneLongitudPar "Laura"
+  False
+  ```
+
+  La condición es que encajen: lo que devuelve la función de la derecha tiene que ser lo que
+  recibe la de la izquierda. `length` devuelve un número y `even` recibe un número, así que
+  encajan. `length . even` no tipa: `even` devuelve un `Bool`, y `length` espera una lista. El
+  tipo del operador lo resume:
+
+  ```haskell
+  (.) :: (b -> c) -> (a -> b) -> (a -> c)
+  ```
+
+  Recibe dos funciones y devuelve una tercera, que va de lo que recibe la de la derecha (`a`) a lo
+  que devuelve la de la izquierda (`c`). Aunque se escriba como un operador, `.` es una función
+  de orden superior.
+
+  Se pueden encadenar todas las que haga falta, siempre de derecha a izquierda:
+
+  ```haskell
+  tieneLongitudImpar = not . even . length
+  ```
+
+  ### Sin nombrar el parámetro
+
+  Estas dos definiciones son la misma función:
+
+  ```haskell
+  cuadruple numero = (doble . doble) numero
+  cuadruple = doble . doble
+  ```
+
+  Si el parámetro aparece al final de los dos lados y, del lado derecho, **afuera** de la
+  composición, se puede tachar. Esa forma se llama *point-free*, y es la que usa el apunte: deja a
+  la vista que `cuadruple` *es* una función armada con otras. Sigue recibiendo un número; lo que
+  cambia es que la definición no lo nombra.
+
+  Ojo con los paréntesis: aplicar una función tiene más precedencia que el `.`.
+
+  ```haskell
+  (even . length) "mate"   -- True
+  even . length "mate"     -- no tipa: length "mate" es 4, y un 4 no se compone
+  ```
+
+  ## Acoplamiento: componer sin saber cómo está hecha
+
+  Con una persona modelada como tupla de nombre y edad:
+
+  ```haskell
+  edad (_, unaEdad) = unaEdad
+  mayorDeEdad unaEdad = unaEdad >= 18
+  esMayorDeEdad = mayorDeEdad . edad
+  ```
+
+  Si la persona pasa a tener también un domicilio, `(String, Int, String)`, cambia el patrón de
+  `edad` y nada más: `esMayorDeEdad` solo sabe que `edad` le da un número y que `mayorDeEdad`
+  recibe un número. El grado en que un componente conoce a otro se llama **acoplamiento**, y la
+  composición lo mantiene bajo porque se apoya en lo que entra y sale de cada función, no en cómo
+  está hecha por dentro. Si cambiara eso que entra o sale, el cambio sí se propagaría a quien la
+  compone.
+
+  ## Aplicación parcial
+
+  En Haskell las funciones reciben los argumentos de a uno. `max :: Ord a => a -> a -> a` se lee
+  como `a -> (a -> a)`: recibe un valor y devuelve una función que espera el otro. Si le pasás solo
+  el primero, eso es lo que obtenés:
+
+  ```haskell
+  max 2        -- una función: dado un número, el mayor entre 2 y ese número
+  max 2 5      -- 5
+  mod 10       -- una función: el resto de dividir 10 por lo que reciba
+  mod 10 4     -- 2
+  ```
+
+  Fijate qué argumento queda fijo: **el primero**. `mod 10` es «10 dividido algo», no «algo
+  dividido 10».
+
+  Hay aplicación parcial cuando una función recibe **menos** argumentos de los que define:
+  `max 2 5` es una aplicación común y da un número; `max 2` es aplicación parcial y da una
+  función. No se evalúa nada a medias: `max 2` no calcula nada todavía, solo espera lo que falta.
+
+  Por eso la consola no la puede mostrar:
+
+  ```
+  > mod 10
+  No instance for (Show (a0 -> a0))
+    (maybe you haven't applied enough arguments to a function?)
+  ```
+
+  No es que el código esté mal: una función no es instancia de `Show`. El mensaje sugiere lo que
+  pasó, que faltan argumentos.
+
+  ## Secciones: aplicación parcial de operadores
+
+  A un operador se le puede fijar cualquiera de los dos lados, entre paréntesis. Eso se llama
+  **sección**:
+
+  ```haskell
+  siguiente = (+ 1)
+  mitad = (/ 2)            -- lo que reciba, dividido 2
+  aprobado = (>= 6)        -- lo que reciba, >= 6
+  cuadrado = (^ 2)         -- lo que reciba, al cuadrado
+  potenciaDeDos = (2 ^)    -- 2 elevado a lo que reciba
+  ```
+
+  El argumento ocupa el lugar vacío: `(^ 2) 3` es `3 ^ 2`, o sea 9, y `(2 ^) 3` es `2 ^ 3`, o sea
+  8. Con los operadores conmutativos, como `+` o `*`, da lo mismo de qué lado quede el valor. Con
+  `^`, `/`, `<` o `>`, no: `(> 10)` es «mayor a 10» y `(10 >)` es «10 es mayor», o sea,
+  menor a 10.
+
+  Una función con nombre se usa como operador entre comillas invertidas, y entonces también admite
+  secciones. Así se fija el **segundo** argumento:
+
+  ```haskell
+  restoPorTres = (`mod` 3)        -- el resto de dividir por 3
+  esVocal = (`elem` "aeiou")      -- si la letra está entre las vocales
+  ```
+
+  Una trampa: `(- 1)` no es una sección, es el número −1. Para restar 1 se usa `subtract 1`.
+
+  ## Las dos juntas
+
+  Para componer, lo que devuelve la función de la derecha tiene que ser lo que recibe la de la
+  izquierda. Casi siempre eso pide funciones a las que les falte un solo argumento, y la aplicación
+  parcial es la forma de obtenerlas a partir de funciones de más parámetros. El ejemplo del apunte:
+  el estacionamiento cuesta $50 la hora, con un mínimo de 2 horas.
+
+  ```haskell
+  costoEstacionamiento = (* 50) . max 2
+  ```
+
+  ```
+  > costoEstacionamiento 1
+  100
+  > costoEstacionamiento 3
+  150
+  ```
+
+  `max 2` y `(* 50)` son aplicaciones parciales, y el `.` las encadena. Ninguna de esas dos
+  funciones estaba definida: se armaron en el momento.
+
+  Si se quiere nombrar el parámetro, va afuera de la composición:
+
+  ```haskell
+  costoEstacionamiento horas = ((* 50) . max 2) horas   -- bien
+  costoEstacionamiento horas = (* 50) . max 2 horas     -- no tipa
+  ```
+
+  En la segunda, `max 2 horas` ya es un número, y un número no se compone. Es el error más común
+  del tema.
+
+  ## Generalizar: el valor fijo pasa a ser parámetro
+
+  Muchos finales arrancan con una función que tiene un valor «clavado» y piden generalizarla. El
+  estacionamiento de recién tiene dos: la tarifa (50) y el mínimo de horas (2). Si cada playa cobra
+  distinto, los dos pasan a ser parámetros, y las secciones se arman con ellos:
+
+  ```haskell
+  costoEstacionamiento tarifa minimo = (* tarifa) . max minimo
+  ```
+
+  La composición es la misma; lo único que cambió es de dónde salen los valores que se fijan. Los
+  parámetros nuevos van **antes** de las horas, que siguen sin nombrarse: pasarle a una función
+  menos argumentos fija los primeros, en el orden en que están definidos. Así, con solo la tarifa
+  y el mínimo, `costoEstacionamiento` devuelve una función que espera las horas, y cada playa sale
+  de una línea:
+
+  ```haskell
+  costoAuto = costoEstacionamiento 50 2    -- la función de antes
+  costoMoto = costoEstacionamiento 20 1
+  ```
+
+  ```
+  > costoMoto 3
+  60
+  > map (costoEstacionamiento 50 2) [1, 3]
+  [100,150]
+  ```
+
+  ## Errores comunes
+
+  - **Leer la composición de izquierda a derecha.** En `g . f`, primero `f`.
+  - **Componer un valor**: `(* 50) . max 2 horas`, `even . length "mate"`. Si nombrás el
+    parámetro, la composición va entre paréntesis.
+  - **Componer funciones que no encajan**: lo que devuelve la de la derecha tiene que ser lo que
+    recibe la de la izquierda.
+  - **Fijar el argumento equivocado**: `mod 10` fija el dividendo. Para fijar el segundo, una
+    sección con comillas invertidas.
+  - **Dar vuelta una sección** de un operador que no es conmutativo: `(10 >)` no es «mayor a 10».
+  - **Escribir `(- 1)` para restar**: es el número −1.
+  - **Confundir los conceptos al nombrarlos.** Pasarle a una función menos argumentos de los que
+    define es aplicación parcial; encadenar con `.` es composición; recibir una función por
+    parámetro (como `filter`, o el mismo `.`) es orden superior. En `filter (>= 6) notas` hay
+    aplicación parcial (la sección) y orden superior (`filter` recibe esa función), pero no
+    composición.
+  - **Querer ver en la consola una función parcialmente aplicada**: *No instance for Show* avisa
+    que faltan argumentos.
+  - **Creer que una definición point-free no recibe parámetros**: `cuadruple = doble . doble` es
+    una función de números, y su tipo lo dice.
+
+  ## Cómo lo pregunta el final
+
+  Composición y aplicación parcial aparecen en los 13 finales de 2023 a 2025, a veces como lo que
+  hay que escribir y a veces como lo que hay que reconocer:
+
+  - **Generalizar una función con un valor fijo, redefinir la lista de criterios y nombrar el
+    concepto.** Es el formato que más se repite, casi con las mismas palabras: 03/08/2024 A1
+    (`tieneBoliches` pasa a `tieneAtractivo`, y hay que redefinir
+    `alguien = [tieneBoliches, barato]`), 18/10/2024 A1 (`queEmpieceConA`, con los tipos de todas
+    las funciones: es el Final de este tema) y 21/12/2024 B2 (`tieneProteinas` pasa a
+    `tieneNutriente`, y hay que redefinir `ana`). Además, piden un concepto: en 03/08/2024 y
+    21/12/2024, el que se aprovecha «que no se usaba en la definición anterior»; en 18/10/2024,
+    «qué concepto está relacionado».
+  - **Escribir agregados con composición y aplicación parcial** a partir de funciones dadas que
+    modifican un campo: 27/09/2023 B2 (almendras y especial de dulce de leche para un café: es el
+    Parcial de este tema), 19/07/2025 B2 (extra azúcar y extra capuchino, con casi el mismo código) y
+    06/12/2025 1a (vacuna, antibiótico y pastilla para pollos con `sanar`, `aumentarPeso` y
+    `agregarDescripcion`: «Usar al menos una vez composición y aplicación parcial»).
+  - **Reemplazar una lambda o una función auxiliar** por composición y aplicación parcial:
+    18/07/2015 B3 (es el Fácil de este tema) y 21/02/2015 1b, que además pregunta «¿qué otro
+    concepto es necesario utilizar?».
+  - **Decir dónde y para qué se usó cada concepto**: 14/12/2024 B4 (composición, aplicación
+    parcial y orden superior), 06/12/2025 2 (con las ventajas de cada uno) y 27/07/2024 A2, que
+    pide los dos conceptos más importantes de
+    `mejorMedicamentoPara sintomas = find (curaTodosLos sintomas) todosLosMedicamentos`:
+    aplicación parcial en `curaTodosLos sintomas` y orden superior en `find`, que recibe esa
+    función. Composición no hay, aunque el mismo enunciado define
+    `ibuprofeno = cura "dolor" . cura "hinchazón"`.
+  - **¿Son equivalentes? ¿Tipa?**: 27/02/2016 A1 da cuatro versiones de la misma función
+    (point-free, con parámetros, con lambda y una que compone donde no corresponde) y pregunta
+    cuáles funcionan.
+
+  Cuando te piden el concepto, señalá el código concreto: «aplicación parcial en
+  `curaTodosLos sintomas`, para obtener el criterio que necesita `find`». La definición del
+  concepto, sin decir dónde está ni para qué sirve ahí, no suma.
+exercises:
+  - name: "Sin la lambda: composición y aplicación parcial"
+    level: facil
+    source: "Final 18/07/2015 · B3"
+    description: |
+      *(Final 18/07/2015 · Ejercicio B, punto 3)*
+
+      Se tiene esta función, que dice si el primer nombre terminado en *s* de una lista va, en orden
+      alfabético, después de "perez":
+
+      ```haskell
+      h nombres = head (filter (\n -> last n == 's') nombres) > "perez"
+      ```
+
+      El final pedía reemplazar la expresión lambda por composición y aplicación parcial. ¿Por cuál
+      de estas expresiones se puede reemplazar `(\n -> last n == 's')` para que `h` siga haciendo
+      lo mismo?
+    choices:
+      - "((== 's') . last)"
+      - option: "(last . (== 's'))"
+        why: |
+          Lee la composición de izquierda a derecha, en el orden en que se dice («la última letra,
+          igual a s»). Pero `g . f` aplica primero `f`: acá `(== 's')` recibiría el nombre entero y
+          compararía un `String` con un `Char`, y después `last` recibiría un `Bool`, que no es una
+          lista. No tipa.
+      - option: "((== 's') last)"
+        why: |
+          Sin el punto no hay composición: es aplicar `(== 's')` a la función `last`, o sea,
+          preguntar si la función `last` es igual al carácter `'s'`. Una función no se compara con
+          un carácter, así que no tipa. Para encadenar dos funciones hace falta el `.`.
+      - option: "((== 's') . last n)"
+        why: |
+          `n` era el parámetro de la lambda y fuera de ella no existe: no compila
+          (*Not in scope: ‘n’*). Y aunque existiera, `last n` sería un `Char`, un valor y no una
+          función, y la composición solo une funciones. La gracia de la versión con composición es
+          justamente no nombrar el parámetro.
+      - option: "((== \"s\") . last)"
+        why: |
+          Mirá las comillas: `"s"` es un `String` (una lista con un carácter), y `last` de un
+          nombre devuelve un `Char`. `==` compara dos valores del mismo tipo, así que no tipa. El
+          carácter se escribe con comillas simples: `'s'`.
+    answer: "((== 's') . last)"
+    explanation: |
+      `last` toma el último carácter del nombre y `(== 's')` dice si es una *s*. `(== 's')` es el
+      operador `==` con uno de sus dos argumentos ya puesto: una sección, o sea, **aplicación
+      parcial**. La **composición** la encadena después de `last`, de derecha a izquierda, y el
+      resultado es una función `String -> Bool`, la misma que la lambda:
+
+      ```haskell
+      h nombres = head (filter ((== 's') . last) nombres) > "perez"
+      ```
+
+      En el final valía 1 de los 4 puntos de la parte funcional. Las otras opciones muestran los
+      errores típicos: el orden de la composición, el punto que falta, el parámetro que sobra y las
+      comillas.
+  - name: "Cafetería: agregados con composición y aplicación parcial"
+    level: parcial
+    source: "Final 27/09/2023 · B2"
+    description: |
+      *(Final 27/09/2023 · Parte B, punto 2. Los puntos 3 y 4 son nuevos. El final del 19/07/2025
+      pide lo mismo con un extra azúcar y un extra capuchino.)*
+
+      En una cafetería, cada café tiene tipo, tamaño, calorías y precio, y un **agregado** es una
+      función que transforma un café (`type Agregado = Cafe -> Cafe`). El código ya cargado define
+      el `data`, dos funciones que modifican un café y tres cafés de ejemplo:
+
+      - `aumentarPrecio monto cafe`: el café con el precio aumentado en ese monto.
+      - `modificarCalorias modificacion cafe`: el café con la función `modificacion` aplicada a sus
+        calorías.
+
+      Definí, **usando composición y aplicación parcial** (ninguna definición necesita nombrar el
+      café):
+
+      1. `almendras :: Agregado`: le suma 80 calorías al café y lo hace 150 más caro.
+      2. `especialDulceDeLeche :: Agregado`: triplica las calorías del café y lo hace 350 más caro.
+      3. `dobleDosis :: Agregado -> Agregado`: dado un agregado cualquiera, el agregado que lo
+         aplica dos veces. Las pruebas la usan con agregados que no están en tu solución.
+      4. `superaCalorias :: Double -> Cafe -> Bool`: si el café tiene más calorías que el límite
+         (estrictamente más). Tiene que poder usarse como criterio:
+         `filter (superaCalorias 300) carta`.
+
+      Al `data` del final se le agregó `Eq`, para que las pruebas puedan comparar cafés enteros.
+    extra: |
+      data Cafe = Cafe {
+        tipo :: String,
+        tamanio :: String,
+        calorias :: Double,
+        precio :: Double
+      } deriving (Show, Eq)
+
+      type Agregado = Cafe -> Cafe
+
+      aumentarPrecio monto cafe = cafe { precio = precio cafe + monto }
+      modificarCalorias modificacion cafe = cafe { calorias = (modificacion . calorias) cafe }
+
+      cortado = Cafe "cortado" "chico" 120 900
+      latte = Cafe "latte" "grande" 250 1500
+      ristretto = Cafe "ristretto" "chico" 5 800
+
+      carta = [cortado, latte, ristretto]
+    initial: |
+      -- Usá composición y aplicación parcial con aumentarPrecio y modificarCalorias.
+
+      almendras :: Agregado
+      almendras = undefined
+
+      especialDulceDeLeche :: Agregado
+      especialDulceDeLeche = undefined
+
+      dobleDosis :: Agregado -> Agregado
+      dobleDosis = undefined
+
+      superaCalorias :: Double -> Cafe -> Bool
+      superaCalorias = undefined
+    test: |
+      describe "almendras" $ do
+        it "le suma 80 calorías y 150 de precio a un cortado" $
+          almendras cortado `shouldBe` Cafe "cortado" "chico" 200 1050
+        it "no toca el tipo ni el tamaño de un latte" $
+          almendras latte `shouldBe` Cafe "latte" "grande" 330 1650
+      describe "especialDulceDeLeche" $ do
+        it "triplica las calorías y suma 350 al precio" $
+          especialDulceDeLeche cortado `shouldBe` Cafe "cortado" "chico" 360 1250
+        it "a un ristretto de 5 calorías lo deja en 15" $
+          calorias (especialDulceDeLeche ristretto) `shouldBe` 15
+      describe "dobleDosis" $ do
+        it "con almendras, suma 160 calorías y 300 de precio" $
+          dobleDosis almendras cortado `shouldBe` Cafe "cortado" "chico" 280 1200
+        it "con dulce de leche, las calorías se multiplican por 9" $
+          calorias (dobleDosis especialDulceDeLeche ristretto) `shouldBe` 45
+        it "sirve con un agregado armado en el momento por aplicación parcial" $
+          precio (dobleDosis (aumentarPrecio 25) latte) `shouldBe` 1550
+        it "sirve con un agregado nuevo, que no está en la solución" $
+          dobleDosis (\cafe -> cafe { tamanio = tamanio cafe ++ " doble" }) cortado
+            `shouldBe` Cafe "cortado" "chico doble doble" 120 900
+      describe "superaCalorias" $ do
+        it "un latte de 250 calorías supera las 200" $
+          superaCalorias 200 latte `shouldBe` True
+        it "un cortado de 120 calorías no supera las 200" $
+          superaCalorias 200 cortado `shouldBe` False
+        it "tener justo el límite no es superarlo" $
+          superaCalorias 120 cortado `shouldBe` False
+        it "aplicada parcialmente, sirve de criterio para filter" $
+          filter (superaCalorias 100) carta `shouldBe` [cortado, latte]
+        it "y se compone con un agregado" $
+          filter (superaCalorias 300 . almendras) carta `shouldBe` [latte]
+    solution: |
+      almendras :: Agregado
+      almendras = aumentarPrecio 150 . modificarCalorias (+ 80)
+
+      especialDulceDeLeche :: Agregado
+      especialDulceDeLeche = aumentarPrecio 350 . modificarCalorias (* 3)
+
+      dobleDosis :: Agregado -> Agregado
+      dobleDosis agregado = agregado . agregado
+
+      superaCalorias :: Double -> Cafe -> Bool
+      superaCalorias limite = (> limite) . calorias
+    explanation: |
+      **Almendras y dulce de leche.** `aumentarPrecio` recibe el monto y el café: con solo el
+      monto, `aumentarPrecio 150` ya es un `Agregado`. `modificarCalorias` recibe una función y el
+      café: `(+ 80)` y `(* 3)` son secciones (aplicación parcial de `+` y de `*`), y
+      `modificarCalorias (+ 80)` es otro `Agregado`. Como los dos son `Cafe -> Cafe`, encajan y se
+      componen. Acá el orden no cambia el resultado, porque cada uno toca un campo distinto; si el
+      precio dependiera de las calorías, sí importaría, y se aplica primero el de la derecha.
+
+      Los errores que más aparecen en el final:
+
+      - `aumentarPrecio 150 . modificarCalorias (+ 80) cafe`: compone un café, que es un valor. No
+        tipa. Si se nombra el café, la composición va entre paréntesis.
+      - `modificarCalorias 80`: `modificarCalorias` espera una **función** de calorías, no un
+        número. No tipa: hace falta la sección `(+ 80)`.
+      - `modificarCalorias (+ 3)` para triplicar: suma 3. Las pruebas lo detectan.
+      - Para **restar** calorías, `(- 80)` es el número −80, no una sección: va `subtract 80`.
+
+      **dobleDosis.** Es `cuadruple = doble . doble` con la función como parámetro: recibe un
+      agregado y devuelve otro, así que es de orden superior. Un `Agregado` se puede componer
+      consigo mismo porque devuelve lo mismo que recibe. También vale escribirla con el café:
+      `dobleDosis agregado cafe = agregado (agregado cafe)`. Las pruebas le pasan una lambda y
+      `aumentarPrecio 25`: funciona con cualquier agregado sin tocar la solución.
+
+      **superaCalorias.** El límite es un parámetro, y con él se arma la sección:
+      `(> limite) . calorias`. Por aplicación parcial, `superaCalorias 300` es un `Cafe -> Bool`,
+      que `filter` puede recibir y que incluso se compone con un agregado:
+      `superaCalorias 300 . almendras` pregunta si el café supera 300 calorías *después* de
+      agregarle almendras. Mirá el lado de la sección: `(limite >)` sería «el límite es mayor», o
+      sea, menos calorías que el límite (`(limite <)`, en cambio, es correcta). Y `>=` falla con el
+      café que tiene justo el límite.
+  - name: "Mayorista: generalizar queEmpieceConA"
+    level: final
+    source: "Final 18/10/2024 · A1"
+    description: |
+      *(Final 18/10/2024 · Parte A, punto 1)*
+
+      Queremos estudiar el comportamiento de compra para un vendedor mayorista de productos
+      generales. Contamos con:
+
+      ```haskell
+      data Producto = Prod {
+        nombre :: [Char],
+        precio :: Float,
+        precioCantidad :: Float
+      }
+
+      queEmpieceConA = (== 'a') . head . nombre
+      barato = (< 50) . precio
+
+      juan = [queEmpieceConA, barato]
+      ```
+
+      El final pedía:
+
+      a. Modificar la función `queEmpieceConA` para que acepte un carácter como parámetro, en lugar
+         de que la *a* sea fija.
+      b. Indicar qué cambiaría en la representación de `juan`, y qué concepto está relacionado.
+      c. Incluir los tipos de `juan` y de todas las funciones.
+
+      Marcá **todas** las afirmaciones correctas.
+    choices:
+      - option: "Para el punto a: queEmpieceCon letra = (== letra) . head . nombre, y queEmpieceConA pasa a ser queEmpieceCon 'a'."
+        why: |
+          Hay que marcarla. La letra fija se vuelve un parámetro, y con ella se arma la sección:
+          `(== letra)` es `==` aplicada parcialmente con la letra. El resto de la composición no
+          cambia, y `queEmpieceCon 'a'` es exactamente la función de antes.
+      - option: "También resuelve el punto a: queEmpieceCon letra producto = (== letra) . head . nombre producto. Solo nombra el producto que la versión original dejaba implícito."
+        why: |
+          Parece la misma definición con el parámetro a la vista, pero aplicar una función tiene
+          más precedencia que el `.`: `nombre producto` se evalúa primero y es un `[Char]`, un
+          valor y no una función. La composición necesita funciones de los dos lados, así que no
+          tipa. Con la firma `Char -> Producto -> Bool`, GHC la rechaza:
+          *Couldn't match expected type ‘Bool’ with actual type ‘a0 -> Bool’*. Para nombrar el
+          producto, la composición entera va entre paréntesis:
+          `((== letra) . head . nombre) producto`.
+      - option: "queEmpieceCon letra = (letra ==) . head . nombre también resuelve el punto a."
+        why: |
+          Hay que marcarla. `(letra ==)` es la función que compara `letra == c`, y `(== letra)`,
+          la que compara `c == letra`. Como `==` es simétrica, dan lo mismo. El lado de la sección
+          importa con los operadores que no son conmutativos: `(< 50)` es «menor a 50», pero
+          `(50 <)` es «50 es menor», o sea, mayor a 50.
+      - option: "Para el punto b: juan = [queEmpieceCon 'a', barato]. El concepto es la aplicación parcial: queEmpieceCon 'a' recibe solo la letra y devuelve una función que espera el producto."
+        why: |
+          Hay que marcarla. `queEmpieceCon` define dos parámetros, la letra y el producto. Con
+          solo la letra se obtiene una función `Producto -> Bool`, del mismo tipo que `barato`, y
+          por eso las dos pueden estar en la misma lista. Es el concepto que la versión anterior de
+          `juan` no usaba.
+      - option: "Para el punto b alcanza con juan = [queEmpieceCon, barato]: la letra se le pasa después, cuando se evalúa cada requisito con un producto."
+        why: |
+          Una lista puede tener funciones, pero todas del mismo tipo. `queEmpieceCon` es
+          `Char -> Producto -> Bool` y `barato` es `Producto -> Bool`: GHC rechaza la lista
+          (*Couldn't match type ‘Producto’ with ‘Char’*). Además, quien recorra los requisitos de
+          `juan` les va a pasar un producto, no una letra. La letra tiene que quedar puesta en la
+          lista: `queEmpieceCon 'a'`.
+      - option: "El concepto relacionado con el cambio en juan es la composición: queEmpieceCon 'a' compone la letra con head y nombre."
+        why: |
+          La composición ya estaba en `queEmpieceConA`, y no cambió. Lo nuevo en `juan` es pasarle
+          a `queEmpieceCon` menos argumentos de los que define (la letra, sin el producto): eso es
+          aplicación parcial. Además, una letra no se puede componer: `.` solo une funciones.
+      - option: "Para el punto c: queEmpieceCon :: Char -> Producto -> Bool, barato :: Producto -> Bool y juan :: [Producto -> Bool]."
+        why: |
+          Hay que marcarla. La letra es un `Char` porque se compara con la primera letra de
+          `nombre :: [Char]`. `barato` no nombra su parámetro, pero es la composición
+          `(< 50) . precio`: recibe lo que recibe `precio`, un `Producto`, y devuelve lo que
+          devuelve `(< 50)`, un `Bool`. Y `juan` es una lista de funciones de ese mismo tipo.
+      - option: "El tipo más general de queEmpieceCon es Eq a => a -> Producto -> Bool, porque lo único que se hace con la letra es compararla con ==."
+        why: |
+          Sería así si la letra se comparara con cualquier cosa, pero se compara con
+          `head (nombre producto)`. Como `nombre :: [Char]`, esa cabeza es un `Char`, y `==`
+          compara dos valores del mismo tipo: `letra :: Char`, sin variable de tipo ni
+          restricción. El campo fija el tipo. Con esa firma, GHC rechaza la definición
+          (*Couldn't match type ‘a’ with ‘Char’*).
+      - option: "barato :: Float -> Bool, porque (< 50) compara un Float."
+        why: |
+          Ese es el tipo de la sección `(< 50)` sola, usada con un `Float`. Pero `barato` es la
+          composición `(< 50) . precio`, que va de lo que recibe la función de la derecha a lo que
+          devuelve la de la izquierda: `Producto -> Bool`. Que no tenga parámetros escritos no
+          quiere decir que no los reciba: está escrita sin nombrar el parámetro (point-free). Con
+          la firma `Float -> Bool`, GHC la rechaza (*Couldn't match type ‘Float’ with ‘Producto’*).
+    answers:
+      - "Para el punto a: queEmpieceCon letra = (== letra) . head . nombre, y queEmpieceConA pasa a ser queEmpieceCon 'a'."
+      - "queEmpieceCon letra = (letra ==) . head . nombre también resuelve el punto a."
+      - "Para el punto b: juan = [queEmpieceCon 'a', barato]. El concepto es la aplicación parcial: queEmpieceCon 'a' recibe solo la letra y devuelve una función que espera el producto."
+      - "Para el punto c: queEmpieceCon :: Char -> Producto -> Bool, barato :: Producto -> Bool y juan :: [Producto -> Bool]."
+    explanation: |
+      **a.** La letra fija se vuelve un parámetro, y la sección se arma con él:
+
+      ```haskell
+      queEmpieceCon :: Char -> Producto -> Bool
+      queEmpieceCon letra = (== letra) . head . nombre
+      ```
+
+      `(letra ==)` también sirve, porque `==` es simétrica. Si se quiere nombrar el producto, la
+      composición entera va entre paréntesis: `((== letra) . head . nombre) producto`. Sin ellos,
+      `nombre producto` es un valor, y un valor no se compone.
+
+      **b.** `queEmpieceConA` deja de existir como función aparte (si se la quiere conservar, es
+      `queEmpieceConA = queEmpieceCon 'a'`), y `juan` pasa a tener la letra:
+
+      ```haskell
+      juan = [queEmpieceCon 'a', barato]
+      ```
+
+      El concepto es la **aplicación parcial**: `queEmpieceCon 'a'` recibe la letra y devuelve una
+      función que espera el producto, del mismo tipo que `barato`. La composición ya estaba en la
+      versión original; no es lo que cambió.
+
+      **c.**
+
+      ```haskell
+      queEmpieceCon :: Char -> Producto -> Bool
+      barato :: Producto -> Bool
+      juan :: [Producto -> Bool]
+      ```
+
+      No hay variables de tipo: `nombre` y `precio` fijan `Char` y `Float`. Un alias lo hace más
+      legible, `type Requisito = Producto -> Bool` y `juan :: [Requisito]`, siempre con `=`: la
+      resolución que circula escribe `type Criterio :: Producto -> Bool`, que no compila.
+
+      Un detalle que el final no pedía: `head` falla con una lista vacía, así que con un producto
+      sin nombre, `queEmpieceCon 'a'` no da `False`: corta con *Prelude.head: empty list*.

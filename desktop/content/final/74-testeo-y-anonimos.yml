@@ -1,0 +1,638 @@
+id: 74
+chapter: 3
+paradigm: objetos
+name: "Testeo unitario y objetos anónimos"
+description: |
+  Probar es anticipar: cada test arma un escenario, le manda mensajes a un objeto y compara lo que
+  responde con el resultado que esperabas. Los objetos anónimos son colaboradores descartables para
+  esos tests: entienden los mensajes que reciben y son polimórficos con los objetos bien conocidos.
+modules: "Módulos 05 y 06"
+frequency: "Muy baja"
+frequency_note: |
+  Un solo pedido explícito de test (03/12/2016, C-B3). En los finales recientes aparece de costado:
+  «Mostrar ejemplos de invocación y respuesta» (06/12/2025) y «¿Sería posible incorporarlo sin
+  cambiar lo anteriormente desarrollado?» (07/12/2024), que se demuestra con un objeto que tu
+  código no conoce.
+theory: |
+  ## La idea
+
+  Un programa puede ser rápido, expresivo o fácil de cambiar, pero antes que nada tiene que ser
+  **correcto**: hacer lo que pide el problema, y no otra cosa. Para saberlo, lo probás. Y probar no
+  es «ejecutar y ver qué sale»: es **anticipar** cuál es la respuesta correcta en cada situación y
+  recién después compararla con la que da el programa. Si no sabías qué esperar, cualquier número
+  que aparezca te va a parecer razonable.
+
+  En objetos se prueba el **comportamiento**: le mandás mensajes a un objeto y verificás que
+  responda lo esperado (si el mensaje es una consulta) o que quede en el estado esperado (si es una
+  orden con efecto).
+
+  ## Casos de prueba: típicos, singulares y límites
+
+  Una moto arranca con 10 litros de nafta, gasta un litro cada 20 kilómetros, su tanque llega a 15
+  litros y está en reserva cuando le quedan menos de 2:
+
+  ```wollok
+  object moto {
+    var nafta = 10
+
+    method nafta() = nafta
+    method andar(kilometros) { nafta = nafta - kilometros / 20 }
+    method cargar(litros) { nafta = (nafta + litros).min(15) }
+    method enReserva() = nafta < 2
+  }
+  ```
+
+  Un **caso de prueba** junta las acciones que arman la situación y la verificación que
+  anticipaste:
+
+  | Acciones | Verificación |
+  | --- | --- |
+  | ninguna | tiene 10 litros y no está en reserva |
+  | andar 100 km | le quedan 5 litros |
+  | andar 0 km | le siguen quedando 10 |
+  | cargar 8 litros | tiene 15, no 18 |
+  | andar 160 km | con 2 litros justos, todavía no está en reserva |
+  | andar 180 km | con 1 litro, está en reserva |
+
+  No hace falta probar todos los números: andar 100 o 120 km es el mismo caso. Sí hace falta cubrir
+  tres clases de situaciones:
+
+  - **Típicas**: lo que pasa siempre (andar 100 km).
+  - **Singulares**: valores raros pero válidos, como andar 0 km. Parecen triviales, y son las que
+    destapan una división al revés.
+  - **Límites**: el borde de cada condición. «Menos de 2» quiere decir que con 2 justos *no* está en
+    reserva. Si alguien escribe `<=` en lugar de `<`, solo lo detecta el caso de 2 litros justos. Lo
+    mismo con el tope del tanque.
+
+  ## De la consola a los tests automáticos
+
+  Podrías probar a mano, en la consola (REPL). Para un vistazo sirve, pero no escala: el estado
+  **se acumula** (después de `moto.andar(100)`, para probar `cargar` desde el tanque inicial hay
+  que reiniciarla), comparar a ojo es propenso a errores, y cada cambio obliga a repetir todas las
+  pruebas.
+
+  Los **tests unitarios automatizados** resuelven eso. Son:
+
+  - **Unitarios**: cada test prueba un solo escenario. Si falla, sabés qué se rompió.
+  - **Automáticos**: el resultado esperado está escrito en el test y la máquina compara sola.
+  - **Independientes**: el ambiente se reinicia antes de cada test, así que cada uno arranca del
+    estado inicial. Un test que falla no impide que corran los demás.
+  - **Precisos**: cuando algo no anda, dicen qué esperaban y qué encontraron.
+
+  ## Cómo se escribe un test en Wollok
+
+  Los tests van en un archivo aparte, `.wtest`, que importa el código que prueba. Un `describe`
+  agrupa los tests de una misma unidad, y cada `test` lleva una descripción y un cuerpo:
+
+  ```wollok
+  import moto.*
+
+  describe "Moto" {
+    test "andar gasta nafta según la distancia" {
+      moto.andar(100)
+      assert.equals(5, moto.nafta())
+    }
+    test "andar 0 kilómetros no gasta nafta" {
+      moto.andar(0)
+      assert.equals(10, moto.nafta())
+    }
+    test "con 2 litros justos todavía no está en reserva" {
+      moto.andar(160)
+      assert.notThat(moto.enReserva())
+    }
+  }
+  ```
+
+  Cada test sigue el patrón **preparar, actuar y verificar** (*Arrange-Act-Assert*): arma la
+  situación, manda el mensaje que se prueba y le pide al objeto `assert` que compare. Sus mensajes
+  básicos:
+
+  - `assert.equals(esperado, obtenido)`: **primero** lo que anticipaste, **después** el envío que
+    se prueba.
+  - `assert.that(condicion)` y `assert.notThat(condicion)`, para respuestas booleanas. Son más
+    claros que `assert.equals(true, ...)`.
+  - `assert.notEquals(valor, obtenido)`, para verificar que sean distintos.
+
+  Dos detalles que mira la cátedra:
+
+  - La **descripción** nombra el escenario, no el resultado: «andar gasta nafta según la
+    distancia», no «la nafta queda en 5» ni «gasta un litro cada 20 kilómetros». Si mañana la moto
+    gasta distinto, cambiás el `assert` y la descripción sigue siendo cierta.
+  - Un test puede tener **más de un `assert`** si todos verifican el mismo escenario. Lo que no
+    conviene es encadenar escenarios distintos en un solo test.
+
+  ## Pasa, falla o da error
+
+  Un test termina de una de tres maneras:
+
+  - **Pasa**: se cumplieron todas las verificaciones.
+  - **Falla**: el test llegó a un `assert` y la comparación no se cumplió. Wollok lo informa como
+    `AssertionException`, con lo que esperaba y lo que encontró. Con `assert.that`, el mensaje es
+    «Value was not true».
+  - **Da error**: algo explotó antes de poder verificar, como una división por cero o un mensaje
+    que el receptor no entiende. El test no terminó.
+
+  Suponé que alguien da vuelta la división de `andar` y escribe `nafta = nafta - 20 / kilometros`.
+  Sin tocar los tests, al correrlos de nuevo:
+
+  ```wollok
+  ✗ andar gasta nafta según la distancia
+    Expected <5> but found <9.8>
+  ✗ andar 0 kilómetros no gasta nafta
+    Message (/): quotient should not be zero
+  ```
+
+  El primero llegó a comparar: es una falla. El segundo se cortó en `20 / 0`, antes del `assert`: es
+  un error. Volver a correr los mismos tests después de un cambio es una **prueba de regresión**:
+  los tests quedan quietos y lo que se corrige es el código. En Miyuki las dos cosas se ven como una
+  prueba que no pasa; el mensaje dice cuál fue.
+
+  Tres detalles más:
+
+  - Un test se corta en el primer `assert` que no se cumple: los que vienen después ni se evalúan.
+  - Un test sin ningún `assert` pasa mientras no explote, aunque no haya verificado nada.
+  - Si un test le manda a un objeto bien conocido un mensaje que no tiene definido, el evaluador de
+    Miyuki no corre ningún test: avisa «El método no existe o número incorrecto de argumentos».
+
+  ## Cada test arranca de cero
+
+  El error de concepto más común es pensar los tests como una sesión de consola:
+
+  ```wollok
+  test "andar gasta nafta" {
+    moto.andar(100)
+    assert.equals(5, moto.nafta())
+  }
+  test "cargar después de andar" {
+    moto.cargar(3)
+    assert.equals(8, moto.nafta())   // ✗ Expected <8> but found <13>
+  }
+  ```
+
+  El segundo test no ve lo que dejó el primero: antes de cada test el ambiente se reinicia y la moto
+  vuelve a tener 10 litros. Por eso el orden de los tests no importa y podés correr uno solo. Si el
+  escenario es «andar y después cargar», las dos acciones van **en el mismo test**.
+
+  ## Objetos anónimos: colaboradores a medida
+
+  Muchas veces el objeto que querés probar le delega algo a otro. Franco, instructor de surf, acepta
+  a los alumnos que saben nadar, y quién sabe nadar lo decide cada alumno:
+
+  ```wollok
+  object franco {
+    method aceptaA(alumno) = alumno.sabeNadar()
+  }
+  ```
+
+  Para probar a Franco necesitás alumnos, pero no hace falta tenerlos modelados. Wollok permite
+  crear **objetos anónimos**: objetos sin nombre que se definen en el lugar con `object { ... }` y
+  se guardan en una referencia local. Si varios tests necesitan alumnos parecidos, un **método en el
+  `describe`** los fabrica:
+
+  ```wollok
+  describe "Franco, instructor de surf" {
+    method alumno(nada) = object {
+      method sabeNadar() = nada
+    }
+
+    test "acepta a un alumno que sabe nadar" {
+      assert.that(franco.aceptaA(self.alumno(true)))
+    }
+    test "no acepta a un alumno que no sabe nadar" {
+      assert.notThat(franco.aceptaA(self.alumno(false)))
+    }
+  }
+  ```
+
+  Qué hay que mirar:
+
+  - Un anónimo es un objeto como cualquier otro: puede tener atributos (`var`) y varios métodos. Lo
+    único que le falta es el nombre: solo se lo alcanza por las referencias que lo apuntan (una
+    `const` del test, el parámetro que recibe el objeto probado). Por eso rinde en los tests: es
+    un colaborador descartable.
+  - `self.alumno(true)` devuelve un objeto nuevo cada vez, y ese objeto recuerda el parámetro con
+    el que se creó.
+  - El anónimo tiene que entender **los mensajes que recibe**: los que le manda el objeto probado y
+    los que le mande el propio test. Si recibe uno que no entiende, el test da error: `does not
+    understand`.
+
+  Eso último es una herramienta. Si Franco decidiera por su cuenta, con
+  `alumno.clasesDeNatacion() >= 5`, los dos tests darían error: `does not understand
+  clasesDeNatacion()`. Un anónimo que entiende lo que dice el contrato deja en evidencia a un objeto
+  que pregunta de más en lugar de delegar.
+
+  ## Anónimos y objetos bien conocidos, juntos
+
+  Los anónimos conviven con los objetos con nombre (*well-known objects*). Ana tomó 3 clases de
+  natación y sabe nadar desde la quinta:
+
+  ```wollok
+  object ana {
+    var clasesDeNatacion = 3
+
+    method tomarClaseDeNatacion() { clasesDeNatacion = clasesDeNatacion + 1 }
+    method sabeNadar() = clasesDeNatacion >= 5
+  }
+  ```
+
+  ```wollok
+  test "no acepta a quien todavía no tomó suficientes clases de natación" {
+    assert.notThat(franco.aceptaA(ana))
+  }
+  ```
+
+  Para Franco, Ana y los alumnos anónimos son **polimórficos**: les manda `sabeNadar()` sin saber
+  quién lo recibe. Ninguno hereda de nada: es **polimorfismo sin herencia**.
+
+  ## Errores comunes
+
+  - **No anticipar.** Correr el código, ver qué da y copiar ese número en el `assert` no prueba
+    nada: congela lo que hoy hace el programa, esté bien o mal.
+  - **Invertir `assert.equals`.** Va `(esperado, obtenido)`. Al revés, el test pasa o falla en los
+    mismos casos, pero el mensaje engaña: después de `moto.andar(100)`,
+    `assert.equals(moto.nafta(), 6)` informa «Expected <5> but found <6>».
+  - **Arrastrar estado entre tests, o meter varios escenarios en uno.** Cada test arranca del
+    estado inicial y prepara lo que necesita; si junta escenarios y falla, no sabés cuál se rompió.
+  - **Confundir falla con error.** La falla llegó a comparar; el error cortó el test antes.
+  - **Olvidar los singulares y los límites.** Con «más de», «menos de» o un tope, probá el valor
+    justo del borde.
+  - **Creer que para probar hace falta una clase.** Alcanza un anónimo que entienda los mensajes
+    que recibe.
+
+  ## Cómo lo pregunta el final
+
+  Casi nunca es una consigna propia, pero está debajo de varias:
+
+  1. **Escribir un test.** *03/12/2016 C-B3*: «Agregar a la nueva solución un test de unidad donde
+     se verifique la creación de un ataque KameHameHa potenciado por un Kaioken de nivel 10 y una
+     patada no potenciada». Es la única consigna de este tipo; qué test la cumple lo practicás en
+     *Testeo unitario avanzado*.
+  2. **Casos de prueba en papel.** Los «ejemplos de invocación y respuesta» del *06/12/2025,
+     Objetos 3b* son casos de prueba sin `assert`: la invocación y lo que anticipás que pasa. Se
+     practica en *El mismo problema en los tres paradigmas*.
+  3. **«¿Sería posible incorporarlo sin cambiar lo anteriormente desarrollado?»** *07/12/2024,
+     Objetos 1d*: «Si quisiéramos tener un jugador flexible, que no tiene una sino múltiples formas
+     de evaluar un videojuego y aceptarlo con cualquiera de ellas». Se practica en *El mismo
+     problema en los tres paradigmas*; un objeto anónimo que tu código no conoce y entra sin tocar
+     nada es la forma concreta de demostrarlo.
+  4. **«¿Qué sería imprescindible definir?»** *30/07/2016 C f*: «Aparece también la figura de un
+     tutor, que no es estudiante, pero se lo agrega como un integrante más del grupo». Es la misma
+     pregunta que define a un anónimo de test: qué mensajes les manda el grupo a sus integrantes.
+
+  Y la advertencia de todos los finales: *«Respuestas en exceso generales son tan malas como
+  respuestas incompletas»*. Un test vale por lo que verifica: nombrá el escenario y el resultado
+  que anticipaste.
+exercises:
+  - name: "Cajero: ¿qué tiene que entender el cliente de prueba?"
+    level: facil
+    description: |
+      ```wollok
+      object cajero {
+        method cobrar(cliente, monto) {
+          cliente.pagar(monto + self.comision())
+        }
+        method comision() = 50
+      }
+      ```
+
+      ```wollok
+      test "El cajero le cobra al cliente el monto más la comisión" {
+        const cliente = object {
+          var pagado = 0
+          method pagar(monto) { pagado = pagado + monto }
+          method pagado() = pagado
+        }
+        cajero.cobrar(cliente, 1000)
+        assert.equals(1050, cliente.pagado())
+      }
+      ```
+
+      El test pasa. ¿Qué mensajes tiene que entender el objeto anónimo para que el test pueda probar
+      al cajero?
+    choices:
+      - "pagar(monto), que le manda el cajero, y pagado(), que le manda el test. Nada más: comision() el cajero se la manda a sí mismo."
+      - option: "pagar(monto), pagado() y comision(), porque el cajero usa la comisión para cobrar."
+        why: |
+          La comisión entra en la cuenta, pero el mensaje `comision()` lo recibe el cajero, no el
+          cliente: `self.comision()` se lo manda el cajero a sí mismo. El anónimo nunca lo recibe,
+          así que no necesita entenderlo. Fijate siempre **a quién** se le manda cada mensaje, no
+          solo si aparece en el método.
+      - option: "Solo pagar(monto): lo que le pregunta el test no cuenta, porque el objeto que se prueba es el cajero."
+        why: |
+          El test también le manda un mensaje al anónimo: `cliente.pagado()`, dentro del `assert`.
+          Si no lo entendiera, el test terminaría con error (`does not understand pagado()`) antes
+          de comparar. El anónimo tiene que entender todo lo que **recibe**, venga del cajero o del
+          test.
+      - option: "No alcanza con un objeto anónimo: el cliente tiene que ser una instancia de una clase Cliente para que el cajero le pueda mandar pagar(monto)."
+        why: |
+          Es la idea de los lenguajes con tipado estático, donde el parámetro se declara de un tipo.
+          En Wollok el cajero le puede mandar `pagar(monto)` a cualquier objeto que lo entienda,
+          tenga clase o no: es polimorfismo sin herencia. El test pasa justamente con un objeto sin
+          clase.
+      - option: "pagar(monto) y pagado(), pero pagado tendría que ser una const: un objeto anónimo no puede tener variables."
+        why: |
+          Los mensajes son los correctos, pero la restricción no existe. Un objeto anónimo tiene
+          atributos y comportamiento como cualquier objeto bien conocido: `var pagado = 0` es
+          estado, y `pagar(monto)` lo modifica. Con una `const` no se podría acumular lo pagado.
+    answer: "pagar(monto), que le manda el cajero, y pagado(), que le manda el test. Nada más: comision() el cajero se la manda a sí mismo."
+    explanation: |
+      Un objeto anónimo de prueba tiene que entender los mensajes que **recibe**: `pagar(monto)` se
+      lo manda el cajero, y `pagado()`, el test. `comision()` no viaja al cliente. Con eso alcanza
+      para probar al cajero sin haber modelado ningún cliente de verdad, y el anónimo es polimórfico
+      con cualquier cliente futuro que entienda `pagar(monto)`.
+  - name: "Lucía, la paseadora: perros de prueba"
+    level: parcial
+    description: |
+      Lucía pasea perros. Cada perro sabe si es tranquilo (`esTranquilo()`), cuánto pesa en kilos
+      (`peso()`) y qué hacer cuando lo pasean (`recibirPaseo()`). Lucía no le pide a un perro nada
+      más que eso.
+
+      Definí el objeto `lucia`, que entiende:
+
+      - `puedePasear(perro)`: solo pasea perros tranquilos. Si un perro es tranquilo lo decide el
+        perro.
+      - `pasear(perro)`: si lo puede pasear, cobra $100 por cada kilo del perro y le avisa al perro
+        que recibió un paseo. Si no lo puede pasear, no pasa nada: ni cobra ni le avisa.
+      - `ganancia()`: cuánto cobró en total. Empieza en 0.
+      - `puedePasearJuntos(perros)`: si puede pasearlos a todos y, entre todos, pesan 25 kilos o
+        menos.
+
+      Y definí a `toby`: tiene 5 años y pesa 12 kilos. Es tranquilo desde los 7 años, y
+      `cumplirAnios()` le suma un año. Lleva la cuenta de los paseos que recibió (`paseos()`,
+      empieza en 0).
+
+      Las pruebas usan a `toby` y a perros de prueba: objetos anónimos definidos en el test, que
+      entienden `esTranquilo()`, `peso()` y `recibirPaseo()`, más `paseos()`, que les pregunta el
+      test. Algunos entienden solo `esTranquilo()`. Tu código no los conoce y tiene que funcionar con
+      ellos sin cambios.
+    hint: |
+      Lucía decide si cobra y avisa, pero no si un perro es tranquilo: eso se lo pregunta al perro.
+      Para varios perros, mirá `all` y `sum` de las colecciones.
+    initial: |
+      object lucia {
+        var ganancia = 0
+      }
+
+      object toby {
+        var edad = 5
+      }
+    test: |
+      describe "Lucía, la paseadora" {
+        // A Lucía y a Toby se les habla a través de estas referencias: así, mientras falte algún
+        // método, fallan solo las pruebas que lo usan y no todas.
+        const laLucia = lucia
+        const elToby = toby
+
+        // Un perro de prueba: entiende lo que Lucía le puede pedir y cuenta sus paseos.
+        method perro(tranquilo, kilos) = object {
+          var paseos = 0
+          method esTranquilo() = tranquilo
+          method peso() = kilos
+          method recibirPaseo() { paseos = paseos + 1 }
+          method paseos() = paseos
+        }
+
+        test "Pasea a un perro tranquilo" {
+          const perro = object { method esTranquilo() = true }
+          assert.that(laLucia.puedePasear(perro))
+        }
+        test "No pasea a un perro inquieto" {
+          const perro = object { method esTranquilo() = false }
+          assert.notThat(laLucia.puedePasear(perro))
+        }
+        test "Pasear a un perro tranquilo le cobra según su peso" {
+          laLucia.pasear(self.perro(true, 8))
+          assert.equals(800, laLucia.ganancia())
+        }
+        test "Pasear a un perro tranquilo le avisa al perro" {
+          const perro = self.perro(true, 8)
+          laLucia.pasear(perro)
+          assert.equals(1, perro.paseos())
+        }
+        test "A un perro inquieto no lo pasea: ni cobra ni le avisa" {
+          const perro = self.perro(false, 8)
+          laLucia.pasear(perro)
+          assert.equals(0, laLucia.ganancia())
+          assert.equals(0, perro.paseos())
+        }
+        test "Las ganancias se acumulan" {
+          laLucia.pasear(self.perro(true, 8))
+          laLucia.pasear(self.perro(true, 5))
+          assert.equals(1300, laLucia.ganancia())
+        }
+        test "Cada test arranca con Lucía sin ganancias" {
+          assert.equals(0, laLucia.ganancia())
+        }
+        test "Pasea juntos a perros tranquilos que suman justo 25 kilos" {
+          assert.that(laLucia.puedePasearJuntos([self.perro(true, 10), self.perro(true, 15)]))
+        }
+        test "No los pasea juntos si pasan los 25 kilos" {
+          assert.notThat(laLucia.puedePasearJuntos([self.perro(true, 10), self.perro(true, 16)]))
+        }
+        test "No los pasea juntos si alguno es inquieto" {
+          assert.notThat(laLucia.puedePasearJuntos([self.perro(true, 3), self.perro(false, 4)]))
+        }
+        test "Toby arranca inquieto y sin paseos" {
+          assert.notThat(laLucia.puedePasear(elToby))
+          assert.equals(0, elToby.paseos())
+        }
+        test "A los 6 años Toby todavía no es tranquilo" {
+          elToby.cumplirAnios()
+          assert.notThat(elToby.esTranquilo())
+        }
+        test "A los 7 años Toby ya es tranquilo" {
+          elToby.cumplirAnios()
+          elToby.cumplirAnios()
+          assert.that(laLucia.puedePasear(elToby))
+        }
+        test "Cuando Lucía pasea a Toby, le cobra y Toby cuenta el paseo" {
+          elToby.cumplirAnios()
+          elToby.cumplirAnios()
+          laLucia.pasear(elToby)
+          assert.equals(1200, laLucia.ganancia())
+          assert.equals(1, elToby.paseos())
+        }
+        test "Toby y un perro de prueba pueden ir juntos" {
+          elToby.cumplirAnios()
+          elToby.cumplirAnios()
+          assert.that(laLucia.puedePasearJuntos([elToby, self.perro(true, 13)]))
+        }
+      }
+    solution: |
+      object lucia {
+        var ganancia = 0
+
+        method ganancia() = ganancia
+        method puedePasear(perro) = perro.esTranquilo()
+        method pasear(perro) {
+          if (self.puedePasear(perro)) {
+            ganancia = ganancia + perro.peso() * 100
+            perro.recibirPaseo()
+          }
+        }
+        method puedePasearJuntos(perros) =
+          perros.all({ perro => self.puedePasear(perro) }) && perros.sum({ perro => perro.peso() }) <= 25
+      }
+
+      object toby {
+        var edad = 5
+        var paseos = 0
+
+        method cumplirAnios() { edad = edad + 1 }
+        method esTranquilo() = edad >= 7
+        method peso() = 12
+        method recibirPaseo() { paseos = paseos + 1 }
+        method paseos() = paseos
+      }
+    explanation: |
+      - **Lucía delega.** `puedePasear(perro) = perro.esTranquilo()`: Lucía no sabe por qué un perro
+        es tranquilo. Por eso le alcanza un perro de prueba que entiende solo `esTranquilo()`. Si
+        para decidirlo le preguntara el peso o la edad, ese test terminaría con error
+        (`does not understand`).
+      - **Toby y los perros de prueba son polimórficos para Lucía.** Entienden los mensajes que ella
+        les manda, sin compartir ninguna clase. En «Toby y un perro de prueba pueden ir juntos»
+        viajan en la misma lista y `puedePasearJuntos` no nota la diferencia.
+      - **Un anónimo con estado verifica un efecto.** El perro de prueba cuenta sus paseos, así que
+        el test puede comprobar que Lucía le avisó con `recibirPaseo()`, y que a un perro inquieto no
+        le avisa ni le cobra.
+      - **Cada test arranca de cero.** «Cada test arranca con Lucía sin ganancias» corre después de
+        tests que la hacen cobrar y pasa igual. Toby vuelve a tener 5 años en cada test: los que lo
+        necesitan tranquilo le hacen cumplir años adentro del mismo test.
+      - **Límites.** 25 kilos justos se pueden pasear y 26 no; a los 6 años Toby todavía no es
+        tranquilo y a los 7 sí. Un `<` en lugar de `<=`, o un `>` en lugar de `>=`, solo se detecta
+        en esos bordes.
+      - **Reuso.** `puedePasearJuntos` usa `self.puedePasear(perro)` para cada perro en lugar de
+        repetir la condición, y `pasear` también la usa. El mensaje lo recibe Lucía; a los perros
+        solo les llega `esTranquilo()`.
+  - name: "Bibliotecaria: ¿qué prueban estos tests?"
+    level: final
+    description: |
+      *(Consigna estilo final)*
+
+      Para el requerimiento del enunciado, un compañero escribió este código y estos tests. Marcá
+      todas las afirmaciones verdaderas.
+    context: |
+      La bibliotecaria le presta un libro a un socio si tiene la cuota al día y puede llevarse otro
+      libro. Cuántos libros puede tener en su casa lo decide cada socio: los comunes, menos de 3; los
+      vitalicios, todos los que quieran. Cuando le presta, el socio se lleva el libro y ella cuenta el
+      préstamo.
+
+      ```wollok
+      object bibliotecaria {
+        var prestamos = 0
+
+        method puedePrestarA(socio) = socio.cuotaAlDia() && socio.librosEnCasa() < 3
+        method prestarA(socio) {
+          if (self.puedePrestarA(socio)) {
+            socio.llevarLibro()
+            prestamos = prestamos + 1
+          }
+        }
+        method prestamos() = prestamos
+      }
+
+      object valentina {            // socia común
+        var librosEnCasa = 2
+
+        method cuotaAlDia() = true
+        method librosEnCasa() = librosEnCasa
+        method puedeLlevarOtro() = librosEnCasa < 3
+        method llevarLibro() { librosEnCasa = librosEnCasa + 1 }
+      }
+      ```
+
+      ```wollok
+      describe "Bibliotecaria" {
+        method socio(alDia, libros) = object {
+          method cuotaAlDia() = alDia
+          method librosEnCasa() = libros
+          method puedeLlevarOtro() = libros < 3
+        }
+
+        // Test 1
+        test "presta a un socio al día que puede llevarse otro libro" {
+          assert.that(bibliotecaria.puedePrestarA(self.socio(true, 0)))
+        }
+        // Test 2
+        test "no presta a un socio con la cuota atrasada" {
+          assert.notThat(bibliotecaria.puedePrestarA(self.socio(false, 0)))
+        }
+        // Test 3
+        test "le presta a valentina" {
+          bibliotecaria.prestarA(valentina)
+          assert.equals(1, bibliotecaria.prestamos())
+        }
+        // Test 4
+        test "a valentina ya no le presta" {
+          assert.notThat(bibliotecaria.puedePrestarA(valentina))
+        }
+        // Test 5
+        test "prestarle a un socio cuenta el préstamo" {
+          bibliotecaria.prestarA(self.socio(true, 0))
+          assert.equals(1, bibliotecaria.prestamos())
+        }
+      }
+      ```
+    choices:
+      - option: "El test 4 falla: valentina arranca cada test con 2 libros, porque el ambiente se reinicia antes de cada uno; el libro que se llevó en el test 3 no llega al test 4."
+        why: |
+          Hay que marcarla. Antes de cada test el ambiente se reinicia y valentina vuelve a tener 2
+          libros. Con 2 < 3 la bibliotecaria le presta, y el `assert.notThat` falla («Value was not
+          false»). El escenario «después de prestarle, ya no le presta» tiene que armarse entero en
+          un mismo test: primero `prestarA(valentina)` y después el `notThat`.
+      - option: "El test 5 no falla por su assert: termina con error, porque el socio anónimo no entiende llevarLibro(), que la bibliotecaria le manda al prestarle."
+        why: |
+          Hay que marcarla. Con la cuota al día y 0 libros, `prestarA` le presta y le manda
+          `socio.llevarLibro()`. El anónimo que fabrica `socio(alDia, libros)` no lo entiende: el
+          test se corta con `does not understand llevarLibro()` antes del `assert.equals`. Es un
+          error, no una falla, y se arregla dándole al anónimo un `method llevarLibro() {}`.
+      - option: "Los tests 1 y 2 pasan, pero ninguno detecta que la bibliotecaria aplica su propio límite (librosEnCasa() < 3) en vez de preguntarle al socio si puede llevarse otro: el 1, porque el anónimo también entiende librosEnCasa(); el 2, porque con la cuota atrasada el && ni llega a preguntar los libros. A un socio vitalicio con 3 libros o más no le prestaría."
+        why: |
+          Hay que marcarla. `puedePrestarA` le pide `librosEnCasa()` al socio y aplica el límite de
+          los comunes; nunca le manda `puedeLlevarOtro()`. El test 1 no lo ve porque su anónimo
+          entiende `librosEnCasa()` aunque el requerimiento no lo pida: si entendiera solo
+          `cuotaAlDia()` y `puedeLlevarOtro()`, terminaría con error (`does not understand
+          librosEnCasa()`) y destaparía el problema. El test 2 no lo puede ver con ningún anónimo:
+          `cuotaAlDia()` responde `false`, el `&&` corta ahí y `librosEnCasa()` ni se envía. Un
+          anónimo prueba la delegación cuando entiende lo que dice el contrato, y nada más.
+      - option: "Para probar a la bibliotecaria con un socio vitalicio hace falta crear antes una clase SocioVitalicio: un objeto anónimo no puede ser polimórfico con valentina."
+        why: |
+          No hace falta ninguna clase: alcanza un anónimo que entienda los mensajes que la
+          bibliotecaria le manda. Con este código, esos mensajes son `cuotaAlDia()`,
+          `librosEnCasa()` y `llevarLibro()`; con el diseño corregido, que le pregunta al socio, son
+          `cuotaAlDia()`, `puedeLlevarOtro()` (siempre `true`) y `llevarLibro()`. Ese anónimo y
+          valentina son polimórficos para la bibliotecaria sin compartir nada: polimorfismo sin
+          herencia. Los anónimos de `socio(alDia, libros)` lo son para `puedePrestarA`; para
+          `prestarA` les falta `llevarLibro()`, como muestra el test 5.
+      - option: "El test 2 pasaría aunque puedePrestarA no mirara la cuota."
+        why: |
+          Si `puedePrestarA` solo mirara los libros (`socio.librosEnCasa() < 3`), el socio del test
+          2, con la cuota atrasada y 0 libros, sería aceptado y el `assert.notThat` fallaría. El test
+          2 deja todo lo demás a favor del préstamo y cambia solo la cuota: por eso detecta
+          justamente ese olvido.
+      - option: "Si el test 4 se corriera solo, o antes que el 3, pasaría."
+        why: |
+          El orden no cambia nada: cada test arranca con el ambiente reiniciado, corra solo, primero
+          o último. Valentina empieza el test 4 con 2 libros siempre, y el test falla siempre. Esa es
+          la ventaja de la independencia: el resultado de un test no depende de los demás.
+    answers:
+      - "El test 4 falla: valentina arranca cada test con 2 libros, porque el ambiente se reinicia antes de cada uno; el libro que se llevó en el test 3 no llega al test 4."
+      - "El test 5 no falla por su assert: termina con error, porque el socio anónimo no entiende llevarLibro(), que la bibliotecaria le manda al prestarle."
+      - "Los tests 1 y 2 pasan, pero ninguno detecta que la bibliotecaria aplica su propio límite (librosEnCasa() < 3) en vez de preguntarle al socio si puede llevarse otro: el 1, porque el anónimo también entiende librosEnCasa(); el 2, porque con la cuota atrasada el && ni llega a preguntar los libros. A un socio vitalicio con 3 libros o más no le prestaría."
+    explanation: |
+      Los cinco tests, uno por uno:
+
+      - **1 y 2 pasan**, pero ninguno detecta que la bibliotecaria decide el límite en lugar de
+        preguntarle `puedeLlevarOtro()` al socio. En el 1, el anónimo entiende de más: como
+        responde `librosEnCasa()`, el envío no explota. Un vitalicio de prueba que entienda solo los
+        mensajes del contrato destaparía el problema con un error. En el 2, el `&&` corta en la
+        cuota atrasada y los libros ni se preguntan.
+      - **3 pasa.**
+      - **4 falla** por suponer que hereda el estado del 3. Cada test arranca del estado inicial,
+        así que el orden no importa.
+      - **5 da error**, no falla: el anónimo no entiende `llevarLibro()` y el test se corta antes
+        de su `assert`.
+
+      Y no hace falta ninguna clase para representar socios: un anónimo que entienda lo que la
+      bibliotecaria le manda es polimórfico con valentina. A los de `socio(alDia, libros)` les
+      alcanza para `puedePrestarA`, no para `prestarA`.

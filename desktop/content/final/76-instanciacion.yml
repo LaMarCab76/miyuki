@@ -1,0 +1,769 @@
+id: 76
+chapter: 3
+paradigm: objetos
+name: "Instanciación y colecciones con clases (+ elegir el diagrama)"
+description: |
+  Cómo nacen los objetos: los bien conocidos se crean solos y las instancias de una clase, con
+  `new` y parámetros nombrados. Qué cambia al guardar instancias en listas y conjuntos, y cómo leer,
+  escribir y elegir un diagrama de clases.
+modules: "Módulos 09 y 12"
+frequency: "Baja"
+frequency_note: |
+  Como tema propio aparece poco (13/02/2016 B1). Lo que sí se repite es el diagrama de clases:
+  viene en el enunciado o se pide junto con la solución superadora («con código y diagrama»), como
+  en 03/08/2024, 18/10/2024 y 14/12/2024.
+theory: |
+  ## La idea
+
+  Un **objeto bien conocido** (wko), como `object pepita { ... }`, existe desde que arranca el
+  programa, el test o la consola, y es **uno solo**: todos los que lo nombran hablan con el mismo.
+  Pero muchos problemas necesitan **muchos objetos que se comportan igual y tienen cada uno su
+  propio estado**: los pedidos de una rotisería, los socios de un club. Para eso está la
+  **clase**: describe atributos y métodos una sola vez, y con `new` se crean tantas
+  **instancias** como hagan falta.
+
+  En Wollok, un objeto puede nacer de cuatro maneras:
+
+  - **Objeto bien conocido:** `object flan { ... }`. Se crea solo y se lo nombra desde cualquier
+    lado.
+  - **Objeto anónimo:** `object { ... }` escrito como expresión, por ejemplo dentro de un test. Se
+    crea cuando se evalúa esa expresión.
+  - **Literal:** `2`, `"hola"`, `[7]`, `#{}`. Tienen su propia sintaxis.
+  - **Instancia de una clase:** `new Empanada(gusto = "carne")`. Cada `new` crea un objeto nuevo.
+
+  La pregunta que decide entre un wko y una clase es **cuántos hay y qué los distingue**. Si hay uno
+  solo, o si todos serían idénticos y sin estado, alcanza con un wko. Si cada uno tiene sus propios
+  datos (su gusto, su cliente, su demora), es una clase, y esos datos se fijan al crear cada
+  instancia.
+
+  ## Instanciar con parámetros nombrados
+
+  ```wollok
+  object flan {
+    method precio() = 3000
+  }
+
+  class Empanada {
+    const property gusto
+    method precio() = 1200
+  }
+
+  class Pedido {
+    const property cliente
+    const property platos
+    var property demora = 30
+    var entregado = false
+
+    method total() = platos.sum({ plato => plato.precio() })
+    method entregar() { entregado = true }
+    method estaEntregado() = entregado
+  }
+  ```
+
+  ```wollok
+  > const pedido = new Pedido(platos = [flan, new Empanada(gusto = "carne")], cliente = "Mirta")
+  > pedido.demora()
+  ✓ 30
+  > const urgente = new Pedido(cliente = "Tito", platos = [flan], demora = 10)
+  > urgente.demora()
+  ✓ 10
+  ```
+
+  Qué hay que mirar:
+
+  - Cada valor va **con el nombre** de la referencia que inicializa, y en **cualquier orden**. Por
+    posición (`new Pedido("Mirta", [flan])`) no compila, y un nombre que no es un atributo
+    (`mesa = 4`) tampoco.
+  - Las referencias **sin valor inicial** (`cliente`, `platos`) hay que pasarlas siempre. Si falta
+    una, el objeto no se crea: «No se puede instanciar Pedido. Falta pasar valores a los siguientes
+    atributos: platos». El editor lo marca antes de ejecutar.
+  - Las referencias **con valor inicial** (`demora`, `entregado`) son opcionales: si no las pasás,
+    quedan con ese valor; si las pasás, queda el que pasaste.
+  - No hace falta que sean `property`: `entregado` no tiene getter ni setter y se puede inicializar
+    igual en el `new`.
+  - Si todas las referencias tienen valor inicial, alcanza con `new Clase()`.
+
+  La idea de fondo es que el objeto quede **bien construido desde que nace**. Algunos finales
+  viejos, en Smalltalk, muestran lo contrario: `Pedido new` y después un setter por atributo.
+  Hasta el último setter hay un objeto a medio hacer, y los setters quedan para que cualquiera lo
+  cambie después.
+
+  ## Quién crea las instancias
+
+  Que haya clases no quiere decir que cualquiera tenga que andar haciendo `new`. Muchas veces hay
+  un objeto cuya responsabilidad es **crear las instancias y llevar la cuenta de ellas**: una
+  fábrica.
+
+  ```wollok
+  object rotiseria {
+    const pedidos = []
+
+    method tomarPedido(cliente, platos) {
+      const pedido = new Pedido(cliente = cliente, platos = platos)
+      pedidos.add(pedido)
+      return pedido
+    }
+    method pendientes() = pedidos.filter({ pedido => !pedido.estaEntregado() })
+  }
+  ```
+
+  ```wollok
+  > const p1 = rotiseria.tomarPedido("Mirta", [flan])
+  > const p2 = rotiseria.tomarPedido("Mirta", [flan])
+  > p1 === p2
+  ✓ false
+  > p1.platos().first() === p2.platos().first()
+  ✓ true
+  ```
+
+  - Cada `tomarPedido` hace un `new`: `p1` y `p2` tienen los mismos datos, pero son **dos objetos
+    distintos**. Si se entrega uno, el otro sigue pendiente.
+  - El flan, en cambio, es un wko: los dos pedidos apuntan **al mismo** objeto. Como no tiene
+    estado, compartirlo no molesta; si tuviera (un stock que baja), todos lo verían cambiar.
+  - Quien usa la fábrica no sabe cómo se construye un pedido ni dónde se registra.
+  - Si la fábrica fuera una clase (`class Rotiseria`), cada `new Rotiseria()` tendría **su propia**
+    lista de pedidos: el valor inicial se evalúa de nuevo para cada instancia.
+
+  ## Colecciones con clases
+
+  Las listas y los conjuntos también son instancias: de `List` y de `Set`. `[]` y `#{}` son sus
+  literales, y `new List()` y `new Set()` crean una vacía. Cuándo conviene cada una y qué devuelve
+  cada mensaje lo ves en *Objetos básicos, bloques y colecciones*. Con instancias adentro, ojo con
+  qué es un repetido:
+
+  ```wollok
+  > const empanadas = #{new Empanada(gusto = "carne"), new Empanada(gusto = "carne")}
+  > empanadas.size()
+  ✓ 2
+  ```
+
+  «Repetido» quiere decir **el mismo objeto**. Dos instancias con los mismos datos son dos
+  elementos, salvo que la clase redefina la igualdad (lo ves en *Igualdad e identidad*).
+
+  Y Wollok no controla qué se agrega a una colección:
+
+  ```wollok
+  > const raro = new Pedido(cliente = "Mirta", platos = [flan, 4])
+  > raro.total()
+  ✗ 4 does not understand precio()
+  ```
+
+  El pedido se crea sin problema; falla recién cuando alguien trata al 4 como un plato. Una
+  colección funciona cuando todos sus elementos son **polimórficos para quien la recorre**.
+
+  ## Leer un diagrama de clases
+
+  Un diagrama **estático** muestra las clases (y los objetos bien conocidos): qué saben, qué
+  entienden y cómo se relacionan. No depende de un momento. Uno **dinámico** muestra objetos
+  concretos y sus referencias en un instante dado, como después de la consola de arriba:
+
+  ```
+  p1 --> un Pedido   --platos--> una lista  --+
+                                              +--> flan
+  p2 --> otro Pedido --platos--> otra lista --+
+  ```
+
+  En los finales los diagramas vienen como imagen y se dibujan a mano. Acá los escribimos en texto:
+  `Clase [atributos] { métodos }`, `«objeto»` para un objeto bien conocido, `«interfaz»` para un
+  contrato sin código; `A --ref (1)--> B` es una asociación (A guarda en `ref` un B; con `(*)`,
+  muchos), `A --|> B` es herencia y `A ..|> B`, realización. En UML, la asociación es una línea
+  continua con flecha abierta; la herencia, continua con triángulo hueco; la realización,
+  **punteada** con triángulo hueco. En los diagramas de la cátedra las clases llevan una (C) y las
+  interfaces, una (I). La rotisería queda así:
+
+  ```
+  «objeto» rotiseria { tomarPedido(cliente, platos), pendientes() }
+  Pedido [cliente, demora, entregado] { total(), entregar(), estaEntregado() }
+  «interfaz» Plato { precio() }
+  «objeto» flan { precio() }
+  Empanada [gusto] { precio() }
+
+  rotiseria --pedidos (*)--> Pedido
+  Pedido --platos (*)--> Plato
+  flan ..|> Plato
+  Empanada ..|> Plato
+  ```
+
+  Cómo se lee:
+
+  - La flecha va de quien **conoce** a quien es conocido. El pedido conoce sus platos porque les
+    pide el precio; un plato no sabe en qué pedidos está.
+  - `cliente` es un string: lo que apunta a números, strings o booleanos queda como atributo, y lo
+    que apunta a objetos del dominio se dibuja como flecha, con el nombre de la referencia.
+  - Lo que solo llega por parámetro y no se guarda no es una asociación: la rotisería recibe los
+    `platos` en `tomarPedido`, pero quien los guarda, y de donde sale la flecha, es `Pedido`.
+  - `Plato` es una **interfaz**: `flan` y `Empanada` no comparten código, solo el mensaje
+    `precio()`. En Wollok la interfaz no se escribe: alcanza con que los dos entiendan el mensaje
+    (polimorfismo sin herencia), y el diagrama la muestra para documentar ese contrato. Si
+    compartieran código, habría una superclase y la flecha sería `--|>` (lo ves en *Herencia*).
+  - El diagrama no dice en qué orden pasan las cosas ni qué queda si algo falla a mitad de camino:
+    eso está en el código.
+
+  ## Elegir o criticar un diagrama
+
+  Preguntas para hacerle a cualquier diagrama, propio o ajeno:
+
+  1. **¿Cada mensaje tiene una flecha que lo sostenga?** Si `A` le manda mensajes a `B`, lo tiene
+     que conocer (o recibirlo por parámetro). Una flecha al revés deja al emisor sin receptor.
+  2. **¿Clase u objeto?** Lo que tiene estado propio de cada dueño va como clase. Si `empanada`
+     fuera un wko con su `gusto`, todos los pedidos compartirían la misma empanada, con un solo
+     gusto para todos.
+  3. **¿Los mensajes de la interfaz alcanzan?** La interfaz es un contrato para **todos** los
+     objetos que la realizan: revisalos uno por uno y fijate si, con lo que conocen y lo que les
+     llega en el mensaje, cada uno puede responder.
+  4. **¿Lo que cambia con el tiempo es una referencia?** Un objeto no cambia de clase. Si un pedido
+     pudiera pasar de «para llevar» a «con envío», modelarlo con subclases lo impide; con una
+     referencia a otro objeto, alcanza con cambiarla (más en *Herencia vs. composición*).
+  5. **¿Cuántas clases cuesta un caso nuevo?** Si cada combinación de dos variantes es una clase,
+     hay **explosión combinatoria**: cada variante nueva multiplica las clases.
+
+  ## Errores comunes
+
+  - **Pasar los parámetros del `new` por posición**, o con un nombre que no es un atributo.
+  - **Creer que hay que pasar todas las referencias.** Las que tienen valor inicial son opcionales.
+  - **Usar un wko para algo que cada dueño necesita propio** (un carrito, un contador, una cuenta):
+    el estado queda compartido entre todos. Al revés no es grave: una clase para algo único y sin
+    estado obliga a hacer `new` sin necesidad, pero funciona.
+  - **Esperar que un conjunto descarte instancias con los mismos datos.** Descarta el mismo objeto
+    repetido, no otro parecido.
+  - **Confundir las flechas** (realización punteada con herencia continua, o la asociación al
+    revés) o dibujar una que el código no respalda.
+
+  ## Cómo lo pregunta el final
+
+  1. **«Nueva solución, con código y diagrama».** Es la forma más común: el punto que sigue a los
+     verdaderos o falsos pide rehacer el diseño y dibujarlo, y a veces le sigue otro que compara
+     las dos soluciones ante un cambio (*04/12/2018 C3*, *14/12/2024 C3*). *03/08/2024 C2*:
+     «Implementar una nueva solución (con código y diagrama)…». *18/10/2024 C2*: «Proponer una
+     nueva solución (código y diagrama)… (sin introducir nuevos problemas)». *14/12/2024 C2* es el
+     Final de este tema. Antes era igual: *24/05/2016 3c*, *06/10/2016 C2*, *15/07/2017 C2*,
+     *09/12/2017 A2* y *04/12/2018 C2* («con código y diagrama estático»). El diagrama tiene que
+     ser el de **tu** código: cada flecha, una referencia que existe; cada interfaz, mensajes que
+     todos sus objetos entienden.
+  2. **Leer el diagrama que te dan.** En *03/08/2024 C* y *14/12/2024 C* el diagrama es parte del
+     enunciado, y la jerarquía de seis subclases se ve antes de leer una línea de código.
+     *16/07/2016 A2* pregunta directamente por uno: «¿Qué opinás de utilizar herencia para modelar
+     los distintos tipos de obreros y los distintos tipos de obreros de planta como se muestra en
+     el siguiente diagrama?». Para contestar, fijate qué de cada jerarquía puede cambiar con el
+     tiempo.
+  3. **Dónde vive la colección y cómo se busca en ella.** *13/02/2016 B1b*: la colección con todas
+     las reservas, guardada como variable de la clase `Reserva` «para que sea única»; *B1e*:
+     «¿Qué opinás de usar el nombre del producto como criterio para buscar las reservas?». Los dos
+     puntos están en el Parcial de este tema.
+
+  Y la advertencia de siempre: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. «Uso una clase» o «hay una interfaz» no alcanza: decí por qué, con el enunciado.
+exercises:
+  - name: "Una función de teatro: ¿se puede pasar una const?"
+    level: facil
+    description: |
+      ```wollok
+      class Funcion {
+        var property teatro
+        const property elenco = []
+        var property precio
+        var property vendidas = 0
+      }
+      ```
+
+      ¿Qué pasa al evaluar esto?
+
+      ```wollok
+      const estreno = new Funcion(precio = 8000, elenco = ["Lola", "Tito"], teatro = "El Galpón")
+      ```
+    choices:
+      - 'Se crea bien: elenco queda ["Lola", "Tito"] y vendidas, en 0, aunque elenco sea const.'
+      - option: "Falla: elenco es const y ya tenía valor inicial, así que no se le puede asignar otro."
+        why: |
+          Confunde inicializar con reasignar. Una `const` no se puede modificar **después** de
+          creada: `elenco = otro` dentro de un método no compila («No se pueden modificar las
+          referencias constantes»). Pero el `new` es la creación misma: el valor de la declaración
+          y el del parámetro cuentan juntos como la asignación inicial, y queda el del parámetro.
+      - option: "Falla: no se pasó vendidas, y el new tiene que inicializar todas las referencias."
+        why: |
+          Solo son obligatorias las referencias sin valor inicial: acá, `teatro` y `precio`, que se
+          pasan. `vendidas` arranca en 0 si no se la pasa. Si faltara `precio`, ahí sí: «No se
+          puede instanciar Funcion. Falta pasar valores a los siguientes atributos: precio».
+      - option: "Falla: los parámetros tienen que ir en el orden de la declaración (teatro, elenco, precio, vendidas)."
+        why: |
+          Los parámetros del `new` llevan nombre justamente para no depender del orden: cada valor
+          dice a qué referencia va, y se pueden escribir en cualquier orden. Lo que no se puede es
+          pasarlos por posición, sin nombre.
+      - option: "Se crea, pero elenco queda vacío: cuando una referencia tiene valor inicial, manda la declaración."
+        why: |
+          Es al revés: el valor inicial es un valor por defecto, que se usa solo si el `new` no
+          trae otro. Como trae `elenco`, queda `["Lola", "Tito"]`.
+    answer: 'Se crea bien: elenco queda ["Lola", "Tito"] y vendidas, en 0, aunque elenco sea const.'
+    explanation: |
+      Las referencias con valor inicial son opcionales en el `new`: si no se pasan (`vendidas`),
+      quedan con ese valor; si se pasan (`elenco`), queda el que se pasó, aunque sean `const`. La
+      instanciación es **una sola pasada**: inicializar las referencias y asignarles los parámetros
+      es parte de crear el objeto, no una modificación posterior.
+
+      Después, en cambio, `elenco` ya no cambia: `const property` genera solo el getter
+      (`estreno.elenco(["Otro"])` falla con *a Funcion does not understand elenco(arg 0)*), y
+      reasignarla dentro de un método no compila.
+  - name: "Reservas: quién las crea y dónde se guardan"
+    level: parcial
+    source: "Final 13/02/2016 · B1-B2"
+    description: |
+      *(Final 13/02/2016, Parte B. El modelo original estaba en Smalltalk: acá lo rehacés en
+      Wollok.)*
+
+      Un sistema gestiona reservas de productos, y solo se puede reservar mientras haya
+      disponible. En el modelo del final, el cliente calculaba el disponible y, si alcanzaba,
+      creaba la reserva con `Reserva new` y tres setters y la agregaba a una colección global,
+      guardada como variable de la clase `Reserva`. Para saber cuánto había reservado de un
+      producto, se recorrían todas las reservas con un acumulador, comparando el **nombre** del
+      producto.
+
+      Rehacelo así:
+
+      - Un **depósito** (`new Deposito()`) crea las reservas y las guarda. Cada depósito tiene las
+        suyas.
+      - `deposito.reservar(cliente, producto, cantidad)` crea una reserva **nueva**, la registra y
+        la devuelve. La reserva entiende `cliente()`, `producto()` y `cantidad()` (lo reservado).
+      - Si no hay disponible suficiente, `reservar` falla (con `self.error(...)`) y no registra
+        nada. Reservar justo lo que queda sí se puede.
+      - `deposito.cantidadReservadaDe(producto)`: la suma de lo reservado de ese producto.
+        `deposito.disponibleDe(producto)`: su stock menos lo reservado. Reservar no cambia el
+        stock.
+      - `deposito.reservasDe(cliente)`: las reservas de ese cliente en ese depósito.
+      - `deposito.hayReservaDe(cliente, producto)`: si ese cliente tiene alguna reserva de ese
+        producto en ese depósito.
+      - `deposito.cancelar(reserva)`: saca esa reserva.
+      - Productos: `new Producto(nombre = "yerba", stock = 10)` y
+        `new Fruta(nombre = "manzana", stock = 50)`. De las frutas se reserva un 50 % más de lo
+        pedido, porque se pudren más rápido (la consigna B2 del final): si se piden 10 manzanas,
+        la reserva es de 15.
+      - El depósito solo les pide a los productos `stock()` y `cantidadAReservar(cantidad)`: las
+        pruebas usan un producto nuevo, definido en el test, que entiende solo esos dos mensajes.
+
+      Los clientes ya están cargados: `new Cliente(nombre = "Ana")`.
+    hint: |
+      El depósito es la fábrica de reservas: las crea completas, con `new` y parámetros
+      nombrados, y las guarda en su propia colección. Para saber qué es de un producto o de un
+      cliente, compará el objeto que recibiste.
+    extra: |
+      class Cliente {
+        const property nombre
+      }
+    initial: |
+      class Producto {
+        const property nombre
+        var property stock
+      }
+
+      class Fruta {
+        const property nombre
+        var property stock
+      }
+
+      class Reserva {
+      }
+
+      class Deposito {
+      }
+    test: |
+      describe "Reservas en un depósito" {
+        const ana = new Cliente(nombre = "Ana")
+        const beto = new Cliente(nombre = "Beto")
+        const yerba = new Producto(nombre = "yerba", stock = 10)
+        const manzana = new Fruta(nombre = "manzana", stock = 50)
+        const deposito = new Deposito()
+
+        test "Reservar crea una reserva con lo pedido y la devuelve" {
+          const reserva = deposito.reservar(ana, yerba, 3)
+          assert.equals(ana, reserva.cliente())
+          assert.equals(yerba, reserva.producto())
+          assert.equals(3, reserva.cantidad())
+        }
+        test "Lo reservado se descuenta del disponible, no del stock" {
+          deposito.reservar(ana, yerba, 3)
+          deposito.reservar(beto, yerba, 4)
+          assert.equals(7, deposito.cantidadReservadaDe(yerba))
+          assert.equals(3, deposito.disponibleDe(yerba))
+          assert.equals(10, yerba.stock())
+        }
+        test "De las frutas se reserva un 50 % más" {
+          const reserva = deposito.reservar(ana, manzana, 10)
+          assert.equals(15, reserva.cantidad())
+          assert.equals(35, deposito.disponibleDe(manzana))
+        }
+        test "Sin disponible suficiente, reservar falla y no registra nada" {
+          deposito.reservar(ana, yerba, 8)
+          assert.throwsException({ deposito.reservar(beto, yerba, 3) })
+          assert.equals(8, deposito.cantidadReservadaDe(yerba))
+          // 10 peras piden 15, y hay 14
+          const peras = new Fruta(nombre = "pera", stock = 14)
+          assert.throwsException({ deposito.reservar(ana, peras, 10) })
+          assert.equals(14, deposito.disponibleDe(peras))
+        }
+        test "Se puede reservar justo lo que queda disponible" {
+          deposito.reservar(ana, yerba, 10)
+          assert.equals(0, deposito.disponibleDe(yerba))
+          // 10 peras piden 15, y hay 15
+          const peras = new Fruta(nombre = "pera", stock = 15)
+          deposito.reservar(beto, peras, 10)
+          assert.equals(0, deposito.disponibleDe(peras))
+        }
+        test "Dos reservas con los mismos datos son dos reservas distintas" {
+          const primera = deposito.reservar(ana, yerba, 2)
+          const segunda = deposito.reservar(ana, yerba, 2)
+          assert.notThat(primera === segunda)
+          deposito.cancelar(primera)
+          assert.equals(2, deposito.cantidadReservadaDe(yerba))
+          assert.equals(#{segunda}, deposito.reservasDe(ana).asSet())
+        }
+        test "Dos productos con el mismo nombre son dos productos distintos" {
+          const otraYerba = new Producto(nombre = "yerba", stock = 6)
+          deposito.reservar(ana, yerba, 5)
+          assert.equals(0, deposito.cantidadReservadaDe(otraYerba))
+          assert.equals(6, deposito.disponibleDe(otraYerba))
+        }
+        test "Dos clientes con el mismo nombre son dos clientes distintos" {
+          const otraAna = new Cliente(nombre = "Ana")
+          const deAna = deposito.reservar(ana, yerba, 2)
+          const deLaOtraAna = deposito.reservar(otraAna, yerba, 1)
+          assert.equals(#{deAna}, deposito.reservasDe(ana).asSet())
+          assert.equals(#{deLaOtraAna}, deposito.reservasDe(otraAna).asSet())
+        }
+        test "Cada depósito tiene sus propias reservas" {
+          const sucursal = new Deposito()
+          const enElDeposito = deposito.reservar(ana, yerba, 2)
+          deposito.reservar(beto, yerba, 1)
+          const enLaSucursal = sucursal.reservar(ana, manzana, 2)
+          assert.equals(#{enElDeposito}, deposito.reservasDe(ana).asSet())
+          assert.equals(#{enLaSucursal}, sucursal.reservasDe(ana).asSet())
+        }
+        test "Sabe si un cliente tiene una reserva de un producto" {
+          deposito.reservar(ana, manzana, 2)
+          deposito.reservar(beto, yerba, 1)
+          assert.that(deposito.hayReservaDe(ana, manzana))
+          assert.notThat(deposito.hayReservaDe(ana, yerba))
+          assert.notThat(deposito.hayReservaDe(beto, manzana))
+          assert.notThat(deposito.hayReservaDe(new Cliente(nombre = "Ana"), manzana))
+          assert.notThat(deposito.hayReservaDe(ana, new Fruta(nombre = "manzana", stock = 50)))
+        }
+        test "Un producto nuevo no obliga a tocar el depósito" {
+          const lechuga = object {
+            method stock() = 40
+            method cantidadAReservar(cantidad) = cantidad * 2
+          }
+          const reserva = deposito.reservar(ana, lechuga, 10)
+          assert.equals(20, reserva.cantidad())
+          assert.equals(20, deposito.disponibleDe(lechuga))
+          assert.throwsException({ deposito.reservar(beto, lechuga, 11) })
+        }
+      }
+    solution: |
+      class Producto {
+        const property nombre
+        var property stock
+
+        method cantidadAReservar(cantidad) = cantidad
+      }
+
+      class Fruta {
+        const property nombre
+        var property stock
+
+        method cantidadAReservar(cantidad) = cantidad * 1.5
+      }
+
+      class Reserva {
+        const property cliente
+        const property producto
+        const property cantidad
+      }
+
+      class Deposito {
+        const reservas = new Set()
+
+        method reservar(cliente, producto, cantidad) {
+          const aReservar = producto.cantidadAReservar(cantidad)
+          if (aReservar > self.disponibleDe(producto))
+            self.error("No hay disponible suficiente")
+          const reserva = new Reserva(cliente = cliente, producto = producto, cantidad = aReservar)
+          reservas.add(reserva)
+          return reserva
+        }
+
+        method cancelar(reserva) { reservas.remove(reserva) }
+
+        method reservasDe(cliente) = reservas.filter({ reserva => reserva.cliente() == cliente })
+
+        method reservasDel(producto) = reservas.filter({ reserva => reserva.producto() == producto })
+
+        method cantidadReservadaDe(producto) =
+          self.reservasDel(producto).sum({ reserva => reserva.cantidad() })
+
+        method disponibleDe(producto) = producto.stock() - self.cantidadReservadaDe(producto)
+
+        method hayReservaDe(cliente, producto) =
+          self.reservasDe(cliente).any({ reserva => reserva.producto() == producto })
+      }
+    explanation: |
+      Cada punto del final tiene su lugar en el diseño:
+
+      - **Quién crea la reserva (B1a).** El depósito: es el que conoce todas las reservas y puede
+        calcular el disponible. El cliente no necesita saber nada de eso.
+      - **Una reserva nace completa.** `new Reserva(cliente = ..., producto = ..., cantidad = ...)`
+        la crea en un solo paso, sin un objeto a medio hacer entre setter y setter, y por eso sus
+        referencias pueden ser `const`.
+      - **Dónde vive la colección (B1b).** En Wollok no hay variables de clase, y no hacen falta:
+        la colección es de un objeto del dominio, el depósito. `const reservas = new Set()` se
+        evalúa para cada `new Deposito()`, así que cada depósito tiene la suya. Con una colección
+        global (la variable de clase del original, o un wko que haga de registro), el depósito y
+        la sucursal del test verían las mismas reservas.
+      - **El acumulador (B1c).** `reservasDel(producto)` (un `filter`) y `sum` con un bloque
+        reemplazan el recorrido con `do:`, el `ifTrue:` y la variable que suma. El concepto
+        asociado es la **declaratividad**: con `sum` y un bloque (orden superior), el recorrido y
+        el acumulador quedan a cargo de la colección.
+      - **Sin disponible (B1d).** El original no hacía nada y no avisaba. Acá `reservar` valida
+        **antes** de crear y registrar, y falla: si no hay disponible, no queda nada a medias.
+      - **Identidad, no nombre (B1e).** Dos productos pueden llamarse igual (otro lote, otra marca)
+        y un nombre puede cambiar; el objeto ya es su identidad. `reserva.producto() == producto`
+        compara objetos, y la otra yerba del test no se mezcla con la primera. Lo mismo con los
+        clientes: `reservasDe` compara el cliente, no su nombre, y las dos Anas del test tienen
+        cada una sus reservas. Por la misma razón, dos reservas con los mismos datos son dos
+        reservas, y `cancelar` saca exactamente la que recibe.
+      - **Las frutas (B2).** Cada producto dice cuánto se reserva con `cantidadAReservar(cantidad)`:
+        el impacto mínimo que pedía el final es una clase nueva, sin ningún `if` en el depósito.
+        El concepto que lo permite es el **polimorfismo**: `Producto`, `Fruta` y la lechuga del
+        test, un objeto anónimo, son polimórficos para el depósito, que les manda
+        `cantidadAReservar(cantidad)` sin saber cuál es cuál. Por eso la lechuga entra sin tocar
+        nada.
+      - **Reusar las consultas.** `hayReservaDe(cliente, producto)` parte de `reservasDe(cliente)`
+        y pregunta con `any` si alguna es de ese producto. Las dos condiciones van sobre la **misma**
+        reserva: preguntar por separado si el cliente tiene reservas y si el producto tiene
+        reservas daría `true` para Ana y la yerba aunque la yerba la haya reservado Beto.
+
+      `Producto` y `Fruta` repiten `nombre` y `stock`. Con herencia se podría evitar esa
+      repetición; se ve en el tema *Herencia, super, redefinición y clases abstractas*.
+  - name: "Parque de diversiones: ¿cuál es el diagrama?"
+    level: final
+    source: "Final 14/12/2024 · C2"
+    context: |
+      En un parque de diversiones se cobra entrada a los visitantes. Los adultos y los niños
+      calculan la tarifa de distinta forma (los adultos pagan una tarifa única de $100 y los niños,
+      $50), y además hay visitantes que pagan con «Pase Rápido», otros con efectivo y otros con
+      tarjeta prepaga. Al efectuarse el cobro suceden dos cosas: el saldo del parque aumenta y cada
+      visitante efectúa el pago. Los que pagan con tarjeta prepaga disminuyen el saldo de su
+      tarjeta en un 10 % adicional como gasto de servicio (el 10 % no va para el parque), y los que
+      pagan con Pase Rápido disminuyen en 1 la cantidad de accesos disponibles. No hace falta
+      registrar nada adicional para los que pagan en efectivo.
+
+      El diagrama de la solución propuesta, en texto:
+
+      ```
+      Parque [saldo] { cobrarEntrada(), cobrarleA(visitante) }
+      Visitante { tarifa(), pagarEntrada() }
+      Niño { tarifa() }
+      Adulto { tarifa() }
+      NiñoConEfectivo { pagarEntrada() }
+      NiñoConPrepaga [saldo] { pagarEntrada() }
+      NiñoConPaseRapido [accesosDisponibles] { pagarEntrada() }
+      AdultoConEfectivo { pagarEntrada() }
+      AdultoConPrepaga [saldo] { pagarEntrada() }
+      AdultoConPaseRapido [accesosDisponibles] { pagarEntrada() }
+
+      Parque --visitantes (*)--> Visitante
+      Niño --|> Visitante
+      Adulto --|> Visitante
+      NiñoConEfectivo --|> Niño
+      NiñoConPrepaga --|> Niño
+      NiñoConPaseRapido --|> Niño
+      AdultoConEfectivo --|> Adulto
+      AdultoConPrepaga --|> Adulto
+      AdultoConPaseRapido --|> Adulto
+      ```
+
+      Y parte del código:
+
+      ```wollok
+      class Parque {
+        const property visitantes = []
+        var property saldo = 0
+
+        method cobrarEntrada() {
+          visitantes.forEach({ v => self.cobrarleA(v) })
+        }
+        method cobrarleA(visitante) {
+          saldo = saldo + visitante.tarifa()
+          visitante.pagarEntrada()
+        }
+      }
+      ```
+    description: |
+      *(Final 14/12/2024, C2)*
+
+      El punto C2 pedía: «Desarrollar una nueva solución que resuelva los problemas identificados.
+      Debe incluir el código y un **diagrama de clases actualizado**». Los problemas que identifica
+      el C1 y lo que pregunta el C3 se resumen en cuatro puntos que la nueva solución tiene que
+      cumplir:
+
+      1. no repetir la lógica de cada medio de pago (C1c);
+      2. permitir que un visitante cambie de medio de pago, por ejemplo, un adulto que paga con
+         prepaga y se pasa a Pase Rápido (C1d);
+      3. admitir un tipo de visitante nuevo (mayores, adolescentes) agregando una sola clase u
+         objeto (C3);
+      4. dejar el parque coherente si un pago falla (C1e).
+
+      El punto 4 depende del orden en el código (primero se paga y después se suma al saldo del
+      parque) y no se ve en un diagrama: suponé que las cuatro propuestas lo respetan. **¿Cuál de
+      estos diagramas corresponde a una solución que cumple el enunciado y los cuatro puntos?**
+
+      Notación: `Clase [atributos] { métodos }`; `«objeto»` es un objeto bien conocido;
+      `A --ref (1)--> B` es una asociación (A guarda en `ref` una referencia a un B; `(*)` si son
+      muchos); `A --|> B`, herencia; `A ..|> B`, realización de una interfaz. Los cuatro diagramas
+      tienen el mismo `Parque`:
+
+      ```
+      Parque [saldo] { cobrarEntrada(), cobrarleA(visitante) }
+      Parque --visitantes (*)--> Visitante
+      ```
+
+      **Diagrama A**
+
+      ```
+      Visitante (abstracta) { tarifa(), pagarEntrada() abstracto }
+      VisitanteConEfectivo { pagarEntrada() }
+      VisitanteConPrepaga [saldo] { pagarEntrada() }
+      VisitanteConPaseRapido [accesosDisponibles] { pagarEntrada() }
+      «interfaz» Categoria { tarifa() }
+      «objeto» niño { tarifa() }
+      «objeto» adulto { tarifa() }
+
+      VisitanteConEfectivo --|> Visitante
+      VisitanteConPrepaga --|> Visitante
+      VisitanteConPaseRapido --|> Visitante
+      Visitante --categoria (1)--> Categoria
+      niño ..|> Categoria
+      adulto ..|> Categoria
+      ```
+
+      **Diagrama B**
+
+      ```
+      Visitante (abstracta) { tarifa() abstracto, pagarEntrada() }
+      Niño { tarifa() }
+      Adulto { tarifa() }
+      «interfaz» MedioDePago { pagar(monto) }
+      «objeto» efectivo { pagar(monto) }
+      Prepaga [saldo] { pagar(monto) }
+      PaseRapido [accesosDisponibles] { pagar(monto) }
+
+      Niño --|> Visitante
+      Adulto --|> Visitante
+      Visitante --medioDePago (1)--> MedioDePago
+      efectivo ..|> MedioDePago
+      Prepaga ..|> MedioDePago
+      PaseRapido ..|> MedioDePago
+      ```
+
+      **Diagrama C**
+
+      ```
+      Visitante (abstracta) { tarifa() abstracto, pagarEntrada() }
+      Niño { tarifa() }
+      Adulto { tarifa() }
+      «interfaz» MedioDePago { usar() }
+      «objeto» efectivo { usar() }
+      Prepaga [saldo] { usar() }
+      PaseRapido [accesosDisponibles] { usar() }
+
+      Niño --|> Visitante
+      Adulto --|> Visitante
+      Visitante --medioDePago (1)--> MedioDePago
+      efectivo ..|> MedioDePago
+      Prepaga ..|> MedioDePago
+      PaseRapido ..|> MedioDePago
+      ```
+
+      **Diagrama D**
+
+      ```
+      Visitante (abstracta) { tarifa() abstracto, pagarEntrada() }
+      Niño { tarifa() }
+      Adulto { tarifa() }
+      «interfaz» MedioDePago { pagar(monto) }
+      «objeto» efectivo { pagar(monto) }
+      «objeto» prepaga [saldo] { pagar(monto) }
+      «objeto» paseRapido [accesosDisponibles] { pagar(monto) }
+
+      Niño --|> Visitante
+      Adulto --|> Visitante
+      Visitante --medioDePago (1)--> MedioDePago
+      efectivo ..|> MedioDePago
+      prepaga ..|> MedioDePago
+      paseRapido ..|> MedioDePago
+      ```
+    choices:
+      - option: "A: con la categoría compuesta desaparecen las seis subclases y la lógica repetida, y un tipo de visitante nuevo es un objeto más."
+        why: |
+          Todo eso es cierto: quedan tres subclases, el pago de cada medio está una sola vez y
+          `mayor` sería un objeto más que realiza `Categoria`. Pero el medio de pago sigue siendo
+          **la clase del visitante**, y un objeto no cambia de clase. Para que el adulto pase de la
+          prepaga al Pase Rápido habría que crear otro visitante y reemplazarlo en la lista del
+          parque, que ya no es el mismo objeto. No cumple el punto 2: la composición quedó en lo
+          que no hacía falta cambiar, y la herencia, en lo que sí cambia.
+      - "B: el visitante conoce un medio de pago reemplazable; Prepaga y PaseRapido son clases y pagar(monto) recibe la tarifa."
+      - option: "C: es el mismo diseño que B; que el mensaje se llame usar() o pagar(monto) es una cuestión de nombres."
+        why: |
+          No es el nombre: es la información. La prepaga tiene que descontar la tarifa más un 10 %,
+          y `usar()` no le pasa el monto. En el diagrama, `Prepaga` no conoce al visitante (no hay
+          flecha hacia él), así que no tiene de dónde sacar la tarifa. El efectivo y el Pase Rápido
+          andarían; la prepaga, no. Los mensajes de una interfaz tienen que recibir lo que necesita
+          **cada** objeto que la realiza.
+      - option: "D: alcanza con un objeto por medio de pago, porque los tres son polimórficos para el visitante."
+        why: |
+          Son polimórficos, pero `prepaga` y `paseRapido` tienen estado (el saldo, los accesos) y un
+          objeto bien conocido es **uno solo**: todos los visitantes que pagan con prepaga
+          descontarían del mismo saldo, y los del pase, de los mismos accesos. Cada visitante
+          necesita su propia tarjeta: son clases, con una instancia por visitante
+          (`new Prepaga(saldo = 1000)`). El efectivo sí puede ser un objeto bien conocido, porque no
+          guarda nada.
+    answer: "B: el visitante conoce un medio de pago reemplazable; Prepaga y PaseRapido son clases y pagar(monto) recibe la tarifa."
+    explanation: |
+      B cumple lo que se ve en un diagrama:
+
+      - **Composición donde está el cambio.** `Visitante --medioDePago (1)--> MedioDePago`: el
+        medio de pago es una referencia, así que pasar de la prepaga al Pase Rápido es cambiarla,
+        sin cambiar de visitante. La lógica de cada medio está una sola vez, y las seis subclases
+        pasan a ser dos tipos de visitante más tres medios de pago.
+      - **Interfaz y realización.** Los tres medios no comparten código, solo el mensaje
+        `pagar(monto)`: por eso `MedioDePago` es una interfaz y las flechas son punteadas. En
+        Wollok la interfaz no se escribe; alcanza con que los tres entiendan `pagar(monto)`.
+      - **Clase u objeto.** El efectivo no guarda nada y puede ser uno solo. La prepaga y el pase
+        guardan el saldo o los accesos de **cada** visitante: son clases.
+      - **Herencia donde no cambia.** La tarifa depende del tipo de visitante, que no cambia durante
+        la visita: `Niño` y `Adulto` heredan de `Visitante`, que tiene `pagarEntrada()` para los
+        dos. Un tipo nuevo (mayores) es una subclase más, que es lo que preguntaba el C3 del final.
+
+      Una parte del código que corresponde a B:
+
+      ```wollok
+      class Visitante {
+        var property medioDePago
+        method tarifa()
+        method pagarEntrada() { medioDePago.pagar(self.tarifa()) }
+      }
+
+      class Prepaga {
+        var property saldo
+        method pagar(monto) {
+          const total = monto * 1.1
+          if (total > saldo) self.error("Saldo insuficiente")
+          saldo -= total
+        }
+      }
+      ```
+
+      ```wollok
+      > const ana = new Adulto(medioDePago = new Prepaga(saldo = 1000))
+      > ana.medioDePago(new PaseRapido(accesosDisponibles = 5))   // la misma ana, otro medio
+      ```
+
+      Y en `Parque`, `cobrarleA` primero hace pagar al visitante y recién después suma la tarifa
+      al saldo: es el punto 4, que el diagrama no muestra.

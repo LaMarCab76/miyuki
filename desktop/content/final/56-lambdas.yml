@@ -1,0 +1,675 @@
+id: 56
+chapter: 1
+paradigm: funcional
+name: "Lambdas, where y currificación (+ expresividad vs declaratividad)"
+description: |
+  Qué es una expresión lambda y cuándo conviene frente a la composición y la aplicación parcial,
+  para qué sirve `where`, por qué toda función de Haskell está currificada y en qué se distinguen
+  la expresividad y la declaratividad. En el final aparece como «usar aplicación parcial y
+  expresiones lambda de forma conveniente» o como verdadero o falso sobre una solución dada.
+modules: "Módulo 6"
+frequency: "Media"
+frequency_note: "En 2023-2025, como la elección entre lambda y aplicación parcial (07/12/2024) y como una lista de requisitos que hay que aplicarle a un valor (18/10/2024, 21/12/2024). where y la currificación no se preguntan solos: sostienen la aplicación parcial."
+theory: |
+  ## La idea
+
+  Una **expresión lambda** es una función sin nombre, escrita justo donde se usa. El nombre viene
+  del cálculo lambda de Alonzo Church, el modelo teórico sobre el que se construyó Haskell (de ahí
+  la λ que identifica al paradigma). En Haskell, la contrabarra `\` hace de λ: después van los
+  parámetros separados por espacios, una flecha `->` y el cuerpo.
+
+  ```haskell
+  \numero -> numero * 3
+  \base altura -> base * altura / 2
+  ```
+
+  Se aplican como cualquier otra función:
+
+  ```
+  > (\numero -> numero * 3) 7
+  21
+  > (\base altura -> base * altura / 2) 4 5
+  10.0
+  ```
+
+  Una lambda es un valor como cualquier otro: se puede pasar a `filter`, `map` o `foldl`, guardar
+  en una lista o devolver como resultado. Lo único que le falta es el nombre, y eso tiene dos
+  consecuencias: solo existe ahí donde está escrita (no se puede reutilizar ni probar por
+  separado) y no le cuenta al lector qué idea representa. Por eso, a igual comportamiento, una
+  función con nombre es más expresiva que una lambda.
+
+  ## ¿Lambda, o composición y aplicación parcial?
+
+  El criterio de la cursada es claro: **si alcanza con composición y aplicación parcial, se
+  prefiere eso**. Es más corto y muestra que entendés las herramientas del paradigma.
+
+  ```haskell
+  filter (\pelicula -> duracion pelicula > 120) peliculas    -- funciona, pero...
+  filter ((> 120) . duracion) peliculas                      -- ...se prefiere esta
+
+  map (\precio -> precio * 2) precios                 -- es map (* 2) precios
+  filter (\pelicula -> esLarga pelicula) peliculas    -- es filter esLarga peliculas
+  ```
+
+  El último caso es un error clásico: una lambda que recibe algo y se lo pasa, sin más, a una
+  función que ya existe. Esa lambda sobra.
+
+  Hay situaciones en las que la lambda se gana su lugar:
+
+  - **Una condición compuesta** sobre el mismo valor, que no sale con una sola sección:
+
+    ```haskell
+    filter ((\minutos -> minutos < 80 || minutos > 180) . duracion) peliculas
+    ```
+
+  - **Fijar un argumento que no es el primero.** Con
+    `superaPresupuesto :: Pelicula -> Int -> Bool`, la aplicación parcial fija la película. Para
+    fijar el monto, `\pelicula -> superaPresupuesto pelicula 1000000` lo dice sin vueltas: es la
+    alternativa a `flip` y a la sección con comillas invertidas (temas de orden superior y de
+    composición); el apunte la muestra como otra opción, al lado de `flip`.
+
+  - **Desarmar una tupla** con un patrón, en lugar de encadenar `fst` y `snd`:
+
+    ```haskell
+    map (\(titulo, anio) -> titulo ++ " (" ++ show anio ++ ")") estrenos
+    ```
+
+  - **Aplicarle un mismo valor a una lista de funciones** (criterios, requisitos):
+    `\criterio -> criterio pelicula`, o su forma corta, la sección `($ pelicula)` que vimos en
+    orden superior.
+
+  Detrás de todo esto hay un criterio de diseño, que la cátedra llama las **consecuencias de las
+  lambdas**: si ese pedacito de lógica tiene un nombre claro en el dominio («es apta para todo
+  público», «está en cartel»), lo natural es definirlo como una función con ese nombre. Metido en
+  una lambda, se pierde una abstracción que podría usarse en otro lado. Si no aparece un nombre
+  claro, probablemente no sea un concepto que valga la pena separar, y la lambda está bien.
+
+  ## Lambdas con fold: el adapter
+
+  `foldl` y `foldr` combinan los elementos de una lista, de a uno, con un acumulado. Si los
+  elementos son compras y se quiere el total, `(+)` no sirve tal cual: suma dos números, no un
+  número con una compra. La lambda hace de **adapter** entre las dos cosas:
+
+  ```haskell
+  totalGastado compras = foldl (\total compra -> total + importe compra) 0 compras
+  totalGastado compras = foldr (\compra total -> importe compra + total) 0 compras
+  totalGastado compras = foldr ((+) . importe) 0 compras
+  ```
+
+  El orden de los parámetros de la lambda lo pone el fold: en `foldl` viene primero el acumulado
+  y después el elemento; en `foldr`, al revés. Si los cruzás y el acumulado es de otro tipo que
+  los elementos (un número contra una compra), no tipa.
+
+  Para un total, de todos modos, `sum (map importe compras)` es más declarativo: no hace falta
+  decir cómo se acumula. El fold con lambda tiene sentido cuando no hay una función que ya haga
+  el trabajo, como quedarse con la compra más cara:
+
+  ```haskell
+  laMasCara compras = foldl1 (\una otra -> if importe otra > importe una then otra else una) compras
+  ```
+
+  Cuando la lambda del fold se alarga (un `if`, dos o tres condiciones), un `where` (la sección
+  que sigue) le pone nombre sin sacarla de la función, y con guardas se lee mejor:
+
+  ```haskell
+  laMasCara compras = foldl1 laMasCaraEntre compras
+    where laMasCaraEntre una otra
+            | importe otra > importe una = otra
+            | otherwise                  = una
+  ```
+
+  Son la misma función: el fold no distingue una lambda de una función con nombre, solo le pide
+  que reciba el acumulado y el elemento, en ese orden.
+
+  ## where: nombres locales
+
+  `where` define nombres que valen **solo dentro de una definición**: una expresión que se repite
+  o una función auxiliar que no le interesa a nadie más.
+
+  ```haskell
+  precioFinal producto
+    | conIva > 10000 = conIva * 0.9
+    | otherwise      = conIva
+    where conIva = precio producto * 1.21
+  ```
+
+  Sin el `where`, `precio producto * 1.21` aparecería tres veces. Dos cosas que conviene saber:
+
+  - El nombre se ve en **todas las guardas** de la ecuación, pero no desde otras funciones.
+  - Una función definida en el `where` **ve los parámetros** de la que la contiene, sin
+    recibirlos:
+
+    ```haskell
+    aprobados notaMinima alumnos = filter aprobo alumnos
+      where aprobo alumno = nota alumno >= notaMinima
+    ```
+
+    Definida afuera, `aprobo` necesitaría `notaMinima` como parámetro, y habría que aplicarla
+    parcialmente para pasársela a `filter`.
+
+  Una guía para decidir:
+
+  | Si la lógica... | conviene |
+  | --- | --- |
+  | sale con composición y aplicación parcial | composición y aplicación parcial |
+  | es una idea del dominio que se usa en más de un lugar | una función con nombre, definida afuera |
+  | tiene un nombre claro pero solo sirve dentro de una función | `where` |
+  | es corta, se usa una vez y no tiene un nombre natural | una lambda |
+
+  ## Currificación
+
+  ¿Cuántos parámetros recibe `(*)`? Parecen dos, pero en Haskell **toda función recibe un solo
+  parámetro**. Una función «de dos parámetros» recibe el primero y **devuelve otra función**, que
+  espera el segundo. Por eso la flecha asocia a derecha, y estos dos tipos, y estas dos lambdas,
+  son lo mismo:
+
+  ```haskell
+  (*) :: Num a => a -> a -> a
+  (*) :: Num a => a -> (a -> a)
+
+  \x y -> x * y
+  \x -> (\y -> x * y)
+  ```
+
+  Esto es lo que hace posible la **aplicación parcial**: `(2 *)`, `take 3` o `map length` no son
+  casos especiales, son funciones que recibieron su primer argumento y devuelven la función que
+  falta. `map :: (a -> b) -> [a] -> [b]` también se lee `(a -> b) -> ([a] -> [b])`: le das una
+  función y te devuelve una función sobre listas. Las secciones con el valor a la derecha, como
+  `(* 2)`, `(/ 2)` o `($ 10)`, fijan en cambio el **segundo** argumento, como haría un `flip`:
+  `(/ 2) 10` es `5.0`, y `(2 /) 10` es `0.2`.
+
+  Una función que recibe sus argumentos de a uno está **currificada** (por Haskell Curry, el
+  lógico que también le dio nombre al lenguaje). La alternativa es recibirlos todos juntos en una
+  tupla, como en C o en Pascal:
+
+  ```haskell
+  areaTupla :: (Float, Float) -> Float
+  areaTupla (base, altura) = base * altura
+
+  area :: Float -> Float -> Float
+  area base altura = base * altura
+  ```
+
+  `area 10` es una función que espera la altura. `areaTupla 10` no tipa: espera una tupla, y `10`
+  no lo es. **Una función sin currificar no se puede aplicar parcialmente**, y por eso en la
+  materia se definen currificadas. `curry` y `uncurry` pasan de una forma a la otra:
+
+  ```
+  > curry areaTupla 10 4
+  40.0
+  > uncurry area (10, 4)
+  40.0
+  ```
+
+  ## Expresividad y declaratividad
+
+  Son dos criterios con los que el final pide evaluar una solución, y **no son lo mismo**:
+
+  - **Declaratividad**: cuánto detalle del **cómo** (el algoritmo) queda a la vista. Una solución
+    es más declarativa cuanto más se concentra en **qué** se quiere y más delega el recorrido. Es
+    relativa: se compara una solución con otra. El ejemplo de la cátedra es filtrar los
+    palíndromos de una lista de palabras: con `filter` es más declarativo que con recursión
+    (donde hay que pensar el caso base y separar cabeza y cola), y la recursión es más
+    declarativa que un ciclo con índices, contadores y una lista resultado que se va llenando.
+  - **Expresividad**: qué tan fácil es entender la **intención** al leer el código. Depende de los
+    nombres (de funciones, parámetros y tipos) y de que las abstracciones correspondan a ideas del
+    dominio.
+
+  Como miden cosas distintas, se puede mover una sin tocar la otra. En el módulo 2, con las
+  personas modeladas como tuplas `(nombre, edad)`, la cátedra define `edad = snd`. Es un
+  sinónimo: no cambia nada del algoritmo, así que la declaratividad queda igual, pero
+  `edad persona` dice lo que `snd persona` no dice, y la solución gana expresividad. Al revés,
+  los tres pasos de los palíndromos (el ciclo con índices, la recursión, `filter`) cambian
+  cuánto del recorrido queda a la vista, aunque en los tres la condición es la misma función,
+  `palindromo`, con el mismo nombre. Lo ideal es tener las dos, y las herramientas de este tema
+  ayudan: nombrar las ideas del dominio con funciones o con `where`, y dejarles el recorrido a
+  las funciones de orden superior.
+
+  ## Errores comunes
+
+  - **Envolver una función que ya existe**: `filter (\x -> esLarga x)` es `filter esLarga`.
+  - **Usar una lambda donde alcanza una sección o una composición**: `map (\x -> x * 2)` es
+    `map (* 2)`, y `filter (\p -> duracion p > 120)` es `filter ((> 120) . duracion)`.
+  - **Esconder en una lambda una idea con nombre del dominio**, y después repetirla en otro lado.
+  - **Cruzar los parámetros de la lambda de un fold**: en `foldl` es
+    `\acumulado elemento -> ...`; en `foldr`, `\elemento acumulado -> ...`.
+  - **Definir funciones que reciben una tupla** y después querer aplicarlas parcialmente.
+  - **Querer usar desde otra función algo definido en un `where`**: es local a esa definición.
+  - **Fundir expresividad y declaratividad**: «se entiende mejor» habla de expresividad;
+    «muestra menos del recorrido», de declaratividad.
+  - **Medir cualquiera de las dos por la cantidad de líneas**: una línea con nombres crípticos no
+    es expresiva, y la declaratividad se mide en cuánto del algoritmo queda a la vista, no en
+    cuánto se escribe.
+
+  ## Cómo lo pregunta el final
+
+  Lambdas y currificación aparecen con frecuencia media, casi siempre en la parte de funcional y
+  mezcladas con orden superior:
+
+  - **Elegir entre aplicación parcial y lambda, y justificarlo**: 07/12/2024 (Funcional 1b) pedía
+    `preferidosDelComite` (los videojuegos que aceptan todos los jugadores de un comité) y
+    agregaba: «Usar aplicación parcial y expresiones lambda de forma conveniente, indicando por
+    qué se elige una sobre otra en cada caso». La justificación esperada es la de este tema:
+    composición y aplicación parcial cuando alcanzan, lambda cuando no hay una forma natural sin
+    ella.
+  - **Una lista de funciones aplicada a un valor**: 18/10/2024 A2 (los productos que elegiría una
+    persona: los que cumplen todos sus requisitos) y 21/12/2024 B3, con la misma estructura pero
+    con alimentos que se eligen si cumplen al menos un requisito. Esta última es el Final de este
+    tema: además de si la solución funciona, pregunta si es poco declarativa y si es poco
+    expresiva. (Su ítem d, sobre una lista infinita
+    de alimentos, es del tema de evaluación diferida.)
+  - **Reescribir con lambdas y con composición**: 24/05/2016 (punto 2c) daba `f h m p lista`,
+    con guardas, `elem`, `filter` y `fst`, y pedía «Reescribir la función de dos formas:
+    utilizando expresiones lambda y mediante composición de funciones».
+  - **¿Son equivalentes?**: 27/02/2016 A1 daba cuatro versiones de una función: `on (++) (take 2)`,
+    la misma con los parámetros `x y` explícitos, como lambda (`\x y -> on (++) (take 2) x y`) y
+    `on (++) . (take 2)`. Las tres primeras son la misma función: por la currificación, escribir
+    los últimos parámetros, omitirlos o ponerlos en una lambda no cambia nada. La cuarta no tipa:
+    aplicada a `x`, es `on (++) (take 2 x)`, y le pasa a `on` una lista donde espera una función.
+  - **Consultas sin definir funciones nuevas**: 30/07/2016 A1, con alumnos como ternas
+    `(nombre, nota1, nota2)`, pedía resolver consultas con las funciones dadas, sin definir
+    ninguna. La única forma de decir «la nota del segundo parcial» ahí es una lambda que desarma
+    la terna: `\(_, _, segunda) -> segunda`.
+
+  `where` y la currificación casi nunca se preguntan solos: aparecen al justificar una aplicación
+  parcial (por ejemplo, por qué `take 2` se puede pasar a `map`) o al ordenar una solución. Y en un
+  verdadero o falso sobre expresividad o declaratividad, señalá el código concreto: el nombre que
+  no comunica, o la recursión que expone el recorrido.
+exercises:
+  - name: Expresividad y declaratividad
+    level: facil
+    legacy: [4212]
+    description: |
+      Estas dos funciones calculan lo mismo: cuánto gastaron, en total, los clientes mayores de
+      edad de una lista de pares `(edad, gasto)`.
+
+      ```haskell
+      -- Versión 1
+      f xs = sum (map snd (filter ((>= 18) . fst) xs))
+
+      -- Versión 2
+      gastoDeLosMayores [] = 0
+      gastoDeLosMayores ((edad, gasto) : clientes)
+        | edad >= 18 = gasto + gastoDeLosMayores clientes
+        | otherwise  = gastoDeLosMayores clientes
+      ```
+
+      ¿Cuál de estas afirmaciones es correcta?
+    choices:
+      - "La versión 1 es más declarativa y la 2 es más expresiva: son criterios distintos, y una solución puede ganar en uno y perder en el otro."
+      - option: "La versión 1 es más declarativa y, por eso, también más expresiva: lo declarativo siempre se entiende mejor."
+        why: |
+          Como los dos criterios se usan para elogiar código, es fácil fundirlos en uno. Pero miden
+          cosas distintas. La versión 1 es más declarativa, porque delega el recorrido en
+          `filter`, `map` y `sum`; y aun así, con `f`, `xs`, `fst` y `snd`, no dice qué calcula:
+          para saber que suma gastos de mayores hay que descifrarla. La versión 2 lo dice con sus
+          nombres (`gastoDeLosMayores`, `edad`, `gasto`).
+      - option: "La versión 2 es más declarativa, porque al leerla se entiende mejor qué calcula."
+        why: |
+          Lo que describe, que se entienda mejor la intención, es la **expresividad**, y en eso la
+          versión 2 sí gana. La declaratividad mide otra cosa: cuánto del *cómo* queda a la
+          vista. La versión 2 muestra el algoritmo entero (el caso base, el caso recursivo, cuándo
+          se suma y cuándo se sigue de largo); la 1 se lo deja a `filter`, `map` y `sum`. Por eso
+          la 1 es más declarativa.
+      - option: "La versión 1 es más expresiva, porque resuelve lo mismo en una sola línea."
+        why: |
+          Un código corto se lee rápido, y por eso parece más claro. Pero la expresividad no se
+          mide en líneas, sino en qué tan fácil es entender la intención: una línea con nombres
+          como `f`, `xs`, `fst` y `snd` obliga a descifrar qué se calcula, y cinco líneas con
+          nombres del dominio no. Lo que sí le da la brevedad a la versión 1 (porque delega el
+          recorrido) es declaratividad.
+      - option: "Las dos son igual de declarativas: en el paradigma funcional todo el código es declarativo."
+        why: |
+          El funcional es un paradigma declarativo, pero la declaratividad es **relativa**: se
+          compara una solución con otra. Dentro de Haskell hay soluciones con más y con menos
+          detalle del cómo, y la recursión explícita expone el recorrido que `filter`, `map` y
+          `sum` esconden. La cátedra lo ordena así: el orden superior es más declarativo que la
+          recursión, y la recursión, más que un ciclo imperativo con índices.
+    answer: "La versión 1 es más declarativa y la 2 es más expresiva: son criterios distintos, y una solución puede ganar en uno y perder en el otro."
+    explanation: |
+      - La **declaratividad** mide cuánto detalle del algoritmo (el *cómo*) queda a la vista. La
+        versión 1 delega el recorrido en funciones de orden superior; la 2 lo escribe a mano, con
+        caso base y caso recursivo.
+      - La **expresividad** mide qué tan fácil es entender la intención al leer: nombres de
+        funciones, de parámetros y de tipos que digan algo del dominio. `f`, `xs`, `fst` y `snd`
+        no dicen nada; `gastoDeLosMayores`, `edad` y `gasto`, sí.
+
+      No hace falta elegir entre las dos. Con nombres locales en un `where`, la misma solución
+      queda declarativa **y** expresiva:
+
+      ```haskell
+      gastoDeLosMayores :: [(Int, Float)] -> Float
+      gastoDeLosMayores clientes = sum (map gasto (filter esMayor clientes))
+        where
+          esMayor (edad, _) = edad >= 18
+          gasto (_, unGasto) = unGasto
+      ```
+
+      Con un `data Cliente` con los campos `edad` y `gasto` sería todavía mejor: no habría que
+      desarmar pares. En el final, estos dos criterios aparecen como verdadero o falso sobre una
+      solución dada («la solución es poco declarativa», «la solución es poco expresiva»), y la
+      trampa es responder uno
+      con los argumentos del otro.
+  - name: "Productora de cine: lambdas, where y uncurry"
+    level: parcial
+    description: |
+      Una productora de cine lleva sus películas con el título, la duración (en minutos), el
+      presupuesto y la recaudación (los dos, en millones de pesos). El código ya cargado tiene
+      `ganancia` (recaudación menos presupuesto) y `minutosOcupados`. Definí:
+
+      1. `fueraDeRango minimo maximo peliculas`: las películas cuya **ganancia** quedó fuera del
+         rango esperado, es decir, es menor que `minimo` o mayor que `maximo`. Las que ganaron
+         justo el mínimo o el máximo están dentro del rango.
+      2. `resultado pelicula`: `"Taquillazo"` si recaudó **al menos el triple** de su presupuesto,
+         `"Recuperada"` si recaudó al menos su presupuesto (pero menos del triple) y `"Fracaso"`
+         si recaudó menos que su presupuesto.
+      3. `fondoRestante fondo peliculas`: la productora tiene un fondo para financiar proyectos y
+         recorre la lista **en orden**. Si el presupuesto de una película entra en lo que le queda,
+         la financia y lo descuenta; si no entra, la saltea y sigue con la siguiente. Devolvé
+         cuánto le queda al final.
+      4. `minutosDeSala programacion`: cuántos minutos se ocupa la sala con una programación, que
+         es una lista de pares `(pelicula, funciones)`. Lo que ocupa cada película lo calcula
+         `minutosOcupados` (ya cargada), que recibe la película y la cantidad de funciones por
+         separado.
+
+      Es la práctica de este tema: buscá dónde conviene una lambda, dónde un `where` y dónde
+      alcanza con composición y aplicación parcial.
+    extra: |
+      data Pelicula = Pelicula {
+        titulo :: String,
+        duracion :: Int,
+        presupuesto :: Int,
+        recaudacion :: Int
+      } deriving (Show, Eq)
+
+      ganancia :: Pelicula -> Int
+      ganancia pelicula = recaudacion pelicula - presupuesto pelicula
+
+      -- Cada función ocupa la sala lo que dura la película, más 20 minutos de limpieza.
+      minutosOcupados :: Pelicula -> Int -> Int
+      minutosOcupados pelicula funciones = (duracion pelicula + 20) * funciones
+
+      vientoSur = Pelicula "Viento sur" 95 40 30
+      laEstancia = Pelicula "La estancia" 150 100 450
+      trenNocturno = Pelicula "Tren nocturno" 110 60 80
+      matecito = Pelicula "Matecito" 75 10 10
+      pampa = Pelicula "Pampa infinita" 200 80 50
+
+      cartelera = [vientoSur, laEstancia, trenNocturno, matecito, pampa]
+    initial: |
+      -- Definí las cuatro funciones (con su firma, si querés).
+
+      fueraDeRango = undefined
+
+      resultado = undefined
+
+      fondoRestante = undefined
+
+      minutosDeSala = undefined
+    test: |
+      describe "fueraDeRango" $ do
+        it "deja las que ganaron menos que el mínimo o más que el máximo" $
+          fueraDeRango 0 300 cartelera `shouldBe` [vientoSur, laEstancia, pampa]
+        it "mira la ganancia (recaudación menos presupuesto), no la recaudación" $
+          fueraDeRango 15 400 cartelera `shouldBe` [vientoSur, matecito, pampa]
+        it "las que ganaron justo el mínimo o el máximo están dentro del rango" $
+          fueraDeRango (-10) 350 cartelera `shouldBe` [pampa]
+        it "si todas están dentro del rango, no devuelve ninguna" $
+          fueraDeRango (-100) 1000 cartelera `shouldBe` []
+      describe "resultado" $ do
+        it "La estancia recaudó más del triple de su presupuesto" $
+          resultado laEstancia `shouldBe` "Taquillazo"
+        it "Tren nocturno recaudó más que su presupuesto, pero menos del triple" $
+          resultado trenNocturno `shouldBe` "Recuperada"
+        it "Viento sur recaudó menos que su presupuesto" $
+          resultado vientoSur `shouldBe` "Fracaso"
+        it "recaudar justo el presupuesto alcanza para recuperarla" $
+          resultado matecito `shouldBe` "Recuperada"
+        it "recaudar justo el triple ya es un taquillazo" $
+          resultado (Pelicula "Triple" 90 20 60) `shouldBe` "Taquillazo"
+        it "cada película se compara con su propio presupuesto" $
+          map resultado cartelera `shouldBe` ["Fracaso", "Taquillazo", "Recuperada", "Recuperada", "Fracaso"]
+      describe "fondoRestante" $ do
+        it "financia las películas y descuenta sus presupuestos" $
+          fondoRestante 200 [trenNocturno, vientoSur, matecito] `shouldBe` 90
+        it "saltea la que no le alcanza y sigue con las siguientes" $
+          fondoRestante 110 [vientoSur, laEstancia, matecito] `shouldBe` 60
+        it "recorre la lista en orden, de la primera a la última" $
+          fondoRestante 110 [laEstancia, vientoSur, matecito] `shouldBe` 0
+        it "si el presupuesto es justo lo que queda, la financia" $
+          fondoRestante 100 [trenNocturno, vientoSur] `shouldBe` 0
+        it "si no le alcanza para ninguna, el fondo queda igual" $
+          fondoRestante 5 cartelera `shouldBe` 5
+        it "sin películas, el fondo queda igual" $
+          fondoRestante 50 [] `shouldBe` 50
+      describe "minutosDeSala" $ do
+        it "suma los minutos que ocupa cada película de la programación" $
+          minutosDeSala [(laEstancia, 2), (matecito, 3)] `shouldBe` 625
+        it "cuenta las funciones de cada película y la limpieza de cada función" $
+          minutosDeSala [(vientoSur, 1), (vientoSur, 2)] `shouldBe` 345
+        it "sin funciones programadas, la sala no se ocupa" $
+          minutosDeSala [] `shouldBe` 0
+    solution: |
+      fueraDeRango :: Int -> Int -> [Pelicula] -> [Pelicula]
+      fueraDeRango minimo maximo = filter ((\monto -> monto < minimo || monto > maximo) . ganancia)
+
+      resultado :: Pelicula -> String
+      resultado pelicula
+        | recaudoVeces 3 = "Taquillazo"
+        | recaudoVeces 1 = "Recuperada"
+        | otherwise      = "Fracaso"
+        where recaudoVeces veces = recaudacion pelicula >= veces * presupuesto pelicula
+
+      fondoRestante :: Int -> [Pelicula] -> Int
+      fondoRestante fondo peliculas = foldl (\queda pelicula -> if presupuesto pelicula <= queda then queda - presupuesto pelicula else queda) fondo peliculas
+
+      minutosDeSala :: [(Pelicula, Int)] -> Int
+      minutosDeSala = sum . map (uncurry minutosOcupados)
+    explanation: |
+      **`fueraDeRango`: una lambda para la condición compuesta.** «Menor que el mínimo o mayor que
+      el máximo» no sale con una sola sección como `(< minimo)`, y tampoco es una idea con un
+      nombre propio del dominio: es el caso típico de la lambda, compuesta con `ganancia`. Un
+      `where` también queda bien:
+
+      ```haskell
+      fueraDeRango minimo maximo = filter (estaFuera . ganancia)
+        where estaFuera monto = monto < minimo || monto > maximo
+      ```
+
+      La lambda y el `where` ven `minimo` y `maximo` sin recibirlos. Los errores que atrapan las
+      pruebas: mirar la recaudación en lugar de la ganancia, usar `<=` y `>=` (las del borde pasan
+      a contar como fuera de rango) y escribir la condición al revés, con `&&`, que devuelve las
+      de adentro.
+
+      **`resultado`: guardas y un `where`.** Las dos primeras guardas hacen la misma cuenta con
+      otro número: el `where` le pone nombre una sola vez, y como ve el parámetro `pelicula`, solo
+      recibe las veces. Otra versión que pasa las pruebas nombra el cociente:
+
+      ```haskell
+      resultado pelicula
+        | veces >= 3 = "Taquillazo"
+        | veces >= 1 = "Recuperada"
+        | otherwise  = "Fracaso"
+        where veces = recaudacion pelicula `div` presupuesto pelicula
+      ```
+
+      Las guardas se prueban en orden, así que la segunda ya sabe que no fue un taquillazo. Los
+      bordes: «al menos» es `>=` (Matecito recaudó justo su presupuesto, y la película de la
+      prueba, justo el triple). Si mirás la **ganancia** en lugar de la recaudación, la cuenta
+      cambia: «recaudó al menos su presupuesto» es `ganancia pelicula >= 0`. Con `> 0`, Matecito
+      (ganancia 0) pasa a ser un fracaso, y con `ganancia pelicula >= presupuesto pelicula` se le
+      estaría pidiendo recaudar el doble.
+
+      **`fondoRestante`: una lambda como adapter de `foldl`.** Lo que se acumula es un número (lo
+      que queda del fondo) y los elementos son películas, así que ni `(-)` ni ninguna función
+      del Prelude sirven tal cual. La lambda recibe lo acumulado y la película, **en ese orden**,
+      que es el que impone `foldl`. Si `queda` y `pelicula` se cruzan, no tipa: se estaría
+      pidiendo el presupuesto de un número. Si la lambda te parece larga, un `where` con guardas
+      es igual de válido:
+
+      ```haskell
+      fondoRestante fondo = foldl financiar fondo
+        where financiar queda pelicula
+                | presupuesto pelicula <= queda = queda - presupuesto pelicula
+                | otherwise                     = queda
+      ```
+
+      Lo que atrapan las pruebas: con `foldr` la lista se recorre desde la última película (con
+      110 y la lista de La estancia, Viento sur y Matecito queda 60 en lugar de 0); con `<`, la
+      película cuyo presupuesto es justo lo que queda no se financia; cortar en la primera que no
+      entra, en lugar de saltearla, deja sin financiar a las siguientes; y restar siempre, sin
+      saltear, puede dejar el fondo en negativo. Acá el fold sí se gana su lugar: lo que se descuenta en cada paso depende
+      de lo acumulado, y no hay un `sum` ni un `filter` que lo resuelvan solos.
+
+      **`minutosDeSala`: los datos vienen en pares y la función está currificada.**
+      `minutosOcupados` recibe la película y las funciones de a uno, pero cada elemento de la
+      programación es un par. `uncurry minutosOcupados` es la misma función, pero recibe el par.
+      La alternativa con una lambda que desarma la tupla es igual de válida:
+
+      ```haskell
+      minutosDeSala programacion = sum (map (\(pelicula, funciones) -> minutosOcupados pelicula funciones) programacion)
+      ```
+
+      Calcular `duracion pelicula * funciones` a mano, en lugar de usar `minutosOcupados`, se
+      olvida de la limpieza y falla.
+  - name: "Alimentos: ¿funciona, es declarativa, es expresiva?"
+    level: final
+    source: "Final 21/12/2024 · B3a-c"
+    description: |
+      *(Final 21/12/2024, B3a-c)*
+
+      Queremos estudiar cómo elige alimentos la gente. Contamos con:
+
+      ```haskell
+      data Alimento = Comida {
+        nombre :: [Char],
+        calorias :: Float,
+        nutrientes :: [String]
+      }
+
+      esBajoEnCalorias :: Alimento -> Bool
+      esBajoEnCalorias comida = calorias comida < 100
+
+      tieneProteinas :: Alimento -> Bool
+      tieneProteinas = elem "proteinas" . nutrientes
+
+      ana = [esBajoEnCalorias, tieneProteinas]
+      ```
+
+      Y con una función que establece, dada una lista de alimentos, cuáles elegiría una persona
+      según sus requisitos (por ejemplo, `ana`), sabiendo que elige un alimento si cumple **al
+      menos uno**:
+
+      ```haskell
+      alimentosElegidos :: [Alimento -> Bool] -> [Alimento] -> [Alimento]
+      alimentosElegidos requisitos alimentos = filter (f requisitos) alimentos
+
+      f :: [Alimento -> Bool] -> Alimento -> Bool
+      f requisitos alimento = any (\requisito -> requisito alimento) requisitos
+      ```
+
+      El final pedía responder verdadero o falso, justificar y corregir la implementación si
+      hacía falta: **a)** la solución funciona correctamente; **b)** la solución es poco
+      declarativa; **c)** la solución es poco expresiva.
+
+      Marcá **todas** las afirmaciones correctas.
+    choices:
+      - option: "a) Verdadero: f requisitos es, por aplicación parcial, una función Alimento -> Bool que da True si el alimento cumple al menos un requisito, y filter se queda con esos alimentos."
+        why: |
+          Hay que marcarla. `f` está currificada: su tipo también se lee
+          `[Alimento -> Bool] -> (Alimento -> Bool)`. Aplicada a los requisitos, devuelve el
+          criterio que necesita `filter`. Adentro, `any` le aplica el alimento a cada requisito y
+          da `True` si alguno se cumple, que es lo que pide el enunciado. Con `ana`, una lechuga
+          (15 calorías, sin proteínas) se elige, un huevo (155 calorías, con proteínas) también, y
+          una torta (400 calorías, sin proteínas) no.
+      - option: "a) Falso: filter (f requisitos) no tipa, porque f recibe dos parámetros y ahí recibe uno solo."
+        why: |
+          Sale de pensar `f` como una función de C o de Pascal, que necesita todos sus argumentos
+          juntos. En Haskell las funciones están currificadas: `f` recibe los requisitos y
+          devuelve una función que espera el alimento. `f requisitos :: Alimento -> Bool` es
+          exactamente el criterio que `filter` necesita. No es un error: es aplicación parcial.
+      - option: "b) Verdadero: es poco declarativa porque usa una lambda; con composición y aplicación parcial sería declarativa."
+        why: |
+          La cátedra prefiere composición y aplicación parcial cuando alcanzan, pero por concisión
+          y por estilo: una lambda no agrega pasos del algoritmo. La declaratividad mide cuánto
+          del *cómo* queda a la vista, y acá no hay recursión, ni caso base, ni recorrido a mano:
+          recorren `filter` y `any`. Cambiar la lambda por `($ alimento)` no muestra ni esconde
+          nada del recorrido.
+      - option: "b) Falso: el recorrido de las dos listas lo hacen filter y any (orden superior); el código dice qué alimentos se eligen, no cómo recorrerlos."
+        why: |
+          Hay que marcarla. `filter` recorre los alimentos y `any` recorre los requisitos: la
+          solución no dice en qué orden ni cómo, solo qué se quiere. Una versión menos
+          declarativa sería una recursión sobre los alimentos con otra sobre los requisitos, con
+          sus casos base, sus casos recursivos y un `||` a mano.
+      - option: "c) Verdadero: el nombre f no dice nada. Quien lee filter (f requisitos) alimentos tiene que ir a buscar la definición para saber qué se filtra; se corrige con un nombre como cumpleAlgunRequisito."
+        why: |
+          Hay que marcarla. La expresividad depende de que los nombres comuniquen la intención, y
+          `f` es el nombre menos expresivo posible. En `alimentosElegidos`, que es donde se usa,
+          `filter (f requisitos)` no dice cuál es el criterio. La corrección más directa es
+          renombrarla: `cumpleAlgunRequisito requisitos` se lee como lo que hace.
+      - option: "c) Falso: es expresiva, porque los parámetros se llaman requisitos, alimento y requisito."
+        why: |
+          Los buenos nombres de los parámetros ayudan a leer `f` por dentro, y por eso tienta
+          decir que la solución se entiende. Pero el nombre que más importa es el de la función,
+          porque es lo que se lee donde se usa: `filter (f requisitos) alimentos` obliga a ir a
+          buscar `f` para saber qué se filtra. Unos parámetros claros no compensan una función
+          que se llama `f`.
+      - option: "La lambda \\requisito -> requisito alimento se puede reemplazar por ($ alimento), y la función hace exactamente lo mismo."
+        why: |
+          Hay que marcarla. `($ alimento)` es una sección del operador `$` con el argumento de la
+          derecha fijo: equivale a `\requisito -> requisito $ alimento`, es decir, a
+          `\requisito -> requisito alimento`. Es más corta y es la forma que prefiere la cátedra,
+          pero es una mejora de estilo: no cambia qué hace la solución, ni lo que se responde en
+          a) y en b), ni arregla el nombre `f`.
+      - option: "Para corregir c), lo que corresponde es eliminar f y escribir su lógica como una lambda dentro del filter: una auxiliar que se usa una sola vez no debería tener nombre."
+        why: |
+          Meter la lógica en una lambda dentro del `filter`
+          (`filter (\alimento -> any ($ alimento) requisitos) alimentos`) saca el nombre `f` y da
+          el mismo resultado: es una corrección posible. Lo que no se sostiene es que sea *la* que
+          corresponde, ni la regla que da la opción, porque el criterio de la cátedra es al revés.
+          Que una auxiliar se use una sola vez no dice nada: lo que importa es si esa lógica tiene
+          un nombre claro. «Cumple algún requisito» lo tiene, así que conviene nombrarla (en un
+          `where`, si solo sirve ahí). La lambda queda para la lógica que no tiene un nombre
+          natural.
+      - option: "Con where no se puede mejorar: la auxiliar definida en el where tendría que recibir los requisitos como parámetro, igual que f."
+        why: |
+          Una función definida en un `where` ve los parámetros de la definición que la contiene.
+          Esta versión usa `requisitos` sin recibirlo, y es una corrección válida:
+
+          ```haskell
+          alimentosElegidos requisitos = filter cumpleAlguno
+            where cumpleAlguno alimento = any ($ alimento) requisitos
+          ```
+
+          Si la idea solo se usa ahí, el `where` es una buena opción; si sirve en otros lados,
+          una función afuera con un buen nombre.
+    answers:
+      - "a) Verdadero: f requisitos es, por aplicación parcial, una función Alimento -> Bool que da True si el alimento cumple al menos un requisito, y filter se queda con esos alimentos."
+      - "b) Falso: el recorrido de las dos listas lo hacen filter y any (orden superior); el código dice qué alimentos se eligen, no cómo recorrerlos."
+      - "c) Verdadero: el nombre f no dice nada. Quien lee filter (f requisitos) alimentos tiene que ir a buscar la definición para saber qué se filtra; se corrige con un nombre como cumpleAlgunRequisito."
+      - "La lambda \\requisito -> requisito alimento se puede reemplazar por ($ alimento), y la función hace exactamente lo mismo."
+    explanation: |
+      **a) Verdadero.** `f` está currificada, así que `f requisitos` es una función
+      `Alimento -> Bool`: el criterio de `filter`. `any` le aplica el alimento a cada requisito y
+      responde si alguno se cumple, que es lo que pide el enunciado («al menos uno»).
+
+      **b) Falso.** No hay ningún detalle del recorrido a la vista: `filter` recorre los alimentos y
+      `any`, los requisitos. Que haya una lambda no la vuelve menos declarativa.
+
+      **c) Verdadero.** El nombre `f` no comunica nada. Como la consigna pide corregir lo que haga
+      falta, la respuesta completa incluye el nombre nuevo (y, ya que estamos, `($ alimento)` en
+      lugar de la lambda):
+
+      ```haskell
+      alimentosElegidos :: [Alimento -> Bool] -> [Alimento] -> [Alimento]
+      alimentosElegidos requisitos = filter (cumpleAlgunRequisito requisitos)
+
+      cumpleAlgunRequisito :: [Alimento -> Bool] -> Alimento -> Bool
+      cumpleAlgunRequisito requisitos alimento = any ($ alimento) requisitos
+      ```
+
+      La resolución que circula de este final acierta los tres veredictos, pero justifica b)
+      diciendo que el orden superior «minimiza el código» (la declaratividad no se mide en líneas,
+      sino en cuánto del algoritmo queda a la vista) y en c) dice que habría que cambiar el nombre
+      sin proponer uno, cuando la consigna pedía corregir la implementación. La consigna seguía con un ítem d), sobre una lista
+      infinita de alimentos, que es del tema de evaluación diferida.

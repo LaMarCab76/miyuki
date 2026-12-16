@@ -1,0 +1,732 @@
+id: 78
+chapter: 3
+paradigm: objetos
+name: "Testeo unitario avanzado"
+description: |
+  Cómo organizar tests que crecen (variables del describe, `initialize`, métodos auxiliares y el
+  orden en que corre cada test), cómo probar que algo falla y falla bien, qué casos elegir (clases
+  de equivalencia y valores límite) y cómo aislar una unidad con objetos de resguardo.
+modules: "Módulo 11"
+frequency: "Muy baja"
+frequency_note: |
+  Un solo final pidió escribir un test (03/12/2016), y ninguno de 2023 a 2025 lo pide. Sirve para
+  justificar los V/F de consistencia ante errores pensando qué test lo probaría, y para leer las
+  pruebas de la app.
+theory: |
+  ## La idea
+
+  En el tema *Testeo unitario y objetos anónimos* viste lo básico: un `test` arma una situación, le
+  manda mensajes a un objeto y compara con `assert` lo que obtuvo contra lo que esperaba, y varios
+  tests se agrupan en un `describe`. Este tema es lo que viene cuando los tests crecen:
+
+  - muchos tests usan los mismos objetos o arrancan de la misma situación;
+  - hay que probar que algo **falla**, y que falla bien;
+  - no se puede probar todo, así que hay que elegir qué casos valen la pena;
+  - el objeto que querés probar depende de otros que no conviene usar en un test.
+
+  Los tests también son código, con los mismos criterios: no repetir lógica y usar nombres que
+  expliquen qué se prueba. Pero hay una regla que no se negocia: **cada test es independiente**.
+  Arranca siempre de la misma situación, sin importar qué hicieron los otros ni en qué orden
+  corran. Y, como viste en *Testeo unitario y objetos anónimos*, un test pasa, falla o da error.
+
+  ## El ejemplo: un ascensor
+
+  ```wollok
+  class Persona {
+    const property peso
+  }
+
+  object ascensor {
+    const pasajeros = []
+    const cargaMaxima = 300
+
+    method carga() = pasajeros.sum({ persona => persona.peso() })
+    method subir(persona) {
+      if (self.carga() + persona.peso() > cargaMaxima)
+        self.error("Supera la carga máxima")
+      pasajeros.add(persona)
+    }
+    method bajar(persona) { pasajeros.remove(persona) }
+    method estaVacio() = pasajeros.isEmpty()
+  }
+  ```
+
+  ## Código compartido: variables del describe, `initialize` y métodos auxiliares
+
+  ```wollok
+  describe "Ascensor con dos personas" {
+    const ana = new Persona(peso = 70)
+    const beto = new Persona(peso = 90)
+
+    method initialize() {
+      ascensor.subir(ana)
+      ascensor.subir(beto)
+    }
+
+    method subirUnaPersonaDe(kilos) {
+      ascensor.subir(new Persona(peso = kilos))
+    }
+
+    test "la carga es la suma de los pesos" {
+      assert.equals(160, ascensor.carga())
+    }
+
+    test "cuando baja alguien, la carga baja" {
+      ascensor.bajar(beto)
+      assert.equals(70, ascensor.carga())
+    }
+
+    test "puede llenarse justo hasta el máximo" {
+      self.subirUnaPersonaDe(140)
+      assert.equals(300, ascensor.carga())
+    }
+  }
+  ```
+
+  Qué hay que mirar:
+
+  - **Las variables del describe** (`ana`, `beto`) se ven en todos sus tests, en el `initialize` y
+    en sus métodos, y se inicializan como cualquier atributo.
+  - **`initialize()`**, sin parámetros, es la preparación que no entra en una declaración: acá,
+    subir a los dos.
+  - **Los métodos auxiliares** guardan pasos que se repiten en algunos tests, no en todos. Se
+    invocan con `self` y pueden recibir parámetros y devolver algo. Lo que se usa en un solo lugar
+    (la persona de 140 kg) se crea ahí adentro, donde se entiende qué representa.
+
+  Antes de **cada** test, Wollok hace siempre lo mismo, en este orden:
+
+  1. **resetea el ambiente**: los objetos bien conocidos, como `ascensor`, vuelven a su estado
+     inicial;
+  2. **inicializa las variables del describe**: `ana` y `beto` son objetos nuevos;
+  3. corre el **`initialize`**;
+  4. corre el **test**.
+
+  Por eso el tercer test arranca con 160 kg aunque el segundo haya bajado a `beto`: lo que un test
+  cambia no le llega al siguiente, y el orden en que corren no importa.
+
+  Si solo algunos tests necesitan una preparación, no se la impongas a todos: separalos en dos
+  `describe`, uno con ese `initialize` y otro sin. Como un describe no puede usar lo que declara
+  otro, los datos que crean varios van a un objeto aparte que los fabrique. Y un test que no
+  comparte nada puede ir suelto, fuera de un describe.
+
+  Un detalle de la app: si una variable del describe recién toma valor en el `initialize`,
+  declarala con `var`; la versión de Wollok de la app no deja asignarle a una `const` ahí.
+
+  ## Testear errores
+
+  Que algo falle cuando tiene que fallar también es comportamiento, y se prueba. El envío
+  que tiene que fallar va **dentro de un bloque** que se le pasa a `assert`:
+
+  ```wollok
+  describe "Ascensor casi lleno" {
+    method initialize() {
+      ascensor.subir(new Persona(peso = 250))
+    }
+
+    test "no sube alguien que lo pasaría del máximo, y el ascensor queda igual" {
+      assert.throwsExceptionWithMessage("Supera la carga máxima", {
+        ascensor.subir(new Persona(peso = 51))
+      })
+      assert.equals(250, ascensor.carga())
+    }
+  }
+  ```
+
+  - El `assert` evalúa el bloque y espera una excepción. Si llega, la atrapa y el test sigue. Si
+    **no** llega, el test falla con *Should have thrown an exception* (con `throwsException`, el
+    mensaje es *Block { … } should have failed*).
+  - Si el envío queda fuera del bloque, la excepción corta el test, que da error sin llegar nunca
+    al `assert`.
+  - La segunda aserción es la que más se olvida. Que falle no alcanza: tiene que fallar **sin dejar
+    nada a medias**. Es la consistencia ante errores del tema *Manejo de errores*, escrita como
+    test.
+
+  El apunte usa tres formas de esperar un error, de la más permisiva a la más estricta:
+
+  | Aserción | Pasa si el bloque lanza… |
+  | --- | --- |
+  | `assert.throwsException(bloque)` | cualquier excepción |
+  | `assert.throwsExceptionWithMessage(mensaje, bloque)` | una excepción con ese mensaje exacto |
+  | `assert.throwsExceptionLike(excepcion, bloque)` | una excepción de la misma clase y con el mismo mensaje |
+
+  La versión de Wollok de la app trae una más, `assert.throwsExceptionWithType(excepcion, bloque)`,
+  que compara solo la clase y acepta cualquier mensaje.
+
+  La permisiva engaña. Este test pasa:
+
+  ```wollok
+  test "no sube alguien demasiado pesado" {
+    assert.throwsException({ ascensor.subir(350) })
+  }
+  ```
+
+  Pero pasa por otro motivo: `350` es un número, no una persona, y la excepción es
+  `350 does not understand peso()`. `throwsException` solo prueba que *algo* falló. Con
+  `throwsExceptionWithMessage("Supera la carga máxima", ...)`, el mismo test falla y lo dice:
+  *The error message expected was Supera la carga máxima but got 350 does not understand peso()*.
+
+  `throwsExceptionLike` compara además la clase de la excepción. `self.error(...)` lanza una
+  `DomainException`, así que se escribe
+  `assert.throwsExceptionLike(new DomainException(message = "Supera la carga máxima"), { ... })`.
+  En el apunte de la cátedra aparece `UserException`, que se define aparte; en la app usá
+  `DomainException`.
+
+  ## ¿Cuánto probar?
+
+  **La cobertura** (*code coverage*) mide qué porcentaje del código ejecutan los tests. Es una
+  métrica, no un fin: cerca del 100 %, los tests pierden valor, porque se termina probando getters,
+  setters y lógica trivial. Y que una línea se ejecute no quiere decir que se haya verificado lo
+  que hace.
+
+  **Las clases de equivalencia** agrupan los casos para los que el código se comporta igual. Subir
+  a una persona de 60 kg o de 70 kg a un ascensor vacío es el mismo caso: el segundo test no agrega
+  nada. Alcanza con un representante por clase.
+
+  **Los valores límite** están donde termina una clase y empieza otra. La condición
+  `> cargaMaxima` separa «sube» de «no sube», y el borde es 300: hay que probar justo 300 y uno
+  más. Son los tests que detectan un `>=` escrito en lugar de un `>`. Con 250 kg adentro:
+
+  | Sube alguien de… | Clase | Qué se espera |
+  | --- | --- | --- |
+  | 20 kg | lejos del máximo | sube |
+  | 50 kg | justo el máximo (límite) | sube, y la carga queda en 300 |
+  | 51 kg | apenas pasado (límite) | error, y la carga sigue en 250 |
+
+  **Los casos de error** también son clases: un test por cada motivo distinto de falla. Y los casos
+  raros merecen el suyo: el cero, la colección vacía, el valor que deja al objeto en un estado
+  extraño (en el apunte, pepita vuela tanto que queda con energía negativa).
+
+  ## Unitariedad: tests solitarios y objetos de resguardo
+
+  Un test unitario prueba **una unidad**. Con el ascensor es fácil: casi no depende de nadie. Pero
+  un objeto suele trabajar con otros, y a veces conviene no usar los reales: todavía no están
+  programados (¿cómo pruebo al cliente si nadie hizo la factura?), tienen un efecto que no querés
+  en un test (mandar un mail), no son deterministas (dependen de la red, de la hora o de un
+  sensor) o armar los datos reales es complicado o lento.
+
+  Martin Fowler distingue los tests **sociales**, que prueban la unidad con sus colaboradores
+  reales, de los **solitarios**, que los reemplazan. Para eso están los **objetos de resguardo**
+  (*stubs*): polimórficos con el real para quien los usa, pero simples, rápidos, deterministas y
+  configurables desde el test.
+
+  ```wollok
+  class Alarma {
+    const sensor
+    method deberiaSonar() = sensor.temperatura() > 60
+  }
+  ```
+
+  El sensor real lee un termómetro. Para probar la alarma no hace falta: alcanza con algo que
+  entienda `temperatura()`. Se puede escribir como una clase de prueba, configurable al instanciar,
+  o como un objeto anónimo que fabrica un método del describe:
+
+  ```wollok
+  class SensorDePrueba {
+    const property temperatura
+  }
+  ```
+
+  ```wollok
+  describe "Alarma" {
+    method sensorQueMarca(grados) = object {
+      method temperatura() = grados
+    }
+
+    test "suena con 61 grados" {
+      assert.that(new Alarma(sensor = self.sensorQueMarca(61)).deberiaSonar())
+    }
+    test "no suena con 60 grados" {
+      assert.notThat(new Alarma(sensor = self.sensorQueMarca(60)).deberiaSonar())
+    }
+  }
+  ```
+
+  Con la clase, la alarma se arma con `new Alarma(sensor = new SensorDePrueba(temperatura = 61))`.
+  Los dos tests de arriba son justo los valores límite. Y funcionan **porque la alarma no pregunta qué clase
+  de sensor tiene**: solo le manda `temperatura()`. Es polimorfismo sin herencia al servicio del
+  testeo. Cuando un objeto es difícil de probar con un objeto de resguardo, suele ser porque
+  pregunta de más o conoce detalles que no le corresponden.
+
+  ## Errores comunes
+
+  - **Creer que el estado pasa de un test al siguiente.** Si un test necesita lo que hizo otro, está
+    mal armado: esa preparación va en el describe.
+  - **Cargar en el `initialize` lo que solo necesitan algunos tests.** Separá en dos describes.
+  - **Usar `throwsException` cuando importa el motivo.** Pasa con cualquier excepción, incluso con
+    un `does not understand`.
+  - **Mandar el mensaje que falla fuera del bloque.** La excepción corta el test antes del
+    `assert`.
+  - **No mirar el estado después del error.** Sin esa aserción, el test no ve los efectos a medias.
+  - **Varios tests de la misma clase de equivalencia y ninguno en el borde.**
+  - **Perseguir el 100 % de cobertura** probando getters y setters.
+  - **Aserciones que prueban poco.** Un test sin `assert` no verifica nada. Una comparación vaga
+    (que sea mayor, que no esté vacío) deja pasar código mal hecho cuando conocés el valor exacto.
+    Y si el valor esperado se calcula con el mismo objeto que estás probando, el test es una
+    tautología.
+
+  ## Cómo lo pregunta el final
+
+  Muy poco: ningún final de 2023 a 2025 pide escribir tests. Pero pensar en tests sirve para
+  justificar otras preguntas.
+
+  1. **Escribir un test.** La única consigna es del *03/12/2016, C-B3*, después de rediseñar el
+     Kaio Ken: «Agregar a la nueva solución un test de unidad donde se verifique la creación de un
+     ataque KameHameHa potenciado por un Kaioken de nivel 10 y una patada no potenciada». Leé la
+     consigna como una lista: cada cosa que pide verificar es una aserción contra un valor
+     concreto.
+  2. **Justificar la consistencia ante errores.** Los V/F sobre efectos a medias de *Manejo de
+     errores* se justifican con el test que lo probaría: qué va dentro del bloque y qué estado
+     mirás después.
+  3. **El error como valor de retorno.** *24/05/2016 3b*, en Smalltalk: «¿Es correcta la forma en
+     la cual se evita comprar un producto si no hay saldo suficiente?», cuando `bajarSaldo:`
+     devuelve el string `'No le alcanza el saldo'`. Escrito como test: un `throwsException` sobre
+     esa compra falla, porque el bloque no lanza nada, y la compra queda registrada igual.
+
+  Y la advertencia de todos los finales: *«Respuestas en exceso generales son tan malas como
+  respuestas incompletas»*. «Habría que testearlo» no justifica nada; decir qué test, con qué datos
+  y qué aserción, sí.
+exercises:
+  - name: "Alcancía: ¿con cuántas monedas arranca el test?"
+    level: facil
+    description: |
+      ```wollok
+      class Alcancia {
+        var monedas = 0
+
+        method meter(cantidad) { monedas = monedas + cantidad }
+        method monedas() = monedas
+      }
+      ```
+
+      ```wollok
+      describe "Alcancía" {
+        const alcancia = new Alcancia()
+
+        method initialize() {
+          alcancia.meter(10)
+        }
+
+        test "meter monedas suma a las que había" {
+          alcancia.meter(5)
+          assert.equals(15, alcancia.monedas())
+        }
+
+        test "arranca con las monedas del initialize" {
+          assert.equals(10, alcancia.monedas())
+        }
+      }
+      ```
+
+      Los tests corren en el orden en que están escritos, y el primero pasa. ¿Qué pasa con el
+      segundo?
+    choices:
+      - "Pasa: antes de cada test se crea una alcancía nueva y después corre el initialize, que le mete 10. El segundo test arranca con esas 10."
+      - option: "Falla con 15: la alcancía y el initialize son la preparación de todo el describe, así que el segundo test recibe la alcancía tal como la dejó el primero."
+        why: |
+          Es pensar el describe como un objeto que se arma una vez y vive mientras corren todos sus
+          tests. Las variables del describe y el `initialize` son la preparación de **cada** test:
+          antes del segundo, `new Alcancia()` se evalúa de nuevo y el `initialize` vuelve a correr
+          sobre esa alcancía recién creada. Que `alcancia` sea `const` no cambia nada: solo impide
+          reasignarla dentro del describe, no hace que el objeto se comparta entre tests.
+      - option: "Falla con 25: la alcancía se crea una sola vez, pero el initialize corre antes de cada test y le mete 10 más a la que dejó el primero."
+        why: |
+          La mitad es cierta: el `initialize` corre antes de cada test. Pero antes que él se vuelven
+          a inicializar las variables del describe, así que le mete 10 a una alcancía recién creada,
+          no a la que usó el primer test.
+      - option: "Falla con 0: la alcancía se crea de nuevo antes de cada test, pero el initialize corre una sola vez, antes del primero."
+        why: |
+          La alcancía sí es nueva en cada test, pero el `initialize` no es una preparación única:
+          corre antes de cada test, después de crear las variables. Si corriera una sola vez, todos
+          los tests salvo el primero arrancarían sin preparar, y el resultado dependería del orden.
+    answer: "Pasa: antes de cada test se crea una alcancía nueva y después corre el initialize, que le mete 10. El segundo test arranca con esas 10."
+    explanation: |
+      Antes de **cada** test, Wollok:
+
+      1. resetea el ambiente;
+      2. inicializa las variables del describe: `new Alcancia()` se evalúa de nuevo y da una
+         alcancía vacía;
+      3. corre el `initialize`, que le mete 10;
+      4. corre el test: la alcancía tiene 10.
+
+      Cada respuesta incorrecta saltea el paso 2, el 3 o los dos:
+
+      | Si antes del segundo test… | El segundo test vería |
+      | --- | --- |
+      | no se recreara la alcancía ni corriera el `initialize` | 15 |
+      | no se recreara la alcancía, pero sí corriera el `initialize` | 25 |
+      | se recreara la alcancía, pero no corriera el `initialize` | 0 |
+      | se recreara la alcancía y corriera el `initialize` (lo que hace Wollok) | 10 |
+
+      Por eso un test nunca necesita lo que hizo otro: lo que comparten va en las variables del
+      describe y en el `initialize`, que se repiten para cada uno.
+  - name: "Billetera virtual: errores que no dejan nada a medias"
+    level: parcial
+    description: |
+      Una billetera virtual paga en comercios. La clase `Comercio` real la está haciendo otro
+      equipo, así que la billetera se prueba con **objetos de resguardo**.
+
+      **1. `ComercioDePrueba`**, un comercio de resguardo configurable:
+
+      - `new ComercioDePrueba()` acepta pagos; `new ComercioDePrueba(aceptaPagos = false)`, no.
+      - Entiende `aceptaPagos()`, `cobrar(monto)`, que acumula lo cobrado, y `cobrado()`, el total
+        cobrado (arranca en 0).
+
+      **2. `Billetera`**, que se crea con `new Billetera(saldo = 1000)` y entiende:
+
+      - `saldo()`.
+      - `cargar(monto)`: suma el monto al saldo. Si el monto no es positivo, falla con
+        «El monto debe ser positivo».
+      - `pagar(monto, comercio)`: valida en este orden y falla con el primer problema que encuentre:
+        1. el monto tiene que ser positivo: «El monto debe ser positivo»;
+        2. no puede superar el saldo (pagar justo todo el saldo sí se puede): «Saldo insuficiente»;
+        3. el comercio tiene que aceptar pagos: «El comercio no acepta pagos».
+
+        Si está todo bien, el comercio cobra el monto (`comercio.cobrar(monto)`) y la billetera lo
+        descuenta.
+
+      **Si algo falla, no cambia nada**: ni el saldo de la billetera ni lo que cobró el comercio.
+      Ojo: el comercio también puede fallar al cobrar (por ejemplo, si se le cae el sistema). Ese
+      error tiene que llegarle igual a quien pagó, y la billetera no descuenta nada.
+
+      Los errores se lanzan con `self.error(mensaje)` o con
+      `throw new DomainException(message = mensaje)`. Las pruebas esperan cada error con
+      `assert.throwsExceptionWithMessage`, así que el mensaje tiene que ser exactamente el de la
+      consigna, y después de cada error revisan que el estado no haya cambiado. También prueban los
+      valores límite y comercios que tu código no conoce (objetos anónimos definidos en el test):
+      tienen que funcionar sin tocar tu solución.
+    hint: |
+      Primero, todas las validaciones; después, los efectos. Y de los dos efectos, ¿cuál puede
+      fallar? Ese va primero.
+    initial: |
+      class ComercioDePrueba {
+        const aceptaPagos = true
+        var cobrado = 0
+      }
+
+      class Billetera {
+        var saldo
+      }
+    test: |
+      describe "Billetera" {
+        const billetera = new Billetera(saldo = 1000)
+        const kiosco = new ComercioDePrueba()
+        const cerrado = new ComercioDePrueba(aceptaPagos = false)
+
+        method comercioConElSistemaCaido() = object {
+          method aceptaPagos() = true
+          method cobrar(monto) { throw new DomainException(message = "Sistema caído") }
+        }
+
+        test "Pagar descuenta el monto y el comercio lo cobra" {
+          billetera.pagar(300, kiosco)
+          assert.equals(700, billetera.saldo())
+          assert.equals(300, kiosco.cobrado())
+        }
+        test "El comercio de prueba arranca sin cobrar nada y acumula lo que cobra" {
+          assert.equals(0, kiosco.cobrado())
+          billetera.pagar(100, kiosco)
+          billetera.pagar(250, kiosco)
+          assert.equals(350, kiosco.cobrado())
+          assert.equals(650, billetera.saldo())
+        }
+        test "Se puede pagar justo todo el saldo" {
+          billetera.pagar(1000, kiosco)
+          assert.equals(0, billetera.saldo())
+          assert.equals(1000, kiosco.cobrado())
+        }
+        test "Un peso más que el saldo no se paga y no cambia nada" {
+          assert.throwsExceptionWithMessage("Saldo insuficiente", { billetera.pagar(1001, kiosco) })
+          assert.equals(1000, billetera.saldo())
+          assert.equals(0, kiosco.cobrado())
+        }
+        test "Cero no es un monto positivo; un peso, sí" {
+          assert.throwsExceptionWithMessage("El monto debe ser positivo", { billetera.pagar(0, kiosco) })
+          assert.throwsExceptionWithMessage("El monto debe ser positivo", { billetera.pagar(-50, kiosco) })
+          assert.equals(1000, billetera.saldo())
+          assert.equals(0, kiosco.cobrado())
+          billetera.pagar(1, kiosco)
+          assert.equals(999, billetera.saldo())
+        }
+        test "Un comercio que no acepta pagos no cobra" {
+          assert.throwsExceptionWithMessage("El comercio no acepta pagos", { billetera.pagar(100, cerrado) })
+          assert.equals(1000, billetera.saldo())
+          assert.equals(0, cerrado.cobrado())
+        }
+        test "La billetera le pregunta al comercio si acepta pagos" {
+          const vendedorAmbulante = object {
+            var cobrado = 0
+            method aceptaPagos() = false
+            method cobrar(monto) { cobrado = cobrado + monto }
+            method cobrado() = cobrado
+          }
+          assert.throwsExceptionWithMessage("El comercio no acepta pagos", { billetera.pagar(100, vendedorAmbulante) })
+          assert.equals(0, vendedorAmbulante.cobrado())
+          assert.equals(1000, billetera.saldo())
+        }
+        test "El monto se valida antes que el comercio" {
+          assert.throwsExceptionWithMessage("El monto debe ser positivo", { billetera.pagar(-5, cerrado) })
+        }
+        test "El saldo se valida antes que el comercio" {
+          assert.throwsExceptionWithMessage("Saldo insuficiente", { billetera.pagar(5000, cerrado) })
+        }
+        test "Si el comercio falla al cobrar, el error llega y la billetera no descuenta" {
+          assert.throwsExceptionWithMessage("Sistema caído", { billetera.pagar(200, self.comercioConElSistemaCaido()) })
+          assert.equals(1000, billetera.saldo())
+        }
+        test "Cargar suma al saldo y permite pagar más" {
+          billetera.cargar(1)
+          assert.equals(1001, billetera.saldo())
+          billetera.pagar(1001, kiosco)
+          assert.equals(0, billetera.saldo())
+        }
+        test "Cargar cero o un negativo no es válido y no cambia el saldo" {
+          assert.throwsExceptionWithMessage("El monto debe ser positivo", { billetera.cargar(0) })
+          assert.throwsExceptionWithMessage("El monto debe ser positivo", { billetera.cargar(-100) })
+          assert.equals(1000, billetera.saldo())
+        }
+        test "Un comercio que la billetera no conoce funciona sin tocarla" {
+          const feria = object {
+            var total = 0
+            method aceptaPagos() = true
+            method cobrar(monto) { total = total + monto }
+            method total() = total
+          }
+          billetera.pagar(40, feria)
+          assert.equals(40, feria.total())
+          assert.equals(960, billetera.saldo())
+        }
+      }
+    solution: |
+      class ComercioDePrueba {
+        const property aceptaPagos = true
+        var cobrado = 0
+
+        method cobrar(monto) { cobrado = cobrado + monto }
+        method cobrado() = cobrado
+      }
+
+      class Billetera {
+        var saldo
+
+        method saldo() = saldo
+
+        method cargar(monto) {
+          self.validarMonto(monto)
+          saldo = saldo + monto
+        }
+
+        method pagar(monto, comercio) {
+          self.validarMonto(monto)
+          if (monto > saldo) self.error("Saldo insuficiente")
+          if (!comercio.aceptaPagos()) self.error("El comercio no acepta pagos")
+          comercio.cobrar(monto)
+          saldo = saldo - monto
+        }
+
+        method validarMonto(monto) {
+          if (monto <= 0) self.error("El monto debe ser positivo")
+        }
+      }
+    explanation: |
+      - **Validar todo antes de cambiar algo.** Las tres validaciones van al principio de `pagar`,
+        en el orden pedido: cuando una falla, todavía no pasó nada. Las pruebas que mezclan dos
+        problemas (un monto negativo con un comercio cerrado, o un monto que supera el saldo con un
+        comercio cerrado) verifican ese orden. Entre el monto y el saldo no hay prueba que lo vea:
+        mientras el saldo no sea negativo, un monto que no es positivo nunca lo supera.
+      - **De los efectos, primero el que puede fallar.** `comercio.cobrar(monto)` es un envío a otro
+        objeto, que puede lanzar su propia excepción; `saldo = saldo - monto` no puede fallar. Si se
+        descuenta primero y el comercio falla, la billetera queda con menos plata y el comercio sin
+        cobrar. Con el cobro primero, la excepción del comercio corta `pagar` antes del descuento y
+        le llega tal cual a quien pagó. También se puede descontar primero y reponer el saldo en un
+        `catch` antes de relanzar, pero es más código para lo mismo.
+      - **Los valores límite.** 1000 se puede pagar y 1001 no; 0 no es positivo y 1 sí. Son las
+        pruebas que detectan un `>=` en lugar de un `>`, o un `< 0` en lugar de un `<= 0`.
+        `validarMonto` evita repetir la misma validación en `cargar` y en `pagar`.
+      - **El mensaje exacto.** Con `throwsException`, una billetera que fallara por cualquier motivo
+        (incluso un `does not understand`) pasaría las pruebas de error.
+        `throwsExceptionWithMessage` obliga a que falle por la razón correcta.
+      - **Tests solitarios.** La billetera se probó sin ningún comercio real. `ComercioDePrueba` es
+        un objeto de resguardo configurable, como el `SensorDePrueba` de la lectura; el comercio con
+        el sistema caído, el vendedor ambulante y la feria son objetos anónimos que solo entienden
+        lo que la billetera les manda. Funcionan porque la billetera no pregunta qué clase de
+        comercio tiene: le alcanza con `aceptaPagos()` y `cobrar(monto)`.
+  - name: "Kaio Ken: ¿qué test verifica lo pedido?"
+    level: final
+    source: "Final 03/12/2016 · C-B3"
+    description: |
+      *(Consigna estilo final, sobre el Final 03/12/2016, Parte C, B3)*
+
+      En el universo de Dragon Ball, un Kaio Ken asociado a una técnica de ataque multiplica la
+      potencia del ataque por el nivel del Kaio Ken, y tiene que poder usarse cualquier ataque,
+      potenciado o no. Una solución con composición para el B2 es esta (las potencias las fijamos
+      para la consigna; `Golpe` y `DoDonPa` son análogas):
+
+      ```wollok
+      class Patada {
+        method potencia() = 20
+      }
+
+      class KameHameHa {
+        method potencia() = 300
+      }
+
+      class KaioKen {
+        const property nivel
+        const property ataque
+
+        method potencia() = nivel * ataque.potencia()
+      }
+      ```
+
+      El B3 pedía: «Agregar a la nueva solución un test de unidad donde se verifique la creación de
+      un ataque KameHameHa potenciado por un Kaioken de nivel 10 y una patada no potenciada». Estas
+      son seis respuestas posibles:
+
+      **A**
+
+      ```wollok
+      describe "Kaio Ken" {
+        const kameHameHa = new KaioKen(nivel = 10, ataque = new KameHameHa())
+        const patada = new Patada()
+
+        test "un KameHameHa con un Kaio Ken de nivel 10 tiene diez veces su potencia" {
+          assert.equals(3000, kameHameHa.potencia())
+        }
+        test "una patada sin potenciar conserva su potencia" {
+          assert.equals(20, patada.potencia())
+        }
+      }
+      ```
+
+      **B**
+
+      ```wollok
+      test "el Kaio Ken potencia el KameHameHa" {
+        const kameHameHa = new KaioKen(nivel = 10, ataque = new KameHameHa())
+        assert.that(kameHameHa.potencia() > 300)
+        assert.equals(20, new Patada().potencia())
+      }
+      ```
+
+      **C**
+
+      ```wollok
+      test "creación de los ataques" {
+        const kame = new KameHameHa()
+        const kaioKen = new KaioKen(nivel = 10, ataque = kame)
+        const patada = new Patada()
+        assert.equals(10, kaioKen.nivel())
+        assert.equals(kame, kaioKen.ataque())
+        assert.equals(20, patada.potencia())
+      }
+      ```
+
+      **D**
+
+      ```wollok
+      test "KameHameHa potenciado y patada sola" {
+        const kameHameHa = new KaioKen(nivel = 10, ataque = new KameHameHa())
+        const patada = new Patada()
+        kameHameHa.potencia() == 3000
+        patada.potencia() == 20
+      }
+      ```
+
+      **E**
+
+      ```wollok
+      test "el Kaio Ken multiplica la potencia del ataque por su nivel" {
+        const kame = new KameHameHa()
+        const potenciado = new KaioKen(nivel = 10, ataque = kame)
+        assert.equals(10 * kame.potencia(), potenciado.potencia())
+        assert.equals(20, new Patada().potencia())
+      }
+      ```
+
+      **F**
+
+      ```wollok
+      describe "Kaio Ken" {
+        var potenciado
+
+        test "se crean un KameHameHa potenciado y una patada sola" {
+          potenciado = new KaioKen(nivel = 10, ataque = new KameHameHa())
+          assert.equals(20, new Patada().potencia())
+        }
+        test "el KameHameHa potenciado tiene diez veces su potencia" {
+          assert.equals(3000, potenciado.potencia())
+        }
+      }
+      ```
+
+      **Marcá las respuestas que cumplen el B3**: pasan con esta solución, fallarían con un Kaio
+      Ken que sumara el nivel o que devolviera la potencia del ataque sin cambios, y verifican la
+      potencia de una patada usada sin Kaio Ken.
+    choices:
+      - option: "A: el describe con el KameHameHa potenciado y la patada como variables, y un test para cada uno"
+        why: |
+          Hay que marcarla. El describe arma el escenario con los dos ataques, el potenciado y el
+          que no, y sus variables se crean de nuevo antes de cada test, así que cada uno tiene su
+          KameHameHa potenciado y su patada. El primer test compara contra 3000, el valor exacto:
+          si el Kaio Ken sumara el nivel (310) o devolviera la potencia del KameHameHa sin cambios
+          (300), fallaría. El segundo verifica una patada creada sin Kaio Ken. Que sean dos tests
+          y no uno no la invalida: el B3 pide «un test de unidad», y eso se cumple tanto con un
+          test que verifica las dos cosas como con un describe que las verifica por separado. Lo
+          que se corrige es qué verifica cada aserción.
+      - option: "B: el test que verifica que la potencia del KameHameHa potenciado es mayor que 300"
+        why: |
+          Tienta porque «más potente que sin potenciar» suena a «potenciado». Pero el requerimiento
+          dice cuánto: N veces, con N el nivel. Un Kaio Ken que sumara el nivel (300 + 10 = 310)
+          también pasaría este test. Si conocés el valor exacto, compará contra ese valor.
+      - option: "C: el test que verifica el nivel y el ataque del Kaio Ken, y la potencia de la patada"
+        why: |
+          Se apoya en la palabra «creación» de la consigna: verifica que el Kaio Ken guardó el nivel
+          y el ataque que le pasaron, cosa que hace cualquier `const property`. Lo que pide el
+          requerimiento es que el ataque potenciado tenga diez veces la potencia, y este test nunca
+          se la pide. Pasa aunque `potencia()` sume, e incluso aunque el Kaio Ken no la entienda.
+      - option: "D: el test que compara las potencias con == sin usar assert"
+        why: |
+          Las comparaciones con `==` se evalúan y dan `true` o `false`, pero nadie usa el
+          resultado: sin `assert`, el test no verifica nada. Pasa con cualquier Kaio Ken que
+          responda algo a `potencia()`, multiplique o no: con uno que sume,
+          `kameHameHa.potencia() == 3000` da `false` y el test pasa igual.
+      - option: "E: el test que espera 10 * kame.potencia() para el KameHameHa potenciado"
+        why: |
+          Hay que marcarla. Puede parecer que calcular el esperado es hacer trampa, pero acá sale
+          de la potencia del KameHameHa solo, no del Kaio Ken que se está probando:
+          `10 * 300 = 3000`. Si el Kaio Ken sumara el nivel (310) o devolviera la potencia del
+          KameHameHa sin cambios (300), el test fallaría. La tautología sería calcular el esperado
+          con el mismo objeto que se prueba, como
+          `assert.equals(potenciado.potencia(), potenciado.potencia())`. Y la patada sin Kaio Ken
+          también está. Que verifique las dos cosas en un mismo test no la invalida, como tampoco
+          invalida a A separarlas en dos: «un test de unidad» se cumple de las dos formas, y lo
+          que se corrige es qué verifica cada aserción.
+      - option: "F: el describe en el que un test crea el KameHameHa potenciado y otro lo usa"
+        why: |
+          Supone que el primer test le deja creado el ataque al segundo. Pero antes de cada test se
+          resetea el ambiente y se vuelven a inicializar las variables del describe: en el segundo,
+          `potenciado` no tiene valor y el test da error con `null does not understand potencia()`.
+          No pasa ni con la solución, que está bien.
+    answers:
+      - "A: el describe con el KameHameHa potenciado y la patada como variables, y un test para cada uno"
+      - "E: el test que espera 10 * kame.potencia() para el KameHameHa potenciado"
+    explanation: |
+      Un test vale por lo que **verifica**, no por lo que ejecuta. Solo A y E pasan con la solución
+      y, a la vez, comparan la potencia del ataque potenciado contra lo que dice el requerimiento
+      (diez veces la del KameHameHa) y verifican la patada sola. Las demás fallan cada una por un
+      motivo distinto:
+
+      | Respuesta | Con un Kaio Ken que suma el nivel | Por qué |
+      | --- | --- | --- |
+      | B | pasa | compara con `>`, no con el valor exacto |
+      | C | pasa | mira los atributos, nunca la potencia |
+      | D | pasa | no tiene ninguna aserción |
+      | F | no pasa, ni siquiera con la solución correcta | el estado no pasa de un test a otro |
+
+      Ojo con lo que ninguna detecta: un Kaio Ken que multiplicara siempre por 10, sin mirar su
+      nivel, pasaría A y E, porque las seis usan nivel 10. Para atraparlo hace falta un segundo
+      caso con otro nivel, que el B3 no pide.
+
+      Para contestar un «agregar un test» en el final: un `describe` o un `test` con un nombre que
+      diga qué se prueba, los objetos creados ahí mismo y una aserción por cada cosa que la
+      consigna pide verificar, contra el valor exacto.

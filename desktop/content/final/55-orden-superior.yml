@@ -1,0 +1,631 @@
+id: 55
+chapter: 1
+paradigm: funcional
+name: "Orden superior: filter, map, any/all, find, fold, zipWith, flip y $"
+description: |
+  Funciones que reciben o devuelven funciones: `filter`, `map`, `any` y `all`, `find`, la familia
+  fold, `zipWith`, `flip` y `$`. En el final aparece como «¿es de orden superior?», como «dónde y
+  para qué se usó» y en el patrón de una persona modelada como una lista de criterios.
+modules: "Módulo 5"
+frequency: "13/13 finales"
+frequency_note: "Casi siempre junto con composición y aplicación parcial. El patrón que más se repite es una persona (o un comité, o una competencia) modelada como una lista de criterios."
+theory: |
+  ## La idea
+
+  Pensá en tres pedidos sobre una lista de clientes: los que deben más de $10.000, los que tienen
+  un nombre palíndromo y los que tienen alguna factura de exactamente $500.000. Con recursividad,
+  las tres funciones son casi iguales: separan la lista en cabeza y cola, preguntan algo sobre la
+  cabeza y siguen con la cola. Lo único que cambia es **la pregunta**.
+
+  ```haskell
+  data Cliente = Cliente {
+    nombre :: String,
+    deuda :: Float,
+    facturas :: [Float]
+  }
+
+  clientesQueDeben plata [] = []
+  clientesQueDeben plata (cliente:clientes)
+    | ((> plata) . deuda) cliente = cliente : clientesQueDeben plata clientes
+    | otherwise                   = clientesQueDeben plata clientes
+  ```
+
+  Como las funciones son valores (se pasan, se guardan en listas, se aplican parcialmente), la
+  pregunta puede ser un **parámetro**. Eso es `filter`, y con ella cada pedido es una línea:
+
+  ```haskell
+  filter ((> 10000) . deuda) clientes
+  filter (palindromo . nombre) clientes
+  filter (elem 500000 . facturas) clientes
+  ```
+
+  Una función es **de orden superior** si recibe funciones por parámetro o devuelve una función.
+  Las que veníamos usando (`even`, `deuda`, `palindromo`) son de primer orden: reciben y devuelven
+  datos.
+
+  ## filter y el contrato
+
+  ```haskell
+  filter :: (a -> Bool) -> [a] -> [a]
+  ```
+
+  Nada en `filter` habla de clientes: sirve para cualquier lista, siempre que el criterio reciba
+  elementos de ese tipo y devuelva un `Bool`. Quien la escribió no sabía si se iba a usar con
+  números primos, con palabras o con deudores; solo fijó el **contrato**, `a -> Bool`. Lo que
+  gana el diseño:
+
+  - **Cohesión.** La versión recursiva tenía dos objetivos a la vez: recorrer la lista y decidir
+    qué elementos quedan. Un caso base mal escrito o una llamada recursiva con la misma lista la
+    rompen, y solo se puede probar entera. Separadas, `filter` recorre y el criterio decide, y cada
+    parte se prueba por su lado.
+  - **Delegación y acoplamiento mínimo.** `filter` usa el criterio sin saber cómo está hecho. Si
+    `palindromo` tenía un error, se corrige `palindromo` y `filter` no se toca: el único
+    acoplamiento entre las dos es el tipo.
+  - **División del trabajo.** Dos personas se ponen de acuerdo en el contrato y cada una trabaja
+    por separado.
+  - **Declaratividad.** Con `filter` decís *qué* querés y no *cómo* se recorre: no hay caso base,
+    ni índices, ni orden de recorrido que controlar. La recursión ya es más declarativa que un
+    `for` con variables de iteración, y `filter` lo es más que la recursión.
+
+  ## Composición y orden superior
+
+  `(palindromo . nombre)` arma una función nueva a partir de dos que ya existían, y esa función es
+  de **primer orden**: recibe un cliente y devuelve un `Bool`. `filter even [1 .. 10]` es otra
+  cosa: `filter` **recibe** una función y la usa. `filter` es de orden superior; `even` y
+  `palindromo . nombre`, no.
+
+  El operador `.` sí recibe dos funciones (`(.) :: (b -> c) -> (a -> b) -> a -> c`), así que, por
+  la definición, es de orden superior. Pero componer no vuelve de orden superior a la función que
+  armás. En el final, composición y orden superior se señalan como conceptos distintos: lo que se
+  pregunta es si la función que se analiza recibe o devuelve funciones.
+
+  Para decidirlo, mirá el tipo: si algún parámetro es una función, o una lista de funciones (en
+  el tipo, una flecha entre paréntesis o entre corchetes, como el `(a -> b)` de `map` o un
+  `[Cliente -> Bool]`), es de orden superior. Ojo con los alias, que esconden la flecha: con
+  `type Criterio = Cliente -> Bool`, un parámetro `[Criterio]` es una lista de funciones.
+
+  ```haskell
+  sum :: Num a => [a] -> a            -- primer orden: recibe una lista de números
+  map :: (a -> b) -> [a] -> [b]       -- orden superior: recibe una función
+
+  soloPares = filter even             -- usa filter, pero recibe una lista:
+                                      -- soloPares es de primer orden
+  ```
+
+  Usar adentro una función de orden superior no vuelve de orden superior a la que la usa: lo que
+  cuenta es qué recibe y qué devuelve ella.
+
+  ¿Y «devuelve una función»? Por la currificación (tema de lambdas), toda función de dos
+  parámetros recibe el primero y devuelve una función que espera el segundo: `max 2` y
+  `mod 10` son funciones. Si eso alcanzara, `max`, `(*)` o `mod` serían de orden superior, y no
+  es lo que pregunta el final. Ahí una función cuenta como de orden superior cuando recibe
+  funciones, o cuando devolver una función es lo que hace, como `(.)`, que recibe dos funciones
+  y devuelve su composición, o `flip`, que devuelve la misma función con los parámetros
+  cruzados.
+
+  ## map, any y all
+
+  ```haskell
+  map :: (a -> b) -> [a] -> [b]
+  any :: (a -> Bool) -> [a] -> Bool
+  all :: (a -> Bool) -> [a] -> Bool
+  ```
+
+  - `map` **transforma** cada elemento, y el resultado puede ser de otro tipo:
+    `map (* 2) [1 .. 5]` da `[2, 4, 6, 8, 10]`, y `sum . map length` suma las letras de una lista
+    de palabras.
+  - `any` pregunta si **alguno** cumple y `all`, si cumplen **todos**. La cátedra las define con
+    `map`: `any f = or . map f` y `all f = and . map f`.
+  - Con la lista vacía, `all even []` es `True` (no hay ninguno que no cumpla) y `any even []` es
+    `False`.
+  - Las funciones también pueden ser los elementos: `map (+) [1, 2, 3]` es una lista de funciones,
+    `[(1 +), (2 +), (3 +)]`.
+
+  Las tres reciben primero la función y después la lista. Ese orden permite la aplicación parcial:
+  `any even` es una función que espera la lista.
+
+  ## find y zipWith
+
+  No están en el apunte del módulo, pero aparecen en los finales.
+
+  `find` devuelve el **primer** elemento que cumple. No está en el Prelude: viene de `Data.List`,
+  con tipo `(a -> Bool) -> [a] -> Maybe a`, y devuelve `Nothing` si ninguno cumple. El final del
+  27/07/2024 la da definida, en una nota al pie, como `find condicion = head . filter condicion`:
+  devuelve el elemento y falla si no hay ninguno. Por evaluación diferida, `head . filter` se
+  detiene en el primero que cumple, aunque la lista sea infinita: `(head . filter (> 10)) [1 ..]`
+  da `11`.
+
+  `zipWith` combina **dos** listas elemento a elemento con una función de dos parámetros, y corta
+  cuando se termina la más corta:
+
+  ```haskell
+  zipWith :: (a -> b -> c) -> [a] -> [b] -> [c]
+
+  zipWith (*) [2, 3, 4] [10, 20]          -- [20, 60]
+  zipWith ($) [(+ 1), (* 2)] [10, 20]     -- [11, 40]
+  ```
+
+  `zip` es `zipWith (,)`: arma los pares sin hacer nada más.
+
+  ## fold: reducir una lista a un valor
+
+  Un fold combina los elementos de una lista con una operación de dos parámetros. Para verlo,
+  «intercalá» la operación entre los elementos: con `(+)`, la lista `[4, 8, 1]` queda
+  `4 + 8 + 1`.
+
+  ```haskell
+  foldl1 :: (a -> a -> a) -> [a] -> a
+  foldl  :: (a -> b -> a) -> a -> [b] -> a
+  foldr  :: (a -> b -> b) -> b -> [a] -> b
+
+  maximum = foldl1 max        -- sin semilla
+  sum     = foldl (+) 0       -- con semilla: el neutro de la operación
+  ```
+
+  - **Sin semilla** (`foldl1`, `foldr1`): la operación es interna (`a -> a -> a`) y la lista
+    vacía no está en su dominio: `foldr1 (+) []` falla con *empty list*. Para un máximo tiene
+    sentido; para una sumatoria no, porque la de una lista vacía es 0.
+  - **Con semilla** (`foldl`, `foldr`): la semilla se pone a la izquierda o a la derecha de la
+    lista, y es el resultado cuando la lista está vacía. Para operaciones internas suele ser el
+    neutro: 0 para la suma, 1 para el producto, `[]` para `++`.
+  - **Asociatividad.** `foldl` agrupa desde la izquierda y `foldr`, desde la derecha. Con `+` da
+    lo mismo, pero no con `/`: `foldl1 (/) [10, 2, 3, 4]` es `((10 / 2) / 3) / 4`, unos 0,42, y
+    `foldr1 (/) [10, 2, 3, 4]` es `10 / (2 / (3 / 4))`, 3,75.
+  - **El acumulado puede ser de otro tipo.** En `foldl` la operación recibe primero lo acumulado y
+    después el elemento; en `foldr`, primero el elemento y después lo acumulado. Por eso un fold
+    puede ir armando otra cosa: `foldr ((:) . (2 *)) [] [4, 3, 7]` da `[8, 6, 14]`, que es
+    `map (2 *)` hecho con un fold.
+
+  ### Foldear funciones
+
+  Una lista de funciones también se puede reducir. Con `($)` (ver abajo), un `foldr` aplica las
+  funciones a un valor **empezando por la última** de la lista:
+
+  ```haskell
+  foldr ($) 0 [(^ 6), (2 *), (1 +)]      -- (^ 6) ((2 *) ((1 +) 0)) = 64
+  foldr (.) (1 +) [(^ 2), (4 *)] 0        -- ((^ 2) . (4 *) . (1 +)) 0 = 16
+  ```
+
+  Así se modela, por ejemplo, un guerrero que pasa por una lista de entrenadores, cada uno una
+  función `Guerrero -> Guerrero`. Pero todas las funciones de la lista tienen que ser del mismo
+  tipo: `foldr ($) 0 [even, (1 +)]` no tipa, porque `even` devuelve un `Bool` y no un número. La
+  composición es más general: `(even . (1 +)) 0` tipa y da `False`.
+
+  *Bonus, fuera del alcance de la materia:* `foldr` puede terminar con una lista infinita si la
+  operación no necesita su segundo argumento. `foldr (&&) False (repeat False)` da `False`, porque
+  `False && _` ya es `False`; `foldl (&&) False (repeat False)` no termina, porque tiene que llegar
+  al final de la lista antes de dar un resultado.
+
+  ## flip y $
+
+  ```haskell
+  flip :: (a -> b -> c) -> b -> a -> c
+  flip f y x = f x y
+
+  ($) :: (a -> b) -> a -> b
+  f $ x = f x
+  ```
+
+  - **`flip` es un adapter.** Con `facturacionSupera cliente monto`, filtrar los que facturan más
+    de $100.000 pide un criterio que reciba el cliente con el monto ya fijo, y el orden de los
+    parámetros no ayuda. Sin tocar la definición:
+    `filter (flip facturacionSupera 100000) clientes`.
+  - **`$` aplica una función a un valor.** Sirve para ahorrar paréntesis:
+    `take 1 . filter even $ [1 .. 10]` en lugar de `(take 1 . filter even) [1 .. 10]`. Y, como
+    cualquier operador, admite secciones: `($ 3)` es «aplicale 3 a la función que te den», lo
+    mismo que `\funcion -> funcion 3`. Por eso `map ($ 3) [(+ 1), (* 2), (^ 2)]` da `[4, 6, 9]`.
+
+  ## Errores comunes
+
+  - **Pasarle a `filter` algo que no es un criterio**: `filter (deuda > 10000) clientes` compara
+    la función `deuda` con un número. El criterio es `(> 10000) . deuda`.
+  - **Usar `map` para seleccionar**: `map ((> 10000) . deuda) clientes` devuelve una lista de
+    `Bool`, uno por cliente, y no los clientes.
+  - **Invertir la sección**: `(10000 >) . deuda` pregunta si la deuda es *menor* que 10.000.
+  - **Confundir el orden de los argumentos** de `filter`, `map`, `any` o `all`: primero la
+    función, después la lista.
+  - **Usar `foldl1` o `foldr1` con una lista que puede estar vacía**, o una semilla que no es el
+    neutro (0 para sumar, 1 para multiplicar).
+  - **Suponer que `foldl` y `foldr` dan lo mismo** con una operación no asociativa, o al aplicar
+    una lista de funciones en la que importa el orden.
+  - **Llamar «de orden superior» a lo que no lo es**: `palindromo . nombre` (una composición de
+    funciones de primer orden) o `sum` (recibe números).
+  - **Olvidar la lista vacía**: `all` de una lista vacía es `True`, y `any`, `False`.
+  - **Escribir la recursividad a mano** cuando alcanza con `filter`, `map`, `any`, `all` o un
+    fold: queda menos declarativo y menos cohesivo.
+  - **Justificar con la definición**: en el final, «el orden superior sirve para reutilizar
+    código» no suma. Hay que señalar qué función recibe cuál, y qué ganó la solución con eso.
+
+  ## Cómo lo pregunta el final
+
+  Composición, aplicación parcial y orden superior aparecen en los 13 finales de 2023 a 2025. Los
+  formatos más comunes:
+
+  - **¿Es de orden superior?**, como verdadero o falso justificado: 04/12/2018 A3a («la función
+    `f` no es de orden superior, pero usa funciones de orden superior»; es el Fácil de este tema),
+    24/02/2024 C2 (sobre `f h = (>15) . sum . filter h . head . map snd`) y 09/12/2017 B3, con
+    trampa: «utiliza orden superior, esto puede verse en el uso de `sum`, `map` y `filter`».
+  - **Dónde y para qué se usaron** composición, aplicación parcial y orden superior: 27/07/2024 A2
+    (los dos conceptos más importantes de
+    `mejorMedicamentoPara sintomas = find (curaTodosLos sintomas) todosLosMedicamentos`),
+    14/12/2024 B4, 16/02/2019 A4 y 20/02/2016 A1. El 07/12/2024 (Funcional 2) pide justificar la
+    utilidad del orden superior en la solución propia y avisa: «no valen respuestas genéricas, no
+    se pide la definición».
+  - **Una persona como lista de criterios**, el patrón que más se repite: una persona, un comité,
+    una competencia o un firewall es una lista de funciones `a -> Bool`, y hay que quedarse con lo
+    que cumple todos los criterios, o alguno. 18/10/2024 A2 (los productos que elegiría una
+    persona), 07/12/2024 Funcional 1b (`preferidosDelComite`), 14/12/2024 B3 (cuyo enunciado
+    aclara que puede haber competencias sin requisitos), 16/02/2019 A3 (los paquetes que pasan un
+    firewall) y 03/08/2024 A2 (`destinosElegidos`, que es el Final de este tema).
+  - **Fold de funciones**: 16/12/2017 A2 pregunta si una cursada se puede modelar como una lista
+    de materias (`Alumno -> Alumno`), y 27/09/2023 B3, si se puede conocer un café después de
+    aplicarle una lista infinita de agregados.
+  - **Reescribir sin recursividad**: 16/07/2016 C2 pide una versión «más declarativa» de una
+    función recursiva (sale con `filter` y `sum`), y 06/10/2016 A3, reescribir con `zipWith` una
+    función recursiva que combina dos listas.
+  - Junto con **evaluación diferida**: `any`, `find` y `head . filter` cortan en el primero que
+    sirve; `sum`, `length` o un `foldl` sobre una lista infinita, no. 19/07/2025 B3 pide los cinco
+    primeros agregados que dejan un café con más de 100 calorías.
+
+  Al responder, señalá la función que se pasa por parámetro y quién la recibe («`filter` recibe el
+  criterio `(> 10000) . deuda`»), en lugar de repetir la definición de orden superior.
+exercises:
+  - name: "¿f es de orden superior?"
+    level: facil
+    source: "Final 04/12/2018 · A3a"
+    description: |
+      *(Final 04/12/2018, A3a)*
+
+      ```haskell
+      f h j = sum . map j . filter h
+      ```
+
+      El final pedía responder si esta afirmación es verdadera o falsa, justificando:
+      **«La función `f` no es de orden superior, pero usa funciones de orden superior.»**
+
+      ¿Cuál es la respuesta correcta?
+    choices:
+      - "Falsa: f recibe h y j, que son funciones (el criterio de filter y la transformación de map), así que f es de orden superior. La segunda parte sí es cierta: filter y map son de orden superior."
+      - option: "Verdadera: f está definida componiendo funciones, y la composición arma funciones de primer orden."
+        why: |
+          Es cierto que componer funciones de primer orden da una función de primer orden:
+          `palindromo . nombre` recibe un cliente y devuelve un `Bool`. Pero eso describe cómo está
+          armado el cuerpo de `f`, no qué recibe `f`. `f` recibe `h` y `j` y las usa como funciones:
+          `h` es el criterio de `filter` y `j`, la transformación de `map`. Su tipo lo dice:
+          `f :: Num c => (a -> Bool) -> (a -> c) -> [a] -> c`.
+      - option: "Verdadera: h y j son parámetros como cualquier otro; que sean funciones depende de con qué se llame a f."
+        why: |
+          El tipo no depende de la llamada: Haskell lo infiere de la definición. Como `filter`
+          recibe a `h`, `h` tiene que ser una función `a -> Bool`, y como `map` recibe a `j`, `j`
+          tiene que ser una función. Llamarla con números no tipa: en `f 3 4 [1, 2]`, el `3`
+          tendría que ser un criterio `a -> Bool`, y un número no es una función.
+      - option: "Falsa: f es de orden superior porque usa sum, map y filter, que son de orden superior."
+        why: |
+          Llega al veredicto correcto con dos errores, y en el final un verdadero o falso mal
+          justificado no suma. `sum` no es de orden superior: recibe una lista de números. Y usar
+          funciones de orden superior no vuelve de orden superior a la que las usa:
+          `soloPares = filter even` usa `filter`, pero recibe una lista y es de primer orden. Lo que
+          hace a `f` de orden superior es que **recibe** `h` y `j`.
+      - option: "Falsa: f no usa funciones de orden superior, porque filter y map están aplicadas parcialmente."
+        why: |
+          La aplicación parcial no cambia qué es `filter`: en `filter h` recibe una función (`h`) y
+          devuelve otra, que espera la lista. Sigue siendo de orden superior, igual que `map` en
+          `map j`. Además, la afirmación es falsa por su primera parte, no por la segunda.
+    answer: "Falsa: f recibe h y j, que son funciones (el criterio de filter y la transformación de map), así que f es de orden superior. La segunda parte sí es cierta: filter y map son de orden superior."
+    explanation: |
+      La afirmación tiene dos partes y la falsa es la primera. Una función es de orden superior si
+      recibe o devuelve funciones, y `f` recibe dos: `h`, que `filter` usa como criterio, y `j`,
+      que `map` aplica a cada elemento. El tipo lo muestra, con dos parámetros que son funciones:
+
+      ```haskell
+      f :: Num c => (a -> Bool) -> (a -> c) -> [a] -> c
+      ```
+
+      La segunda parte es verdadera: `filter` y `map` reciben funciones. `sum`, no.
+
+      Por recibir el criterio y la transformación, `f` sirve para cosas que no tienen nada que ver
+      entre sí (el mismo final lo pedía en A2b): con empleados, `f esJunior snd` suma los sueldos
+      de los juniors, y con números, `f even (* 2) [1 .. 10]` da `60`, el doble de la suma de los
+      pares.
+  - name: "Inmobiliaria: requisitos y ajustes sin recursividad"
+    level: parcial
+    description: |
+      Una inmobiliaria quiere recomendar departamentos. Cada persona que busca alquilar se modela
+      como la **lista de sus requisitos**, que son funciones `Depto -> Bool`. Los ajustes que se le
+      pueden hacer a un depto (un aumento, sumarle las expensas, agregarle una comodidad) son
+      funciones `Depto -> Depto`. El código ya cargado tiene los deptos, algunos requisitos, dos
+      personas (`lucia` y `tomas`) y tres ajustes.
+
+      Definí, **sin recursividad explícita** (con `filter`, `map`, `all`/`any`, algún fold, `flip`
+      o `$`, según convenga):
+
+      1. `leSirve requisitos depto`: si el depto cumple **todos** los requisitos. A quien no pide
+         nada le sirve cualquiera. No tiene que saber nada de departamentos: una prueba la usa con
+         números (`leSirve [even, (> 10)] 12`).
+      2. `deptosPara requisitos deptos`: los deptos de la lista que le sirven a esa persona, en el
+         mismo orden.
+      3. `interesados personas depto`: a cuántas de las personas (cada una es su lista de
+         requisitos) les sirve el depto.
+      4. `ajustar ajustes depto`: el depto después de aplicarle todos los ajustes **en el orden de
+         la lista**. Por ejemplo, `ajustar [aumentar 10, sumarExpensas 20000] almagro` primero
+         aumenta el alquiler un 10 % y después le suma las expensas.
+
+      Las pruebas también arman personas y ajustes nuevos, que el código ya cargado no tiene: tu
+      solución tiene que funcionar con ellos sin cambios. No hace falta escribir las firmas; si las
+      escribís, que sean las más generales.
+
+      Las pruebas no detectan la recursividad: una versión recursiva pasa, pero no es lo que se
+      pide.
+    extra: |
+      data Depto = Depto {
+        barrio :: String,
+        ambientes :: Int,
+        alquiler :: Int,
+        comodidades :: [String]
+      } deriving (Show, Eq)
+
+      palermo = Depto "Palermo" 2 450000 ["balcon", "lavadero"]
+      caballito = Depto "Caballito" 3 380000 ["patio"]
+      almagro = Depto "Almagro" 1 250000 []
+      belgrano = Depto "Belgrano" 4 700000 ["balcon", "cochera"]
+
+      deptos = [palermo, caballito, almagro, belgrano]
+
+      -- Requisitos (Depto -> Bool)
+      tiene comodidad = elem comodidad . comodidades
+      cuestaHasta monto = (<= monto) . alquiler
+      tieneAlMenos cantidad = (>= cantidad) . ambientes
+
+      -- Lo que busca cada persona: su lista de requisitos
+      lucia = [tiene "balcon", cuestaHasta 500000]
+      tomas = [tieneAlMenos 3]
+
+      -- Ajustes (Depto -> Depto)
+      aumentar porcentaje depto = depto { alquiler = alquiler depto + alquiler depto * porcentaje `div` 100 }
+      sumarExpensas monto depto = depto { alquiler = alquiler depto + monto }
+      agregarComodidad comodidad depto = depto { comodidades = comodidades depto ++ [comodidad] }
+    initial: |
+      -- Definí las cuatro funciones sin recursividad explícita.
+
+      leSirve = undefined
+
+      deptosPara = undefined
+
+      interesados = undefined
+
+      ajustar = undefined
+    test: |
+      describe "leSirve" $ do
+        it "a Lucía le sirve Palermo: tiene balcón y cuesta menos de 500000" $
+          leSirve lucia palermo `shouldBe` True
+        it "a Lucía no le sirve Belgrano: tiene balcón, pero es caro" $
+          leSirve lucia belgrano `shouldBe` False
+        it "a Lucía no le sirve Caballito: es barato, pero no tiene balcón" $
+          leSirve lucia caballito `shouldBe` False
+        it "a quien no pide nada le sirve cualquier depto" $
+          leSirve [] almagro `shouldBe` True
+        it "no sabe nada de departamentos: también sirve con números" $
+          leSirve [even, (> 10)] 12 `shouldBe` True
+        it "con números también exige todos los requisitos" $
+          leSirve [even, (> 10)] 8 `shouldBe` False
+      describe "deptosPara" $ do
+        it "los deptos para Lucía" $
+          deptosPara lucia deptos `shouldBe` [palermo]
+        it "los deptos para Tomás, en el orden de la lista" $
+          deptosPara tomas deptos `shouldBe` [caballito, belgrano]
+        it "sin requisitos, todos" $
+          deptosPara [] deptos `shouldBe` deptos
+        it "una persona nueva, con un requisito armado en la prueba" $
+          deptosPara [tiene "balcon", \depto -> barrio depto /= "Palermo"] deptos `shouldBe` [belgrano]
+      describe "interesados" $ do
+        it "Palermo le interesa solo a Lucía" $
+          interesados [lucia, tomas] palermo `shouldBe` 1
+        it "Caballito le interesa a Tomás y a quien no pide nada" $
+          interesados [lucia, tomas, []] caballito `shouldBe` 2
+        it "Almagro no le interesa a ninguno de los dos" $
+          interesados [lucia, tomas] almagro `shouldBe` 0
+        it "con personas nuevas, armadas en la prueba" $
+          interesados [lucia, [tieneAlMenos 4], [\depto -> length (comodidades depto) >= 2]] belgrano `shouldBe` 2
+      describe "ajustar" $ do
+        it "aplica los ajustes en el orden de la lista: primero el aumento" $
+          alquiler (ajustar [aumentar 10, sumarExpensas 20000] almagro) `shouldBe` 295000
+        it "y en el otro orden, primero las expensas" $
+          alquiler (ajustar [sumarExpensas 20000, aumentar 10] almagro) `shouldBe` 297000
+        it "sin ajustes, el depto queda igual" $
+          ajustar [] palermo `shouldBe` palermo
+        it "con un ajuste nuevo, armado en la prueba" $
+          ajustar [agregarComodidad "parrilla", \depto -> depto { ambientes = ambientes depto + 1 }] almagro `shouldBe` Depto "Almagro" 2 250000 ["parrilla"]
+    solution: |
+      leSirve requisitos depto = all ($ depto) requisitos
+
+      deptosPara requisitos = filter (leSirve requisitos)
+
+      interesados personas depto = length (filter (flip leSirve depto) personas)
+
+      ajustar ajustes depto = foldl (flip ($)) depto ajustes
+    hint: |
+      En `leSirve`, la lista que se recorre es la de requisitos y lo que queda fijo es el depto. En
+      `ajustar`, `foldl` le pasa a la operación primero lo acumulado (el depto) y después el
+      elemento de la lista (el ajuste), y `($)` espera primero la función.
+    explanation: |
+      **`leSirve`.** La lista es de funciones y el dato está fijo, así que el criterio que recibe
+      `all` es «aplicale este requisito al depto»: la sección `($ depto)`, que es lo mismo que
+      `\requisito -> requisito depto`. Con `any`, a Lucía le serviría Caballito (es barato, aunque
+      no tenga balcón). Y `all` de una lista vacía es `True`: a quien no pide nada le sirve
+      cualquiera. Con `foldr1 (&&) (map ($ depto) requisitos)` esa prueba falla, porque `foldr1` no
+      acepta la lista vacía. Como nada en la definición habla de departamentos, el tipo es
+      `[a -> Bool] -> a -> Bool`, y por eso sirve también con números. Una firma con `Depto` no
+      pasa esa prueba.
+
+      **`deptosPara`.** `leSirve requisitos`, aplicada parcialmente, ya es el criterio
+      `Depto -> Bool` que espera `filter`.
+
+      **`interesados`.** Ahora lo fijo es el depto y lo que se recorre son las personas, pero
+      `leSirve` recibe primero los requisitos. `flip` hace de adapter sin tocar `leSirve`:
+      `flip leSirve depto` es una función que recibe los requisitos de una persona. También valen
+      la sección `` (`leSirve` depto) `` o la lambda `\requisitos -> leSirve requisitos depto`.
+
+      **`ajustar`.** Es un fold de funciones: la semilla es el depto y cada paso le aplica el
+      ajuste siguiente. `foldl` le pasa a la operación primero lo acumulado y después el ajuste, y
+      `($)` espera primero la función: de ahí `flip ($)`. Con `foldr ($) depto ajustes` el orden
+      queda invertido: primero se aplica el último ajuste, y el alquiler de Almagro da 297000 en
+      lugar de 295000. Otras dos versiones que pasan las pruebas:
+
+      ```haskell
+      ajustar ajustes depto = foldr ($) depto (reverse ajustes)
+      -- o bien:
+      -- ajustar ajustes depto = foldl (\deptoAjustado ajuste -> ajuste deptoAjustado) depto ajustes
+      ```
+
+      **La extensibilidad.** Las pruebas arman requisitos, personas y ajustes que la solución no
+      conoce, y funcionan sin cambiar nada. `leSirve` y `ajustar` delegan en funciones que reciben
+      por parámetro y solo comparten con ellas el contrato (`Depto -> Bool`, `Depto -> Depto`).
+      Sumar un requisito nuevo es escribir una función, no tocar `leSirve`.
+
+      **¿Y con recursividad?** Esta versión de `leSirve` pasa todas sus pruebas:
+
+      ```haskell
+      leSirve [] depto = True
+      leSirve (requisito:requisitos) depto = requisito depto && leSirve requisitos depto
+      ```
+
+      Pero cada ecuación tiene dos objetivos a la vez: recorrer la lista y decidir qué se hace con
+      cada requisito. Además hay que acertar el caso base: con `False` en lugar de `True`,
+      `leSirve` da `False` siempre. Escritas así, `deptosPara`, `interesados` y `ajustar`
+      repetirían cada una su propio recorrido, con su caso base. Es lo mismo que pasa en la teoría
+      con `clientesQueDeben` frente a `filter`: con `all`, `filter` y `foldl` el recorrido ya está
+      escrito, y cada función dice solo *qué* quiere. Queda más declarativa y más cohesiva.
+  - name: "¿destinosElegidos funciona?"
+    level: final
+    source: "Final 03/08/2024 · A2a"
+    legacy: [4204]
+    description: |
+      *(Final 03/08/2024, A2a)*
+
+      Queremos estudiar el comportamiento de la gente que se va de vacaciones. Contamos con:
+
+      ```haskell
+      data Destino = Lugar {
+        nombre :: [Char],
+        precio :: Float,
+        atractivos :: [String]
+      }
+
+      tieneBoliches destino = ((elem "boliches") . atractivos) destino
+      barato destino = precio destino < 50
+
+      alguien = [tieneBoliches, barato]
+      ```
+
+      Se cuenta con una función que permite establecer, dada una lista de destinos turísticos,
+      cuáles elegiría una persona según sus requisitos (por ejemplo, `alguien`), asumiendo que elige
+      un destino que cumpla al menos uno:
+
+      ```haskell
+      destinosElegidos requisitos destinos = filter (f requisitos) destinos
+      f requisitos destino = any destino requisitos
+      ```
+
+      El final pedía responder si es verdadero o falso, justificar y corregir la implementación en
+      caso de ser posible: **«La solución funciona correctamente.»**
+
+      Marcá **todas** las afirmaciones correctas.
+    choices:
+      - option: "La afirmación es falsa: any espera primero el criterio y después la lista, y f le pasa el destino como criterio y los requisitos como la lista a recorrer."
+        why: |
+          Hay que marcarla. `any :: (a -> Bool) -> [a] -> Bool` le aplica su primer argumento a
+          cada elemento de la lista. En `any destino requisitos`, la lista que se recorre es la
+          correcta (los requisitos), pero el criterio no: el destino, que es un dato, ocupa el
+          lugar del criterio, y `any` lo aplicaría a cada requisito. Lo que hace falta es un
+          criterio que reciba un requisito y se lo aplique al destino.
+      - option: "La afirmación es verdadera: para cada destino, any se fija si se cumple alguno de los requisitos de la persona, que es lo que pide la consigna."
+        why: |
+          Leída en castellano («¿se cumple algún requisito para el destino?») suena bien, y es lo
+          que la función *quiere* hacer. Pero `any` recibe primero el criterio y después la lista:
+          `any destino requisitos` usa al destino como criterio, como si fuera una función que se
+          aplica a cada requisito. Con requisitos que son funciones y destinos que son datos, la
+          consulta no tipa.
+      - option: "La afirmación es falsa porque any no puede recorrer una lista de funciones como alguien."
+        why: |
+          El veredicto es correcto, pero la justificación no, y en el final un verdadero o falso
+          mal justificado no suma. `any` recorre listas de cualquier tipo, también de funciones:
+          `any (\requisito -> requisito destino) alguien` funciona sin problema. Lo que falla es qué
+          se pasa en cada argumento.
+      - option: "Sin firmas, las definiciones de f y destinosElegidos compilan: el error de tipos aparece recién al usarlas con alguien y una lista de destinos."
+        why: |
+          Hay que marcarla. Haskell infiere los tipos a partir de la definición, sin saber para qué
+          se escribió. En `any destino requisitos`, `destino` está en el lugar del criterio, así
+          que es una función, y `requisitos` es una lista de lo que esa función recibe:
+          `f :: [a] -> (a -> Bool) -> Bool`. Ese tipo es coherente, y la definición compila. El
+          error aparece en una consulta como `destinosElegidos alguien [bariloche, gesell]`, con
+          `bariloche` y `gesell` de tipo `Destino`: ahí `a` es `Destino -> Bool`, y cada destino
+          tendría que ser una función `(Destino -> Bool) -> Bool`. GHC responde
+          *Couldn't match expected type ‘(Destino -> Bool) -> Bool’ with actual type ‘Destino’*.
+      - option: "Haskell infiere f :: [Destino -> Bool] -> Destino -> Bool, porque alguien es una lista de requisitos de destinos."
+        why: |
+          La inferencia mira solo la definición de `f`, no cómo se pensaba usarla, y en `f` no
+          aparece nada de `Destino`. Por el lugar que ocupa cada parámetro en `any`, infiere
+          `f :: [a] -> (a -> Bool) -> Bool`: los requisitos como datos y el destino como criterio.
+          Si se le escribe la firma `[Destino -> Bool] -> Destino -> Bool`, la definición deja de
+          compilar: *Couldn't match expected type ‘(Destino -> Bool) -> Bool’ with actual type
+          ‘Destino’*, en el primer argumento de `any`, `destino`. Es el mismo error que aparece al
+          usar `f` sin firma con `alguien` y una lista de destinos, solo que ahora en la definición
+          de `f`.
+      - option: "Se corrige con any ($ destino) requisitos: el criterio pasa a ser «aplicarle el requisito al destino» y la lista que se recorre es la de requisitos."
+        why: |
+          Hay que marcarla. `($ destino)` es la sección de `$` con el destino a la derecha: una
+          función que recibe un requisito y se lo aplica al destino, lo mismo que
+          `\requisito -> requisito destino`. Es el criterio `(Destino -> Bool) -> Bool` que `any`
+          necesita para recorrer una lista de requisitos.
+      - option: "Se corrige con flip any requisitos destino, porque flip invierte el orden de los argumentos de any."
+        why: |
+          Por definición de `flip`, `flip any requisitos destino` es `any destino requisitos`: la
+          misma expresión de antes, con el mismo error. `flip` sirve cuando la función que tenés
+          recibe los argumentos en otro orden que el que necesitás. Acá el problema no es el orden
+          en que se pasan, sino que `destino` no es un criterio.
+      - option: "Se corrige con any (destino $) requisitos: (destino $) es la misma sección que ($ destino), escrita del otro lado."
+        why: |
+          El lado de la sección importa. `(destino $)` deja fijo el operando de la izquierda: es
+          `\requisito -> destino $ requisito`, o sea `destino requisito`, que vuelve a usar al
+          destino como función. `($ destino)` deja fijo el de la derecha:
+          `\requisito -> requisito $ destino`.
+    answers:
+      - "La afirmación es falsa: any espera primero el criterio y después la lista, y f le pasa el destino como criterio y los requisitos como la lista a recorrer."
+      - "Sin firmas, las definiciones de f y destinosElegidos compilan: el error de tipos aparece recién al usarlas con alguien y una lista de destinos."
+      - "Se corrige con any ($ destino) requisitos: el criterio pasa a ser «aplicarle el requisito al destino» y la lista que se recorre es la de requisitos."
+    explanation: |
+      **¿Funciona?** No. `any :: (a -> Bool) -> [a] -> Bool` le aplica su primer argumento a cada
+      elemento de la lista. La lista está bien (los requisitos), pero el criterio no: `f` le pasa
+      `destino`, un dato, como si fuera una función que se aplica a cada requisito. Lo que hace
+      falta es una función que reciba un requisito y se lo aplique al destino.
+
+      **¿Por qué compila igual?** Sin firmas, Haskell infiere tipos coherentes con lo que está
+      escrito, aunque no sea lo que se quiso escribir:
+
+      ```haskell
+      f :: [a] -> (a -> Bool) -> Bool
+      destinosElegidos :: [a] -> [a -> Bool] -> [a -> Bool]
+      ```
+
+      (Con un GHC actual, `:t` muestra `Foldable t => t a` en lugar de `[a]`.) Fijate lo que dice
+      el segundo tipo: con los argumentos al revés, `destinosElegidos destinos alguien` tipa, y
+      devuelve los requisitos de `alguien` que cumple algún destino. La consulta pensada,
+      `destinosElegidos alguien destinos`, es la que no tipa. Por eso conviene escribir las
+      firmas: con `f :: [Destino -> Bool] -> Destino -> Bool`, el error aparece en la definición
+      de `f`, que es donde está.
+
+      **La corrección.**
+
+      ```haskell
+      destinosElegidos requisitos destinos = filter (cumpleAlgunRequisito requisitos) destinos
+
+      cumpleAlgunRequisito requisitos destino = any ($ destino) requisitos
+      -- o bien: any (\requisito -> requisito destino) requisitos
+      ```
+
+      Cambiar `any` por `all` no la arregla (tiene el mismo tipo, y `destino` sigue en el lugar del
+      criterio) y además cambia el significado: la consigna pide que el destino cumpla al menos un
+      requisito.
+
+      En el enunciado original, `tieneBoliches` escribía `'boliches'` con comillas simples, que en
+      Haskell no compila (las comillas simples son para un solo `Char`). Acá va `"boliches"`.

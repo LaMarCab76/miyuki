@@ -459,7 +459,7 @@ exercises:
       **V o F:** La clase `Vehiculo` es necesaria para que la autopista pueda tratar a todos los
       vehículos por igual.
     context: |
-      Los autos pagan $10 por eje y los camiones $20 por eje. Se paga con Pass (descuenta un
+      El auto paga $10 y el camión, $20 por cada eje. Se paga con Pass (descuenta un
       peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
       diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
       Debajo de cada una hay tres subclases: `AutoConPass`, `AutoConSube`, `AutoConEfectivo`,
@@ -493,8 +493,8 @@ exercises:
       - option: "Falso: porque Wollok no permite clases abstractas."
         why: |
           El veredicto es correcto, pero la justificación no. Wollok sí permite clases
-          abstractas: alcanza con declarar un método sin cuerpo, como `method tarifaPorEje()` en
-          la solución. Y aunque no las permitiera, no tendría nada que ver: la superclase sobra
+          abstractas: alcanza con declarar un método sin cuerpo, como `method tarifa()` en la
+          solución superadora de Peajes. Y aunque no las permitiera, no tendría nada que ver: la superclase sobra
           porque el polimorfismo no depende de la herencia.
     answer: "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
     explanation: |

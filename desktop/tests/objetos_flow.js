@@ -73,8 +73,11 @@
   await waitFor(()=>document.querySelector('main h1')?.textContent==='Final de Paradigmas');
   if(document.querySelector('.book [data-chapter="201"], .book [data-guide="11"]') ||
     catalog.book.guides.some(g=>g.id===11)) throw Error('El final muestra guías del recuperatorio');
-  // The previous questions wait in «Banco anterior» until every one has its new topic.
-  (await waitFor(()=>document.querySelector('[data-chapter="305"]'))).click();
-  await waitFor(()=>document.querySelector('h2 [data-guide="41"]'));
+  // Every previous question has its topic now: the temporary «Banco anterior» is gone.
+  await waitFor(()=>document.querySelector('.book [data-chapter="303"]'));
+  if(document.querySelector('[data-chapter="305"]') || catalog.book.guides.some(g=>g.id===41||g.id===42))
+    throw Error('Sigue el banco anterior');
+  document.querySelector('.book [data-chapter="303"]').click();
+  await waitFor(()=>document.querySelector('.topic [data-ex="7201"]') && document.querySelector('.topic [data-ex="8101"]'));
   window.testResult='ok';
 })().catch(e=>{window.testResult=String(e)});

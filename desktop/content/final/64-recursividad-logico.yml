@@ -1,0 +1,635 @@
+id: 64
+chapter: 2
+paradigm: logico
+name: "Recursividad en lógico"
+description: |
+  Predicados que se definen en términos de sí mismos: caso base y caso recursivo como cláusulas
+  separadas, relaciones a n niveles, acumular con `is` después de la llamada, cuándo hace falta un
+  caso para la lista vacía, cuándo una recursión termina y cómo el backtracking multiplica sus
+  respuestas.
+modules: "Módulo 5"
+frequency: "Baja"
+frequency_note: "En tres finales entre 2016 y 2018 (el último, el 04/12/2018); en ninguno de los de 2023 a 2025."
+theory: |
+  ## La idea: un predicado que se usa en su propia definición
+
+  En lógico, un programa es un conjunto de cláusulas que definen relaciones entre individuos. Lo
+  que puede ser recursivo, entonces, es **la definición de un predicado**: alguna de sus cláusulas
+  lo consulta a él mismo. Para que eso funcione hacen falta dos clases de cláusula:
+
+  - un **caso base**, el corte de la recursividad: se resuelve sin volver a consultar el predicado;
+  - al menos un **caso recursivo**: se resuelve consultando el mismo predicado para un problema más
+    chico, un paso más cerca del caso base.
+
+  Son cláusulas separadas, y las cláusulas de un predicado funcionan como un **o**: alcanza con que
+  se cumpla una. Ojo con el castellano, que dice «y» donde la lógica dice «o». «Mis ancestros son mis
+  padres y los ancestros de mis padres» significa que alguien es mi ancestro si es mi padre, **o** si
+  es ancestro de alguno de mis padres. Si unís las dos condiciones con una coma en una sola
+  cláusula, pedís las dos a la vez y te quedás sin caso base: el predicado no da `true` para nadie.
+
+  ## Relaciones a n niveles
+
+  Los ejemplos usan esta base:
+
+  ```prolog
+  % progenitor(Progenitor, Hijo)
+  progenitor(abe, homero).
+  progenitor(mona, homero).
+  progenitor(clancy, marge).
+  progenitor(jacqueline, marge).
+  progenitor(homero, bart).
+  progenitor(marge, bart).
+  progenitor(homero, lisa).
+  progenitor(marge, lisa).
+  ```
+
+  `abuelo/2` sale sin recursividad, encadenando dos `progenitor/2`; bisabuelo, con tres. Pero
+  «ancestro» no tiene una cantidad fija de niveles, y no se puede escribir una cláusula por nivel.
+  La recursividad lo resuelve sin saber cuántos hay:
+
+  ```prolog
+  % Caso base: mis progenitores.
+  ancestro(Ancestro, Persona) :-
+      progenitor(Ancestro, Persona).
+  % Caso recursivo: los ancestros de mis progenitores.
+  ancestro(Ancestro, Persona) :-
+      progenitor(Progenitor, Persona),
+      ancestro(Ancestro, Progenitor).
+
+  % ?- ancestro(Quien, bart).
+  % Quien = homero ; Quien = marge ; Quien = abe ; Quien = mona ;
+  % Quien = clancy ; Quien = jacqueline ; false.
+  ```
+
+  Cada vez que se aplica el caso recursivo, la búsqueda sube un nivel a través de un hecho de
+  `progenitor/2`. Cuando no hay más hacia dónde subir (nadie es progenitor de abe), `progenitor/2`
+  falla y esa rama se termina.
+
+  Las respuestas salen de a una, como en cualquier consulta: la recursividad no quita las múltiples
+  soluciones. Si hay dos caminos para llegar de un individuo a otro, hay dos respuestas. En el
+  ejemplo de la cátedra, `kilometrosViaje/3` suma las distancias de una ruta tramo por tramo, y de
+  Puerto Madryn a El Calafate responde 1711 y 1772: dos rutas, dos respuestas.
+
+  **¿Es inversible?** `ancestro/2` lo es para los dos argumentos: `ancestro(abe, Quien)` responde
+  homero, bart y lisa, y `ancestro(A, P)` responde los 16 pares. La razón: en el caso base,
+  `progenitor/2` es un hecho y liga lo que haya llegado libre. En el recursivo, lo primero que se
+  consulta también es `progenitor/2`, que liga a `Persona` (si llegó libre) y a `Progenitor`; a
+  `Ancestro` lo liga la llamada recursiva, que recibe `Progenitor` ya ligado y es inversible por el
+  mismo razonamiento.
+
+  Y no hace falta decir quién **no** es ancestro de quién: por universo cerrado, lo que no se puede
+  deducir es falso. `ancestro(bart, abe)` da `false` sin ninguna cláusula extra.
+
+  ## Acumular: el `is` va después de la llamada
+
+  Cuando la recursión calcula un valor (un total, una distancia, una posición), el orden es: primero
+  resolver el problema más chico, que liga un resultado parcial, y recién después hacer la cuenta.
+
+  ```prolog
+  kilos(heladera, 60).
+  kilos(microondas, 12).
+  kilos(tele, 15).
+
+  pesoTotal([], 0).
+  pesoTotal([Cosa|Cosas], Total) :-
+      pesoTotal(Cosas, Subtotal),
+      kilos(Cosa, Kilos),
+      Total is Subtotal + Kilos.
+
+  % ?- pesoTotal([heladera, tele], Total).   Total = 75.
+  ```
+
+  Si el `is` va primero, `Subtotal` y `Kilos` todavía están libres y la consulta da error de
+  instanciación. Como fórmula lógica da lo mismo; para el motor, que prueba de izquierda a derecha,
+  no. Y `Total = Subtotal + Kilos` tampoco sirve: liga `Total` a la estructura `0+15+60`, no al
+  número 75.
+
+  El `nth1/3` que la cátedra reescribe como `enesimo/3` tiene la misma forma: el caso base es el
+  elemento que está en la cabeza (posición 1), y el recursivo lo busca en la cola y después calcula
+  `Posicion is PosicionEnLaCola + 1`.
+
+  ## Listas: ¿hace falta un caso para `[]`?
+
+  La lista es una estructura recursiva: o es vacía, o tiene una cabeza y una cola que es otra lista.
+  Por eso un predicado que recorre una lista tiene una cláusula para `[Cabeza|Cola]` que se consulta
+  de nuevo con la `Cola`. La pregunta clave es si la relación **vale** para la lista vacía:
+
+  - Si vale, va un caso base para `[]`. El peso total de ninguna cosa es 0: `pesoTotal([], 0)`.
+  - Si no vale, no se escribe nada, por universo cerrado. `member/2` no tiene cláusula para `[]`
+    porque ningún elemento está en una lista vacía:
+
+  ```prolog
+  % Es member/2 con otro nombre, para no chocar con el que ya existe.
+  pertenece(Elemento, [Elemento|_]).
+  pertenece(Elemento, [_|Cola]) :- pertenece(Elemento, Cola).
+  % ?- pertenece(X, [3, 4, 6]).   X = 3 ; X = 4 ; X = 6 ; false.
+  ```
+
+  Agregar una cláusula «que dé false» para la lista vacía es un error de concepto: lo que no se
+  puede deducir ya es falso.
+
+  ## ¿Termina?
+
+  Una consulta recursiva termina si cada llamada se acerca al caso base: la lista que se recorre es
+  más corta, o cada paso consume un hecho de una relación finita y sin ciclos, como `progenitor/2`.
+  Hay tres maneras típicas de romper eso.
+
+  **1. La llamada recursiva antes del paso que avanza.**
+
+  ```prolog
+  ancestro(Ancestro, Persona) :- progenitor(Ancestro, Persona).
+  ancestro(Ancestro, Persona) :-
+      ancestro(Ancestro, Progenitor),
+      progenitor(Progenitor, Persona).
+  % ?- ancestro(abe, Quien).   homero, bart, lisa... y al pedir otra, no termina.
+  % ?- ancestro(bart, abe).    no termina.
+  ```
+
+  Dice lo mismo que la versión de arriba, pero el motor prueba de izquierda a derecha: la segunda
+  cláusula vuelve a consultar `ancestro(Ancestro, _)` sin haber avanzado, esa consulta hace lo
+  mismo, y así hasta agotar la memoria. Puede llegar a dar todas las respuestas correctas, pero
+  cuando le pedís una más, o cuando tendría que responder `false`, se cuelga.
+
+  **2. Ciclos.** Si los hechos forman un ciclo, o si la relación se da vuelta adentro de la
+  recursión, el caso recursivo puede volver al punto de partida:
+
+  ```prolog
+  pariente(Uno, Otro) :- progenitor(Uno, Otro).
+  pariente(Uno, Otro) :- pariente(Otro, Uno).
+  % ?- pariente(bart, abe).   no termina: pregunta pariente(abe, bart),
+  %                           que pregunta pariente(bart, abe)...
+  ```
+
+  Por eso conviene hacer como la cátedra con `kilometrosViaje/3`: para que sirva en los dos
+  sentidos, no se lo da vuelta adentro, sino que se agrega `totalViaje/3`, que lo consulta con
+  origen y destino en un orden y, en otra cláusula, en el otro.
+
+  **3. Lo que tenía que achicarse llega libre.** `pertenece(4, Lista)` no tiene ninguna lista que
+  recorrer, así que la va armando: `Lista = [4|_]`, `Lista = [_, 4|_]`, `Lista = [_, _, 4|_]`…
+  infinitas respuestas. Por eso `member/2` es inversible solo para su primer argumento: no tiene
+  sentido preguntar qué listas contienen al 4.
+
+  Cuando se recorre una lista ligada, que falte el caso base **no** hace que la consulta no termine:
+  la recursión llega a la lista vacía, ninguna cláusula unifica y esa consulta falla. El resultado
+  es un `false`, no un cuelgue. (En funcional, en cambio, un patrón que falta para la lista vacía da
+  error.) Distinto es una recursión que no recorre nada finito, como una cuenta regresiva con
+  `cuenta(N) :- M is N - 1, cuenta(M).`: `cuenta(3)` consulta `cuenta(2)`, `cuenta(1)`,
+  `cuenta(0)`, `cuenta(-1)`… y, sin un caso base que la corte, no termina.
+
+  ## Cláusulas, alternativas y backtracking
+
+  Cada cláusula es una alternativa. El motor las prueba en el orden en que están escritas y, cuando
+  le pedís otra respuesta, vuelve al último punto donde quedó una alternativa sin probar: eso es el
+  **backtracking**. En un predicado recursivo trae dos consecuencias.
+
+  La primera: el orden de las cláusulas cambia el **orden** de las respuestas, no cuáles son
+  (siempre que la recursión termine). Con el caso recursivo de `ancestro/2` escrito primero,
+  `ancestro(Quien, bart)` responde abe, mona, clancy y jacqueline, y recién después homero y marge.
+
+  La segunda: si dos cláusulas pueden aplicarse al mismo caso, el predicado tiene una respuesta por
+  cada una. Se ve sin recursividad:
+
+  ```prolog
+  categoria(Monto, alta) :- Monto > 1000.
+  categoria(_, baja).
+  % ?- categoria(5000, Categoria).   Categoria = alta ; Categoria = baja.
+  ```
+
+  La segunda cláusula no tiene condición, así que vale para cualquier monto, también para 5000. En un
+  predicado recursivo, una alternativa así se ofrece de nuevo en cada paso, y las combinaciones se
+  multiplican. Por eso cada cláusula tiene que decir **cuándo** se aplica, y por eso conviene probar
+  las consultas pidiendo todas las respuestas, no solo la primera.
+
+  ## Recursividad, `forall` y `findall`
+
+  Muchas preguntas sobre «todos los elementos de una lista» no necesitan recursividad:
+
+  ```prolog
+  todasLivianas(Cosas) :-
+      forall(member(Cosa, Cosas), (kilos(Cosa, Kilos), Kilos < 20)).
+  ```
+
+  Esta versión es más **declarativa**: dice qué se tiene que cumplir, sin decir cómo se recorre la
+  lista ni qué pasa con la vacía (el `forall` es verdadero por vacuidad). Para sumar alcanza con
+  `findall` y `sum_list/2`. La recursividad hace falta cuando ningún predicado de orden superior hace
+  el recorrido por vos: relaciones a n niveles, como `ancestro/2`, o caminos que se arman paso a
+  paso. Y si podés trabajar directamente con los hechos, es mejor que armar una lista con `findall`
+  para después recorrerla.
+
+  ## Errores comunes
+
+  - Unir el caso base y el recursivo con una coma en una sola cláusula: es un «y», y el predicado
+    queda sin caso base.
+  - Escribir la llamada recursiva antes del paso que avanza: no termina.
+  - Hacer la cuenta con `is` antes de la llamada recursiva (error de instanciación), o con `=` (queda
+    una estructura, no un número).
+  - Olvidar el caso para `[]` cuando la relación vale para la lista vacía, o escribir uno «que da
+    false» cuando no vale.
+  - Creer que, al recorrer una lista ligada, un caso base faltante hace que la consulta no termine:
+    da `false`.
+  - Dejar una cláusula sin condición que se superpone con otra: aparecen respuestas de más al hacer
+    backtracking.
+  - Dar vuelta la relación adentro de la recursión para hacerla simétrica: no termina.
+  - Consultar con libre el argumento que la recursión tenía que achicar: infinitas respuestas.
+  - Pensar que un predicado recursivo responde una sola vez.
+
+  ## Cómo lo pregunta el final
+
+  La recursividad en lógico es de los temas menos pedidos: aparece en tres finales de 2016 a 2018 (el
+  último, el 04/12/2018) y en ninguno de los de 2023 a 2025. Cuando aparece, viene mezclada con
+  inversibilidad y backtracking:
+
+  - **Escribí el predicado recursivo.** 04/12/2018 B2-B3: `recibe(Pais1, Pais2)`, directo o
+    indirecto, y qué concepto permite relacionar a EEUU con Zimbabwe por la carne (lo practicás en
+    el Parcial).
+  - **¿Por qué responde false?** 20/02/2016 C1: `todosResistentes(madera)` da `false` con una versión
+    que usa `findall` y un predicado recursivo, y con otra que usa `forall` (la recursiva la
+    practicás en el Fácil). En C3 piden comparar las dos en declaratividad.
+  - **Compará dos soluciones.** 15/07/2017 B1-B3: una con `findall` y otra que recorre la lista con
+    un predicado recursivo; si son inversibles, qué responden las consultas existenciales y qué
+    concepto del paradigma genera la diferencia. Es el Final de este tema.
+  - **Analizá tus propios predicados.** Los finales recientes no piden recursividad, pero sí el
+    análisis de inversibilidad de lo que escribiste (07/12/2024, Lógico 4; 06/12/2025 5c). Si usás
+    un predicado recursivo, revisá también si termina.
+exercises:
+  - name: "Todos resistentes: la recursión que da false"
+    level: facil
+    source: "Final 20/02/2016 · C1"
+    description: |
+      *(Final 20/02/2016 · Parte C, punto 1)*
+
+      Dada esta base de conocimientos:
+
+      ```prolog
+      % material(Nombre, Tipo, Grosor)
+      material(pino, madera, 20).
+      material(algarrobo, madera, 10).
+      material(acero, metal, 25).
+      material(aluminio, metal, 12).
+
+      esResistente(algarrobo).
+      esResistente(Material) :- material(Material, _, Grosor), Grosor > 15.
+      ```
+
+      Para saber si todos los materiales de un tipo son resistentes, se propuso:
+
+      ```prolog
+      todosResistentes(Tipo) :-
+          findall(Material, material(Material, Tipo, _), Materiales),
+          resisten(Materiales).
+
+      resisten([Material|Materiales]) :-
+          esResistente(Material),
+          resisten(Materiales).
+      ```
+
+      La consulta `todosResistentes(madera)` responde `false`, aunque las dos maderas son
+      resistentes. ¿Por qué? (El final mostraba también una versión con `forall`, que tenía otro
+      problema; acá va solo la recursiva.)
+    choices:
+      - "Falta el caso base: cada llamada recibe la cola de la lista, y al llegar a resisten([]) ninguna cláusula unifica, así que esa consulta falla y arrastra a las anteriores. Se arregla con el hecho resisten([])."
+      - option: "algarrobo no es resistente: tiene grosor 10, y la regla pide más de 15."
+        why: |
+          `esResistente/1` tiene dos cláusulas, y alcanza con que se cumpla una: las cláusulas de
+          un predicado son un «o». La primera es un hecho, `esResistente(algarrobo)`, así que
+          `esResistente(algarrobo)` da `true` sin mirar el grosor. El grosor solo decide para los
+          materiales sin hecho propio, como pino (20 > 15).
+      - option: "La recursión no termina: resisten/1 se llama a sí misma sin condición de corte, y el motor la corta respondiendo false."
+        why: |
+          Termina, y enseguida: con `[pino, algarrobo]` hay tres consultas, `resisten([pino,
+          algarrobo])`, `resisten([algarrobo])` y `resisten([])`, cada una con una lista más corta.
+          Como la lista se achica en cada llamada, que falte el caso base no hace infinita la
+          recursión: hace que la última consulta no tenga ninguna cláusula con la que unificar,
+          porque `[]` no tiene cabeza ni cola, y falle.
+          Una consulta que no termina no responde `false`: se cuelga o agota la memoria.
+      - option: "findall no liga variables hacia afuera, así que resisten/1 recibe Materiales sin ligar."
+        why: |
+          Lo que `findall` no liga hacia afuera es la variable del molde: después del `findall`,
+          `Material` sigue libre. Pero la lista que arma, su tercer argumento, sí queda ligada:
+          `Materiales = [pino, algarrobo]`. `resisten/1` recibe esa lista.
+    answer: "Falta el caso base: cada llamada recibe la cola de la lista, y al llegar a resisten([]) ninguna cláusula unifica, así que esa consulta falla y arrastra a las anteriores. Se arregla con el hecho resisten([])."
+    hint: "Seguí la consulta con la lista que arma el findall: ¿qué recibe resisten/1 en la última llamada?"
+    explanation: |
+      Una relación sobre listas lleva caso base para `[]` cuando **vale** para la lista vacía.
+      «Todos los materiales de esta lista resisten» es verdadero para una lista sin materiales (no
+      hay ninguno que no resista), así que falta esa cláusula:
+
+      ```prolog
+      resisten([]).
+      resisten([Material|Materiales]) :-
+          esResistente(Material),
+          resisten(Materiales).
+      ```
+
+      Con `Materiales = [pino, algarrobo]`, la consulta pasa por `resisten([pino, algarrobo])`,
+      `resisten([algarrobo])` y `resisten([])`. Antes, esa última no unificaba con ninguna cláusula
+      y fallaba, y con ella toda la cadena. Ahora `todosResistentes(madera)` da `true`, y
+      `todosResistentes(metal)` sigue dando `false`: aluminio tiene 12 de grosor y no tiene hecho
+      propio.
+
+      Una consecuencia para tener en cuenta: con el caso base, `todosResistentes(plastico)` da
+      `true`, porque no hay materiales de plástico y la lista vacía cumple. Es la misma vacuidad
+      que tiene el `forall`. Y es el caso opuesto al de `member/2`, que no lleva cláusula para `[]`
+      porque ningún elemento está en una lista vacía.
+  - name: "Acuerdos comerciales: quién recibe de quién"
+    level: parcial
+    source: "Final 04/12/2018 · B2-B3"
+    description: |
+      *(Final 04/12/2018 · Parte B, puntos 2 y 3. `recibeCosa/3` y `escalas/3` son una ampliación
+      propia; el concepto del punto 3 se discute en la explicación.)*
+
+      Tenemos los acuerdos comerciales entre países (la base está en «Código ya cargado»):
+      `acuerdo(PaisQueVende, PaisQueCompra, Cosa)`.
+
+      Definí:
+
+      - `recibe(Pais1, Pais2)`: el segundo país puede recibir algo del primero. Por ejemplo,
+        Argentina recibe carne de EEUU por el acuerdo que firmaron, pero Brasil también puede
+        recibir de EEUU indirectamente, porque Argentina le vende a Brasil. Contemplá todos los
+        casos posibles. Es lo que pedía el final.
+      - `recibeCosa(Pais1, Pais2, Cosa)`: lo mismo, pero con la misma `Cosa` en todos los acuerdos
+        de la cadena. Zimbabwe recibe carne de EEUU (EEUU → Argentina → Brasil → Zimbabwe, carne en
+        los tres acuerdos); China, en cambio, no recibe nada de EEUU de esta forma, porque EEUU le
+        vende carne a Argentina y Argentina le vende trigo a China.
+      - `escalas(Pais1, Pais2, Escalas)`: por cuántos países intermedios pasa la cadena por la que
+        el segundo recibe del primero. Un acuerdo directo tiene 0 escalas. Si hay más de una
+        cadena, una respuesta por cada una.
+
+      Los tres tienen que ser inversibles para todos sus argumentos: las pruebas consultan, por
+      ejemplo, `recibe(eeuu, Pais)` y `escalas(eeuu, Pais, 2)`. Las respuestas repetidas no
+      importan: las pruebas no las cuentan.
+    extra: |
+      :- dynamic acuerdo/3.   % para que una prueba pueda agregar un acuerdo de más
+
+      % acuerdo(PaisQueVende, PaisQueCompra, Cosa)
+      acuerdo(argentina, china, trigo).
+      acuerdo(argentina, rusia, trigo).
+      acuerdo(eeuu, argentina, carne).
+      acuerdo(china, rusia, arroz).
+      acuerdo(argentina, francia, carne).
+      acuerdo(argentina, brasil, carne).
+      acuerdo(francia, arabia, carne).
+      acuerdo(brasil, zimbabwe, carne).
+    initial: |
+      % Por ahora, los tres contemplan solo los acuerdos directos.
+
+      recibe(Pais1, Pais2) :-
+        acuerdo(Pais1, Pais2, _).
+
+      recibeCosa(Pais1, Pais2, Cosa) :-
+        acuerdo(Pais1, Pais2, Cosa).
+
+      escalas(Pais1, Pais2, 0) :-
+        acuerdo(Pais1, Pais2, _).
+    test: |
+      test(argentina_recibe_de_eeuu_directo, nondet) :- recibe(eeuu, argentina).
+      test(brasil_recibe_de_eeuu_indirectamente, nondet) :- recibe(eeuu, brasil).
+      test(zimbabwe_recibe_de_eeuu, nondet) :- recibe(eeuu, zimbabwe).
+      test(eeuu_no_recibe_de_argentina, fail) :- recibe(argentina, eeuu).
+      test(zimbabwe_no_le_vende_a_nadie, fail) :- recibe(zimbabwe, _).
+      test(quienes_reciben_de_eeuu, set(Pais == [arabia, argentina, brasil, china, francia, rusia, zimbabwe])) :- recibe(eeuu, Pais).
+      test(de_quienes_recibe_zimbabwe, set(Pais == [argentina, brasil, eeuu])) :- recibe(Pais, zimbabwe).
+      test(todos_los_que_reciben, set(Pais1-Pais2 == [argentina-arabia, argentina-brasil, argentina-china, argentina-francia, argentina-rusia, argentina-zimbabwe, brasil-zimbabwe, china-rusia, eeuu-arabia, eeuu-argentina, eeuu-brasil, eeuu-china, eeuu-francia, eeuu-rusia, eeuu-zimbabwe, francia-arabia])) :- recibe(Pais1, Pais2).
+
+      test(zimbabwe_recibe_carne_de_eeuu, nondet) :- recibeCosa(eeuu, zimbabwe, carne).
+      test(rusia_recibe_arroz_de_china, nondet) :- recibeCosa(china, rusia, arroz).
+      test(china_no_recibe_de_eeuu_la_misma_cosa, fail) :- recibeCosa(eeuu, china, _).
+      test(el_arroz_de_rusia_no_viene_de_argentina, fail) :- recibeCosa(argentina, rusia, arroz).
+      test(que_recibe_rusia_de_argentina, set(Cosa == [trigo])) :- recibeCosa(argentina, rusia, Cosa).
+      test(que_recibe_cada_pais_de_eeuu, set(Pais-Cosa == [arabia-carne, argentina-carne, brasil-carne, francia-carne, zimbabwe-carne])) :- recibeCosa(eeuu, Pais, Cosa).
+      test(la_cosa_no_cambia_en_el_medio, [setup(assertz(acuerdo(china, india, carne))), cleanup(retract(acuerdo(china, india, carne))), fail]) :- recibeCosa(eeuu, india, carne).
+
+      test(acuerdo_directo_sin_escalas, set(Escalas == [0])) :- escalas(eeuu, argentina, Escalas).
+      test(de_eeuu_a_zimbabwe_dos_escalas, set(Escalas == [2])) :- escalas(eeuu, zimbabwe, Escalas).
+      test(de_argentina_a_rusia_dos_cadenas, set(Escalas == [0, 1])) :- escalas(argentina, rusia, Escalas).
+      test(de_eeuu_a_rusia_dos_cadenas, set(Escalas == [1, 2])) :- escalas(eeuu, rusia, Escalas).
+      test(sin_cadena_no_hay_escalas, fail) :- escalas(rusia, argentina, _).
+      test(a_dos_escalas_de_eeuu, set(Pais == [arabia, rusia, zimbabwe])) :- escalas(eeuu, Pais, 2).
+    solution: |
+      recibe(Pais1, Pais2) :-
+        acuerdo(Pais1, Pais2, _).
+      recibe(Pais1, Pais2) :-
+        acuerdo(Pais1, Intermediario, _),
+        recibe(Intermediario, Pais2).
+
+      recibeCosa(Pais1, Pais2, Cosa) :-
+        acuerdo(Pais1, Pais2, Cosa).
+      recibeCosa(Pais1, Pais2, Cosa) :-
+        acuerdo(Pais1, Intermediario, Cosa),
+        recibeCosa(Intermediario, Pais2, Cosa).
+
+      escalas(Pais1, Pais2, 0) :-
+        acuerdo(Pais1, Pais2, _).
+      escalas(Pais1, Pais2, Escalas) :-
+        acuerdo(Pais1, Intermediario, _),
+        escalas(Intermediario, Pais2, EscalasDesdeIntermediario),
+        Escalas is EscalasDesdeIntermediario + 1.
+    hint: "Cada predicado son dos cláusulas: el acuerdo directo, y un acuerdo con un intermediario desde el que sigue la cadena."
+    explanation: |
+      El punto 3 del final pedía el concepto que permite relacionar a EEUU con Zimbabwe: la
+      **recursividad**. `recibe/2` está definido en términos de sí mismo: el caso base es el acuerdo
+      directo, y el recursivo, un acuerdo con un intermediario que, a su vez, le hace llegar algo al
+      destino. Para EEUU y Zimbabwe, el caso recursivo se aplica dos veces (por Argentina y por
+      Brasil) y el caso base cierra con `acuerdo(brasil, zimbabwe, carne)`. Y el backtracking hace
+      que se encuentren todas las cadenas, no solo la primera.
+
+      Detalles que deciden si anda:
+
+      - **El paso que avanza va primero.** `acuerdo/3` liga al intermediario antes de la llamada
+        recursiva. Con el orden al revés (`recibe(Pais1, Intermediario), acuerdo(Intermediario,
+        Pais2, _)`), la segunda cláusula se vuelve a consultar a sí misma sin avanzar y
+        `recibe(zimbabwe, _)` no termina.
+      - **En `recibeCosa/3`, la `Cosa` viaja sin cambios** a la llamada recursiva: eso es lo que
+        obliga a que sea la misma en todos los acuerdos. Con `acuerdo(Pais1, Intermediario, _)` en
+        el paso recursivo, Rusia recibiría arroz de Argentina (trigo a China y arroz de China a
+        Rusia), y con `recibe/2` en lugar de `recibeCosa/3`, China recibiría carne de EEUU. Mirar la
+        `Cosa` solo en el primer y el último acuerdo tampoco alcanza: si China le vendiera carne a
+        la India, EEUU → Argentina → China → India empezaría y terminaría con carne, pero pasando
+        por trigo. Eso revisa la última prueba de `recibeCosa/3`, que agrega ese acuerdo.
+      - **En `escalas/3`, el `is` va al final**, cuando la llamada recursiva ya ligó
+        `EscalasDesdeIntermediario`. Antes, da error de instanciación; con `=`, la respuesta sería la
+        estructura `0+1+1` y `escalas(eeuu, Pais, 2)` no encontraría a nadie. Como hay dos cadenas
+        de Argentina a Rusia (directa y por China), hay dos respuestas, 0 y 1, igual que los dos
+        caminos de `kilometrosViaje/3` en el apunte.
+      - **Lo que no pasa no se escribe**: no hace falta ninguna cláusula para «no recibe», por
+        universo cerrado.
+
+      Los tres son inversibles para todos sus argumentos, por el mismo razonamiento que
+      `ancestro/2`: en cada cláusula, lo primero que se consulta es `acuerdo/3`, un hecho. En el
+      caso base liga lo que haya llegado libre; en el recursivo liga a `Pais1`, al intermediario
+      (y, en `recibeCosa/3`, a la `Cosa`), y lo que queda lo liga la llamada recursiva, que recibe
+      al intermediario ya ligado (en `escalas/3`, la cantidad la calcula el `is` que viene
+      después). Y terminan porque los acuerdos
+      no forman ciclos: si se agregara `acuerdo(brasil, argentina, cafe)`, `recibe(eeuu, Pais)`
+      repetiría respuestas sin fin, y `recibe(argentina, eeuu)` no terminaría.
+  - name: "Comidas ricas: findall contra una recursión que vuelve atrás"
+    level: final
+    source: "Final 15/07/2017 · B1-B3"
+    description: |
+      *(Final 15/07/2017 · Parte B, puntos 1 a 3)*
+
+      Dada la siguiente base de conocimientos:
+
+      ```prolog
+      gusta(charly, milanesa).
+      gusta(charly, bondiola).
+      gusta(clari, milanesa).
+      gusta(clari, pizza).
+      gusta(erwin, pizza).
+      gusta(franco, sushi).
+
+      comida(milanesa).
+      comida(higado).
+      comida(bondiola).
+      comida(pizza).
+      comida(brocoli).
+      comida(sushi).
+      comida(bacalao).
+      ```
+
+      Si tenemos una lista de comidas y queremos relacionar el universo de platos que le gustan a
+      alguien, dos desarrolladores plantearon dos soluciones similares:
+
+      ```prolog
+      % Solución A
+      comidasRicasA(ComidasRicas) :-
+          findall(Comida, (comida(Comida), gusta(_, Comida)), ComidasRicas).
+
+      % Solución B
+      comidasRicasB(ComidasRicas) :-
+          findall(Comida, comida(Comida), Comidas),
+          sonRicas(Comidas, ComidasRicas).
+
+      sonRicas([], []).
+      sonRicas([Comida|Comidas], [Comida|ComidasRicas]) :-
+          gusta(_, Comida),
+          sonRicas(Comidas, ComidasRicas).
+      sonRicas([_|Comidas], ComidasRicas) :-
+          sonRicas(Comidas, ComidasRicas).
+      ```
+
+      El final pedía: (1) ¿Son inversibles ambos predicados principales? Justificá. (2) ¿Qué
+      diferencia presentan en las consultas existenciales? (3) Relacioná esa diferencia con un
+      concepto específico del paradigma que la genera.
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "Los dos predicados principales son inversibles: con la lista libre, en A la liga el findall, y en B el findall liga Comidas antes de que sonRicas/2 la recorra y arme la otra lista."
+        why: |
+          Hay que marcarla. `comidasRicasA(L)` y `comidasRicasB(L)` no dan error ni `true` sin
+          ligar: responden listas concretas. `findall/3` no liga hacia afuera la variable del molde
+          (`Comida`), pero su tercer argumento sí queda ligado. En B, `sonRicas/2` recibe `Comidas`
+          ya ligada (una lista finita) y el segundo argumento libre, que es justo como se puede
+          usar.
+      - option: "comidasRicasA no es inversible, porque findall no liga variables hacia afuera."
+        why: |
+          Mezcla dos cosas. Lo que el `findall` no liga hacia afuera es la variable del molde:
+          después del `findall`, `Comida` sigue libre. Pero la lista que arma, su tercer argumento,
+          sí queda ligada: `comidasRicasA(L)` responde
+          `L = [milanesa, milanesa, bondiola, pizza, pizza, sushi]`. Un `findall` sin generador es
+          un problema cuando hay otra variable de la cabeza que se tendría que fijar antes, y acá
+          no la hay.
+      - option: "comidasRicasA(L) responde una sola vez, con milanesa y pizza dos veces cada una."
+        why: |
+          Hay que marcarla. El `findall` junta todas las soluciones de la conjunción, y
+          `gusta(_, milanesa)` tiene dos (charly y clari), igual que `gusta(_, pizza)` (clari y
+          erwin): cada una entra una vez por persona. Y responde una sola vez porque el `findall`
+          arma una única lista con todo.
+      - option: "comidasRicasB(L) responde primero [milanesa, bondiola, pizza, sushi], pero al pedir más respuestas repite esa lista y devuelve sublistas, como [milanesa, bondiola, pizza] o [sushi], hasta llegar a []."
+        why: |
+          Hay que marcarla. La primera respuesta usa siempre la segunda cláusula cuando puede, y
+          sale la lista buena. Al pedir otra, el motor vuelve al último punto de elección: saltear
+          sushi con la tercera cláusula da `[milanesa, bondiola, pizza]`; después, la otra persona a
+          la que le gusta la pizza (erwin) repite la lista completa; y así. En total son 36
+          respuestas, 16 listas distintas, y la última es `[]`, la que saltea todo.
+      - option: "comidasRicasB(L) no termina: la tercera cláusula de sonRicas/2 no tiene condición, así que la recursión nunca llega al caso base."
+        why: |
+          Termina. `sonRicas/2` recibe en su primer argumento una lista finita, ya ligada por el
+          `findall`, y las dos cláusulas recursivas se consultan con la cola, una lista más corta:
+          siempre se llega a `sonRicas([], [])`. La cláusula sin condición no vuelve infinita la
+          recursión: agrega alternativas. La respuesta 36, `[]`, es la última: después no quedan
+          alternativas y la consulta termina. Sí
+          habría infinitas respuestas con el primer argumento libre, pero `comidasRicasB/1` nunca la
+          consulta así.
+      - option: "La diferencia la genera el backtracking: al pedir otra respuesta, el motor vuelve al último punto de elección y prueba la alternativa que queda, otra persona en gusta/2 o la tercera cláusula de sonRicas/2, que saltea la comida sin preguntar nada."
+        why: |
+          Hay que marcarla: es el concepto del punto 3, el de las múltiples soluciones. Para cada
+          comida que le gusta a alguien, `sonRicas/2` tiene varias alternativas (incluirla, una vez
+          por cada persona a la que le gusta, o saltearla), y para las demás, una (saltearla). Las
+          combinaciones dan 3 × 2 × 3 × 2 = 36 respuestas. En A no pasa porque el `findall` agota
+          el backtracking adentro y responde una sola lista.
+      - option: "La diferencia la genera la evaluación diferida: sonRicas/2 arma cada sublista recién cuando se la piden."
+        why: |
+          Es cierto que la respuesta siguiente se busca recién cuando la pedís, pero ese mecanismo
+          es el backtracking, no la evaluación diferida. La evaluación diferida es una estrategia de
+          funcional: un argumento se evalúa recién cuando hace falta su valor. Acá no hay
+          expresiones que se posterguen: hay una consulta con varias soluciones, y el motor vuelve
+          atrás a buscar la siguiente.
+      - option: "comidasRicasB([sushi]) da true, aunque sushi no es la única comida que le gusta a alguien."
+        why: |
+          Hay que marcarla: con la lista ligada pasa lo mismo que en la consulta existencial.
+          `sonRicas/2` saltea milanesa, bondiola y pizza con la tercera cláusula, que no pide nada,
+          acepta sushi con la segunda y llega a `sonRicas([], [])`. `comidasRicasA([sushi])`, en
+          cambio, da `false`. Fijate que `comidasRicasA([milanesa, bondiola, pizza, sushi])`
+          también da `false`, por los repetidos.
+      - option: "Alcanza con agregar not(gusta(_, Comida)) a la tercera cláusula de sonRicas/2 para que comidasRicasB(L) responda una sola vez."
+        why: |
+          Esa condición hace falta: con ella, la tercera cláusula solo saltea las comidas que no le
+          gustan a nadie, y desaparecen las sublistas. Pero no alcanza: `gusta(_, milanesa)` y
+          `gusta(_, pizza)` siguen teniendo dos soluciones cada una, y la segunda cláusula se cumple
+          una vez por cada persona. `comidasRicasB(L)` responde cuatro veces la misma lista,
+          `[milanesa, bondiola, pizza, sushi]` (2 × 2).
+      - option: "sonRicas/2 es inversible para los dos argumentos, porque solo usa hechos y no tiene is, not ni findall."
+        why: |
+          Con el primer argumento libre, no hay ninguna lista que achicar: `sonRicas(Comidas,
+          [milanesa])` responde `Comidas = [milanesa]`, `[milanesa, _]`, `[milanesa, _, _]`…
+          infinitas listas, con elementos sin ligar, y no termina si pedís todas. Como `member/2`,
+          es inversible para el argumento que no recorre. `comidasRicasB/1` funciona porque el
+          `findall` le pasa la lista ya ligada.
+    answers:
+      - "Los dos predicados principales son inversibles: con la lista libre, en A la liga el findall, y en B el findall liga Comidas antes de que sonRicas/2 la recorra y arme la otra lista."
+      - "comidasRicasA(L) responde una sola vez, con milanesa y pizza dos veces cada una."
+      - "comidasRicasB(L) responde primero [milanesa, bondiola, pizza, sushi], pero al pedir más respuestas repite esa lista y devuelve sublistas, como [milanesa, bondiola, pizza] o [sushi], hasta llegar a []."
+      - "La diferencia la genera el backtracking: al pedir otra respuesta, el motor vuelve al último punto de elección y prueba la alternativa que queda, otra persona en gusta/2 o la tercera cláusula de sonRicas/2, que saltea la comida sin preguntar nada."
+      - "comidasRicasB([sushi]) da true, aunque sushi no es la única comida que le gusta a alguien."
+    hint: "Seguí sonRicas/2 con la lista que arma el findall y, en cada comida, contá cuántas cláusulas se pueden aplicar y de cuántas formas."
+    explanation: |
+      Lo que responde cada solución:
+
+      | Argumento de la consulta | `comidasRicasA/1` | `comidasRicasB/1` |
+      | --- | --- | --- |
+      | `L` (libre) | una respuesta: `[milanesa, milanesa, bondiola, pizza, pizza, sushi]` | 36 respuestas (16 listas distintas): primero `[milanesa, bondiola, pizza, sushi]`, después repetidas y sublistas, hasta `[]` |
+      | `[sushi]` | `false` | `true` |
+      | `[milanesa, bondiola, pizza, sushi]` | `false` (la lista de A tiene repetidos) | `true` |
+
+      **(1) Inversibilidad.** Los dos son inversibles: con la lista libre, la ligan. En A, el
+      `findall`; en B, el `findall` liga `Comidas` y `sonRicas/2` arma la segunda lista
+      recorriendo la primera, que es finita y achica en cada llamada. Lo que no es inversible es
+      `sonRicas/2` para su primer argumento: sin una lista que recorrer, genera listas cada vez
+      más largas, sin fin.
+
+      **(2) Consultas existenciales.** A responde una sola vez, con los repetidos que salen de
+      `gusta/2`. B responde la lista correcta primero, pero no es la única respuesta: la tercera
+      cláusula de `sonRicas/2` no dice **cuándo** se aplica, así que se puede usar con cualquier
+      comida, también con las que le gustan a alguien. Por cada comida rica hay varias alternativas
+      (incluirla, una vez por cada persona, o saltearla): 3 × 2 × 3 × 2 = 36 respuestas.
+
+      **(3) El concepto: backtracking** y las múltiples soluciones. Un predicado relaciona
+      individuos; no es una función con un único resultado. `sonRicas/2` relaciona la lista de
+      comidas con 16 listas distintas, y el motor, al volver atrás, las encuentra todas. En A, el
+      `findall` agota ese backtracking adentro y lo convierte en una sola lista.
+
+      Para que B haga lo que se quería, la tercera cláusula tiene que tener su condición:
+
+      ```prolog
+      sonRicas([_|Comidas], ComidasRicas) :-   % antes
+          sonRicas(Comidas, ComidasRicas).
+
+      sonRicas([Comida|Comidas], ComidasRicas) :-   % después
+          not(gusta(_, Comida)),
+          sonRicas(Comidas, ComidasRicas).
+      ```
+
+      Con eso desaparecen las sublistas y `comidasRicasB([sushi])` da `false`. Quedan cuatro
+      respuestas iguales, por las dos personas a las que les gusta la milanesa y las dos a las que
+      les gusta la pizza: las mismas que causan los repetidos de A.

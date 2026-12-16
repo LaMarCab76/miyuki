@@ -172,15 +172,20 @@ theory: |
 
   ```haskell
   type Medicamento = [String] -> [String]
-  type Requisito = Producto -> Bool
+  type Requisito = Alimento -> Bool
 
-  juan :: [Requisito]            -- lo mismo que [Producto -> Bool]
-  juan = [queEmpieceCon 'a', barato]
+  calorias :: Alimento -> Float
+  esBajoEnCalorias :: Alimento -> Bool
+  tieneProteinas :: Alimento -> Bool
+
+  ana :: [Requisito]             -- lo mismo que [Alimento -> Bool]
+  ana = [esBajoEnCalorias, tieneProteinas]
   ```
 
   Una lista de funciones es tan válida como una de números, pero **todas tienen que ser del mismo
-  tipo**. `[barato, queEmpieceCon]` no tipa: una es `Producto -> Bool` y la otra,
-  `Char -> Producto -> Bool`. Con aplicación parcial (`queEmpieceCon 'a'`) quedan iguales.
+  tipo**. `[esBajoEnCalorias, calorias]` no tipa: una es `Alimento -> Bool` y la otra,
+  `Alimento -> Float` (GHC: *Couldn't match type ‘Float’ with ‘Bool’*). No alcanza con que las
+  dos reciban un `Alimento`: también tiene que coincidir lo que devuelven.
 
   ## data, deriving y «No instance for Show»
 
@@ -292,8 +297,8 @@ theory: |
     `desarrolladora` devuelve un `String`), y los cafés de 27/09/2023 B1 (con `Double`) y
     19/07/2025 B1 (con el `Number` de PdePreludat:
     `modificarCalorias :: (Number -> Number) -> Cafe -> Cafe`).
-  - **El tipo de una lista de funciones**: 18/10/2024 A1c (`juan :: [Producto -> Bool]`) y
-    21/12/2024 B1 (`ana = [esBajoEnCalorias, tieneProteinas]`).
+  - **El tipo de una lista de funciones**: 18/10/2024 A1c (el de `juan`, una persona modelada
+    como la lista de sus requisitos) y 21/12/2024 B1 (el de `ana`).
   - **El tipo de un concepto del dominio**: 27/07/2024 A1 pide el de un medicamento
     (`[String] -> [String]`) y el de `curaTodosLos sintomas medicamento = medicamento sintomas == []`,
     que en su forma más general es `Eq b => a -> (a -> [b]) -> Bool`.

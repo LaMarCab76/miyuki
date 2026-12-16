@@ -1,0 +1,614 @@
+id: 79
+chapter: 3
+paradigm: objetos
+name: "Herencia, super, redefinición y clases abstractas"
+description: |
+  La herencia deja lo común en una superclase y lo particular en cada subclase. El method lookup
+  arranca en la clase del receptor y sube; `override` redefine, `super` reutiliza el método de
+  arriba sobre el mismo objeto, y un método sin cuerpo vuelve abstracta a la clase.
+modules: "Módulo 13"
+frequency: "Alta"
+frequency_note: |
+  Casi siempre dentro de un rediseño: algo que se comporta como otro y «además» pide más
+  (`override` con `super`), la superclase con lo común y un método abstracto, o el verdadero o
+  falso «la repetición se arregla con herencia».
+theory: |
+  ## La idea
+
+  Cuando varias clases se comportan casi igual, copiar el mismo código en cada una es mala idea:
+  cada cambio hay que hacerlo en todas, y tarde o temprano alguna queda distinta. La **herencia**
+  permite escribir lo común una sola vez, en una **superclase**, y dejar en cada **subclase** solo
+  lo que la distingue. La subclase hereda los atributos y los métodos de su superclase: sus
+  instancias tienen ese estado y entienden esos mensajes aunque no los escribas de nuevo.
+
+  La relación se lee «es un»: un monopatín con odómetro *es un* monopatín. La superclase
+  representa la idea general y las subclases, casos particulares. El criterio de la cátedra para
+  crear una subclase es que haya **comportamiento distinto**, o sea, código distinto. Si dos
+  objetos solo difieren en un valor (un porcentaje, una tarifa), no hacen falta dos clases:
+  alcanzan dos instancias de la misma clase con distinto estado.
+
+  ## Un ejemplo: monopatines eléctricos
+
+  ```wollok
+  class Monopatin {
+    var bateria = 100
+
+    method bateria() = bateria
+    method andar(cuadras) { bateria = bateria - cuadras * self.consumoPorCuadra() }
+    method consumoPorCuadra() = 2
+  }
+
+  class MonopatinConOdometro inherits Monopatin {
+    var cuadrasRecorridas = 0
+
+    method cuadrasRecorridas() = cuadrasRecorridas
+    override method andar(cuadras) {
+      super(cuadras)
+      cuadrasRecorridas = cuadrasRecorridas + cuadras
+    }
+  }
+
+  class MonopatinTodoTerreno inherits Monopatin {
+    override method consumoPorCuadra() = 3
+  }
+  ```
+
+  ```wollok
+  > const odo = new MonopatinConOdometro()
+  > odo.andar(10)
+  > [odo.bateria(), odo.cuadrasRecorridas()]
+  ✓ [80, 10]
+  > const tt = new MonopatinTodoTerreno()
+  > tt.andar(10)
+  > tt.bateria()
+  ✓ 70
+  ```
+
+  Qué hay que mirar:
+
+  - `MonopatinConOdometro` no declara `bateria` y la tiene: la heredó, junto con `bateria()` y
+    `consumoPorCuadra()`. Le suma un atributo y un método propios.
+  - Las dos subclases redefinen algo, pero de distinta manera: el odómetro **extiende** `andar`
+    (hace lo de siempre y además cuenta) y el todo terreno **reemplaza** `consumoPorCuadra()`.
+  - El todo terreno no toca `andar` y aun así gasta más batería. Lo explica el method lookup.
+
+  ## Method lookup: dónde se busca cada método
+
+  Cuando un objeto recibe un mensaje, Wollok busca el método empezando por abajo:
+
+  1. Si el receptor es un objeto bien conocido, primero en el propio objeto; si es una
+     instancia, en su clase.
+  2. Si no está, en la superclase, y así hacia arriba.
+  3. Arriba de todo está `Object`. Si tampoco está ahí, el envío falla: el objeto no entiende el
+     mensaje.
+
+  `odo.bateria()` no está en `MonopatinConOdometro` y sí en `Monopatin`. `odo.volar()` recorre
+  toda la cadena y termina en error. Lo que se busca es el mensaje completo: nombre y cantidad de
+  parámetros.
+
+  Un objeto bien conocido también puede heredar de una clase:
+
+  ```wollok
+  object rayo inherits MonopatinConOdometro {
+    override method consumoPorCuadra() = 1
+  }
+  ```
+
+  `rayo` es un único objeto, con nombre, que hereda todo lo de las dos clases y cambia una cosa.
+  Entiende los mismos mensajes que las instancias de esas clases, así que quien los usa no
+  distingue cuál es cuál.
+
+  ## Redefinir con override
+
+  Redefinir es escribir en la subclase un método para un mensaje que ya tiene un método heredado.
+  Como la búsqueda arranca abajo, encuentra primero el de la subclase y el heredado queda tapado,
+  **solo para las instancias de esa subclase**: un `Monopatin` común sigue usando el suyo. La
+  superclase no cambia.
+
+  La redefinición se marca con `override`. Si ponés `override` en un método que no pisa nada (por
+  ejemplo, porque le erraste al nombre o a la cantidad de parámetros), Wollok da error: «Este
+  método no sobrescribe ningún otro método».
+
+  ## super: la misma búsqueda, un escalón más arriba
+
+  Dentro de un método redefinido, `super(cuadras)` manda **el mismo mensaje**, con los argumentos
+  que le pases, **al mismo objeto**, pero la búsqueda empieza en la superclase de la clase donde
+  está escrito el método. Así `MonopatinConOdometro` reutiliza el `andar` de `Monopatin` sin
+  copiarlo.
+
+  - **El receptor no cambia.** No hay un «objeto de la superclase»: hay un solo monopatín, y el
+    `andar` de `Monopatin` le baja la batería a ese mismo objeto.
+  - **Por qué no `self.andar(cuadras)`.** Con `self` la búsqueda arranca otra vez en
+    `MonopatinConOdometro`, encuentra el mismo método y se llama a sí mismo sin fin. No termina:
+    Wollok corta cuando se queda sin pila («Maximum call stack size exceeded»).
+  - **Con los argumentos.** En `override method andar(cuadras)`, escribir `super()` es un error:
+    es otro mensaje. Los argumentos pueden ser otros valores, como `super(cuadras * 2)`.
+  - **Devuelve lo que devuelve el método de arriba**, así que entra en una expresión:
+    `override method consumoPorCuadra() = super() + 1`.
+  - **`super` no es un objeto.** `super.bateria()` no compila. Para mandarte otro mensaje a vos
+    mismo está `self`.
+  - **Sube desde donde está escrito, no desde el receptor.** Si `MonopatinDeCarrera` hereda de
+    `MonopatinConOdometro` sin redefinir `andar`, el `super(cuadras)` de ese método sigue yendo a
+    `Monopatin`.
+
+  ## self en la superclase
+
+  En `andar`, escrito en `Monopatin`, aparece `self.consumoPorCuadra()`. `self` es el objeto que
+  recibió el mensaje, y la búsqueda arranca siempre en su clase, aunque el método que se está
+  ejecutando sea heredado. Con `tt.andar(10)`, `andar` se encuentra en `Monopatin`, pero
+  `consumoPorCuadra()` se encuentra en `MonopatinTodoTerreno`: 3 por cuadra. Con `rayo`, 1.
+
+  Es la otra forma de reutilizar con herencia: la superclase fija los pasos y deja huecos que
+  cada subclase llena. Se la conoce como *template method*, y se compara con sus alternativas en
+  el tema *Herencia vs. composición*.
+
+  ## Clases y métodos abstractos
+
+  A veces la superclase no tiene nada razonable para poner en uno de esos huecos:
+
+  ```wollok
+  class Alquiler {
+    const minutos
+
+    method costo() = 300 + self.costoDeUso(minutos)   // 300 de desbloqueo
+    method costoDeUso(tiempo)                         // sin cuerpo: método abstracto
+  }
+
+  class AlquilerPorMinuto inherits Alquiler {
+    override method costoDeUso(tiempo) = tiempo * 60
+  }
+
+  class AlquilerConPase inherits Alquiler {
+    // los primeros 30 minutos ya están pagos
+    override method costoDeUso(tiempo) = (tiempo - 30).max(0) * 40
+  }
+  ```
+
+  ```wollok
+  > new AlquilerPorMinuto(minutos = 10).costo()
+  ✓ 900
+  > new AlquilerConPase(minutos = 20).costo()
+  ✓ 300
+  ```
+
+  Para la cátedra, una clase es **abstracta** cuando no tiene sentido instanciarla: existe para
+  agrupar lo que comparten sus subclases, como `Ave` en el apunte, de la que solo se crean
+  torcazas y otras aves concretas. Eso no depende de que tenga métodos sin cuerpo: en Wollok, si
+  nunca hacés `new Ave()`, `Ave` ya es abstracta, aunque todos sus métodos estén escritos. Lo que
+  agrega un método sin cuerpo es que, además, Wollok no deja instanciarla.
+
+  - Un método sin cuerpo es **abstracto**: dice qué mensaje tiene que entender cada subclase, sin
+    decir cómo.
+  - Una clase con algún método abstracto no se puede instanciar: `new Alquiler(minutos = 10)` da
+    error. Una subclase que no implementa todos los abstractos queda en la misma situación.
+  - Declararlo no es decoración. Si `costo()` le manda `costoDeUso` a `self` y ese mensaje no está
+    en la jerarquía de `Alquiler`, Wollok marca un error («El método no existe o número incorrecto
+    de argumentos»), aunque todas las subclases lo definan.
+  - Un getter de propiedad también cuenta: `var property tarifa` en una subclase implementa un
+    `method tarifa()` abstracto de la superclase.
+  - Una clase vacía no es abstracta por no tener métodos (se instancia sin problema), y una
+    superclase no tiene por qué ser abstracta: `Monopatin` es concreta, porque hay monopatines
+    comunes.
+
+  ## Una sola superclase
+
+  En Wollok cada clase tiene una sola superclase: la herencia es **simple**, y la jerarquía
+  clasifica con un solo criterio. Además es estática: un objeto no cambia de clase en toda su
+  vida. Por eso conviene subclasificar por algo propio y permanente del objeto, no por algo que
+  puede cambiar (un humor, un medio de pago). Y la herencia no es condición del polimorfismo: dos
+  objetos sin superclase común son polimórficos si entienden el mismo mensaje. La herencia sirve
+  para **reutilizar código**; cuándo conviene la composición en su lugar se ve en *Herencia vs.
+  composición*.
+
+  ## Errores comunes
+
+  - **Copiar el método de la superclase** en la subclase y agregarle lo nuevo, en vez de llamar a
+    `super`.
+  - **Mandar `self.andar(...)` adentro del mismo `andar` redefinido**: no termina.
+  - **`super()` sin los argumentos, `super.otroMensaje()` o creer que `super` le habla a otro
+    objeto**: repite el mismo mensaje, al mismo receptor; solo cambia dónde arranca la búsqueda.
+  - **Inventar un mensaje nuevo en la subclase en lugar de redefinir.** Si quien usa los
+    monopatines les manda `andar`, un `andarYContar` nuevo no lo llama nadie: al mandar `andar`,
+    la búsqueda encuentra el heredado.
+  - **Creer que redefinir en la subclase cambia a la superclase** o a las otras subclases.
+  - **Crear subclases que solo cambian un valor**: alcanzan instancias con distinto estado.
+  - **Decir que una clase es abstracta «porque no implementa métodos»**, o que hace falta una
+    clase abstracta para que haya polimorfismo.
+  - **No declarar el método abstracto** en la superclase que se lo manda a `self`.
+
+  ## Cómo lo pregunta el final
+
+  1. **«Es abstracta porque no implementa métodos».** *03/12/2016 C-A*: un ingeniero agrega una
+     clase `Ataque` vacía arriba de `Golpe`, `Patada`, `KameHameHa` y `DoDonPa`, y la justifica
+     con eso, con que «es necesaria en la solución para garantizar el polimorfismo» y con que
+     hace la solución más declarativa. Contestá cada afirmación con lo de este tema: qué hace
+     abstracta a una clase y para qué sirve una superclase.
+  2. **«Se arregla con herencia».** *09/12/2017 A1e*, V o F: «Hay repetición de lógica entre las
+     dos clases de envío y puede solucionarse usando herencia». `Oka` y `CorreoArgentino`
+     calculan cada uno `(… + comision) * 1.21`. Antes del veredicto,
+     señalá qué se repite exactamente y mostrá dónde iría: el cálculo común en una superclase y lo
+     que cambia en cada subclase, declarado como abstracto arriba.
+  3. **«Además».** Cuando algo se comporta como otro y además pide algo más, pensá en redefinir
+     con `super`. *30/07/2016 C-d*: «el conocimiento de un mateador es un 35% más que el de un
+     cafetero, y en general suelen comportarse parecido». *27/09/2023 C3*: un jurado exigente
+     cuyos restaurantes elegidos, además, tienen que tener algún chef premiado. *07/12/2024,
+     Objetos 2*: un comité exigente cuyos preferidos, además, tienen que pertenecer a al menos
+     dos géneros destacados. Para el jurado y el comité, la subclase con `override` y `super` es
+     una respuesta válida; la otra, por composición, está en *Herencia vs. composición*. Si usás
+     `super`, pasale los argumentos: dentro de `override method preferidosDelComite(videojuegos)`
+     va `super(videojuegos)`.
+     Ojo con *27/07/2024 C2*: la línea control «es como la línea con factura más restrictiva»,
+     pero una línea «debe poder cambiar de plan en cualquier momento», y un objeto no cambia de
+     clase. El `super` va entre planes (un plan control que hereda del plan con factura y llama a
+     `super`), no entre líneas.
+  4. **Dónde va la lógica común.** *30/07/2016 C-a y C-c*: «¿Dónde definirías la lógica donde se
+     haga el producto entre el descanso y el conocimiento: en Grupo, en Estudiante o en cada
+     subclase de Estudiante?», y qué pasaría con estudiantes que no son de ningún tipo
+     («incluir el concepto de clase abstracta»). *24/02/2024 A1a y A2*: las dos clases de
+     publicidad repiten el chequeo de `estaActiva`; en la superadora, ese chequeo va una sola vez
+     arriba y cada tipo dice su costo.
+  5. **Los límites de la herencia.** Una subclase por medio de pago (*03/08/2024 C1b*) o por
+     ataque con Kaio Ken (*03/12/2016 C-B1*): se ven en *Herencia vs. composición*.
+  6. **Rehacer con herencia una solución que pregunta el tipo.** *16/12/2017 C2*: materias con
+     `esZaraza()`, `esIntroComple()` y `esCompliqueti()`, y una cursada que decide con `if`. Lo
+     practicás en el Parcial de este tema.
+
+  Como siempre: *«Respuestas en exceso generales son tan malas como respuestas incompletas»*.
+  Nombrá la clase, el método redefinido y qué hace `super` en ese código.
+exercises:
+  - name: "Ferretería: polimorfismo con una implementación"
+    level: facil
+    legacy: [4109]
+    description: |
+      ```wollok
+      class Producto {
+        var origen
+        method precio() = self.precioBase() * origen.indice()
+        method precioBase()
+      }
+      class Herramienta inherits Producto {
+        const peso
+        override method precioBase() = peso * 10
+      }
+      class MaterialDeConstruccion inherits Producto {
+        var property precioBase
+      }
+      ```
+
+      **V o F:** Hay polimorfismo en `precio()`, aunque tenga una única implementación.
+    choices:
+      - "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
+      - option: "Falso: para que haya polimorfismo tiene que haber al menos dos implementaciones de precio()."
+        why: |
+          Es asociar polimorfismo con "muchas versiones del mismo método". Pero el polimorfismo se
+          ve desde quien manda el mensaje: le pide `precio()` a una `Herramienta` o a un
+          `MaterialDeConstruccion` sin distinguirlos y cada uno responde lo suyo. Que el método
+          esté escrito una vez en `Producto` no cambia eso: lo distinto está en `precioBase()`.
+      - option: "Falso: el polimorfismo solo existe entre objetos bien conocidos."
+        why: |
+          Quizás viene de los primeros ejercicios, donde los ejemplos de polimorfismo usaban
+          `object`. Pero el polimorfismo depende de qué mensajes entiende cada objeto, no de cómo
+          se creó: las instancias de `Herramienta` y `MaterialDeConstruccion` son polimórficas
+          igual que cualquier objeto bien conocido.
+      - option: "Verdadero: porque Producto es una clase abstracta."
+        why: |
+          El veredicto es correcto y `Producto` es abstracta (declara `precioBase()` sin cuerpo),
+          pero eso no es lo que genera el polimorfismo. Lo genera que `precio()` le manda
+          `precioBase()` a `self` y cada subclase lo responde distinto (método plantilla). Si
+          `Producto` tuviera un `precioBase()` concreto que las subclases redefinieran, no
+          tendría métodos abstractos (Wollok dejaría instanciarla) y el polimorfismo sería el
+          mismo. El método abstracto solo fija qué tiene que entender cada subclase.
+    answer: "Verdadero: precio() le manda precioBase() a self, y cada subclase responde distinto. El polimorfismo está en precioBase(), que precio() aprovecha."
+    explanation: |
+      Es el método plantilla (*template method*): `precio()` está escrito una sola vez en
+      `Producto` y deja un hueco, `precioBase()`, que cada subclase llena a su manera. Cuando
+      llega el mensaje, `self.precioBase()` se busca desde la clase del receptor. Herramientas y
+      materiales son polimórficos para quien les pide `precio()`, aunque el método esté escrito
+      una vez.
+
+      Dos variantes de la misma idea. Que un producto nuevo, para el que estas clases no sirven,
+      *deba* heredar de `Producto` es falso: el polimorfismo no depende de la herencia, alcanza
+      con que entienda `precio()`, y heredar conviene si quiere reutilizar el cálculo. Y una
+      herramienta profesional que cuesta $10000 más se resuelve con una subclase de
+      `Herramienta` y `override method precio() = super() + 10000`.
+  - name: "Cursadas: lo común arriba, lo propio con super"
+    level: parcial
+    source: "Final 16/12/2017 · C2-C3"
+    description: |
+      *(Final 16/12/2017, Parte C. Una consultora lo resolvió con `esZaraza()`, `esIntroComple()`
+      y `esCompliqueti()` en cada materia, y una cursada que preguntaba cuál era con `if`. Acá lo
+      rehacés con herencia.)*
+
+      De un alumno se conocen sus cursadas, y de cada cursada, la materia, la dedicación (en
+      horas) y las notas de los parciales. Un alumno **se recibió** si aprobó todas sus
+      cursadas, y para aprobar una cursada decide la materia:
+
+      - **Todas las materias** piden al menos 2 parciales aprobados. Un parcial se aprueba con 6 o
+        más.
+      - **Introducción a la Complejidad** además pide al menos 100 horas de dedicación.
+      - **Compliqueti101** además pide que alguna de las notas sea 10.
+      - **Zaraza Total** ignora la regla general: alcanza con que alguna nota sea al menos 6.
+
+      Lo que usan las pruebas:
+
+      - `new Materia()` es una materia común, sin requisitos propios. Las otras son
+        `new IntroComplejidad()`, `new Compliqueti()` y `new ZarazaTotal()`.
+      - `materia.apruebaCon(cursada)` dice si esa cursada aprueba esa materia.
+      - `new Cursada(materia = unaMateria, dedicacion = 120, notas = [8, 6, 2])` entiende
+        `fueAprobada()`, `dedicacion()` y `notas()`.
+      - `new Alumno(cursadas = [cursada1, cursada2]).seRecibio()`.
+
+      Las pruebas también crean una materia nueva que hereda de `Materia` (un objeto anónimo con
+      `inherits`, definido en el test): tiene que funcionar sin tocar tu solución.
+    hint: |
+      Que la cursada le pregunte a su materia, sin `if`. La regla general va una sola vez, en
+      `Materia`; las que dicen «además» la reutilizan con `super(cursada)`, y la que la «ignora»
+      no la llama. Las pruebas pasan aunque copies la regla o preguntes el tipo: eso lo cuidás
+      vos.
+    initial: |
+      class Alumno {
+        const cursadas = []
+      }
+
+      class Cursada {
+        const property materia
+        const property dedicacion
+        const property notas = []
+      }
+
+      class Materia {
+        method apruebaCon(cursada) = false
+      }
+
+      class IntroComplejidad inherits Materia {
+      }
+
+      class Compliqueti inherits Materia {
+      }
+
+      class ZarazaTotal inherits Materia {
+      }
+    test: |
+      describe "Cursadas y materias" {
+        test "Una materia común pide dos parciales aprobados, y un 6 aprueba" {
+          assert.that(new Cursada(materia = new Materia(), dedicacion = 10, notas = [6, 7, 2]).fueAprobada())
+          assert.notThat(new Cursada(materia = new Materia(), dedicacion = 200, notas = [6, 5, 2]).fueAprobada())
+        }
+        test "Introducción a la Complejidad además pide 100 horas" {
+          const intro = new IntroComplejidad()
+          assert.that(new Cursada(materia = intro, dedicacion = 100, notas = [8, 7]).fueAprobada())
+          assert.notThat(new Cursada(materia = intro, dedicacion = 99, notas = [8, 7]).fueAprobada())
+        }
+        test "Las horas no reemplazan los dos parciales en Introducción a la Complejidad" {
+          assert.notThat(new Cursada(materia = new IntroComplejidad(), dedicacion = 150, notas = [8, 4]).fueAprobada())
+        }
+        test "Compliqueti101 además pide algún 10" {
+          const compliqueti = new Compliqueti()
+          assert.that(new Cursada(materia = compliqueti, dedicacion = 10, notas = [10, 6]).fueAprobada())
+          assert.notThat(new Cursada(materia = compliqueti, dedicacion = 10, notas = [9, 8, 7]).fueAprobada())
+        }
+        test "Un 10 solo no alcanza en Compliqueti101" {
+          assert.notThat(new Cursada(materia = new Compliqueti(), dedicacion = 10, notas = [10, 4]).fueAprobada())
+        }
+        test "Zaraza Total ignora la regla general: alcanza con una nota de al menos 6" {
+          const zaraza = new ZarazaTotal()
+          assert.that(new Cursada(materia = zaraza, dedicacion = 0, notas = [6, 1, 1]).fueAprobada())
+          assert.notThat(new Cursada(materia = zaraza, dedicacion = 300, notas = [5, 5, 5]).fueAprobada())
+          assert.notThat(new Cursada(materia = zaraza, dedicacion = 300, notas = []).fueAprobada())
+        }
+        test "La materia es la que decide" {
+          const cursada = new Cursada(materia = new Materia(), dedicacion = 50, notas = [7, 8])
+          assert.that(new Materia().apruebaCon(cursada))
+          assert.notThat(new IntroComplejidad().apruebaCon(cursada))
+          assert.notThat(new Compliqueti().apruebaCon(cursada))
+          assert.that(new ZarazaTotal().apruebaCon(cursada))
+        }
+        test "Un alumno se recibió si aprobó todas sus cursadas" {
+          const comun = new Cursada(materia = new Materia(), dedicacion = 40, notas = [7, 6])
+          const intro = new Cursada(materia = new IntroComplejidad(), dedicacion = 120, notas = [9, 6])
+          const zaraza = new Cursada(materia = new ZarazaTotal(), dedicacion = 5, notas = [6])
+          const compliqueti = new Cursada(materia = new Compliqueti(), dedicacion = 80, notas = [9, 9])
+          assert.that(new Alumno(cursadas = [comun, intro, zaraza]).seRecibio())
+          assert.notThat(new Alumno(cursadas = [comun, intro, zaraza, compliqueti]).seRecibio())
+        }
+        test "Una materia nueva hereda la regla general sin tocar tu solución" {
+          // Seminario: además de los dos parciales, pide 40 horas.
+          const seminario = object inherits Materia {
+            override method apruebaCon(cursada) = super(cursada) && cursada.dedicacion() >= 40
+          }
+          assert.that(new Cursada(materia = seminario, dedicacion = 50, notas = [7, 8]).fueAprobada())
+          assert.notThat(new Cursada(materia = seminario, dedicacion = 30, notas = [7, 8]).fueAprobada())
+          assert.notThat(new Cursada(materia = seminario, dedicacion = 50, notas = [7, 2]).fueAprobada())
+        }
+      }
+    solution: |
+      class Alumno {
+        const cursadas = []
+
+        method seRecibio() = cursadas.all({ cursada => cursada.fueAprobada() })
+      }
+
+      class Cursada {
+        const property materia
+        const property dedicacion
+        const property notas = []
+
+        method fueAprobada() = materia.apruebaCon(self)
+        method parcialesAprobados() = notas.count({ nota => nota >= 6 })
+      }
+
+      class Materia {
+        method apruebaCon(cursada) = cursada.parcialesAprobados() >= 2
+      }
+
+      class IntroComplejidad inherits Materia {
+        override method apruebaCon(cursada) = super(cursada) && cursada.dedicacion() >= 100
+      }
+
+      class Compliqueti inherits Materia {
+        override method apruebaCon(cursada) = super(cursada) && cursada.notas().contains(10)
+      }
+
+      class ZarazaTotal inherits Materia {
+        // Ignora la regla general: no llama a super. Una nota de 6 o más es un parcial aprobado.
+        override method apruebaCon(cursada) = cursada.parcialesAprobados() >= 1
+      }
+    explanation: |
+      - **La cursada delega.** `fueAprobada()` le pregunta a su materia, que es la que conoce la
+        regla. Por eso el seminario del test, que tu código no conoce, funciona sin tocar nada.
+        Lo que las pruebas no pueden ver es cómo está escrito adentro: si `Materia` pregunta el
+        tipo con `esX()` e `if`, o si copiaste la regla general en cada subclase en vez de usar
+        `super(cursada)`, pasan igual. Eso es lo que se corrige en el final.
+      - **Lo común, una vez.** Los dos parciales aprobados están solo en `Materia`, y «se aprueba
+        con 6» está solo en `parcialesAprobados()`.
+      - **«Además» es `super`.** `IntroComplejidad` y `Compliqueti` redefinen `apruebaCon` y
+        reutilizan el de `Materia` con `super(cursada)`, sobre la misma materia, y le suman su
+        condición. Si copiaran la regla general, cualquier cambio habría que hacerlo en tres
+        lugares; si la olvidaran, aprobaría una cursada con un 10 y un 4, que es lo que revisa la
+        prueba de Compliqueti101.
+      - **«Ignora la definición anterior» es redefinir sin `super`.** `ZarazaTotal` reemplaza la
+        regla. El código de la consultora usaba `nota > 6`, pero el enunciado dice «al menos 6»:
+        por eso la prueba usa un 6.
+      - **`Materia` es concreta.** Hay materias comunes, sin requisitos propios, y se crean con
+        `new Materia()`: tiene sentido instanciarla. Una superclase no tiene por qué ser
+        abstracta. Si toda materia tuviera una regla propia y nunca hicieras `new Materia()`,
+        sería abstracta aunque todos sus métodos tuvieran cuerpo.
+      - **¿Subclases o instancias?** Hay subclases porque cada materia tiene una regla distinta
+        (código distinto). Si solo cambiara un número, por ejemplo las horas mínimas, alcanzaría
+        con un atributo en instancias de la misma clase.
+      - El original también tiraba una excepción para decir «no aprobó». Una pregunta de sí o no
+        se contesta con un booleano: eso se discute en el tema de manejo de errores.
+  - name: "Mesas de trabajo: ¿la herencia alcanzó?"
+    level: final
+    source: "Final 20/02/2016 · B1-B2"
+    description: |
+      *(Final 20/02/2016, B1-B2. El código original está en Smalltalk: lo pasamos a Wollok y le
+      sumamos el taller, para que se vea quién pregunta.)*
+
+      Un taller quiere saber cuáles de sus mesas son fuertes:
+
+      ```wollok
+      object taller {
+        const mesas = []
+        method mesasFuertes() = mesas.filter({ mesa => mesa.esFuerte() })
+      }
+
+      class Mesa {
+        const patas
+        const material
+        method esFuerte() = self.esDeMaterialResistente() && !self.enMalEstado()
+        method esDeMaterialResistente() = material.esResistente()
+        method enMalEstado() = patas == 3
+      }
+      ```
+
+      Aparecen las mesas de trabajo, que para ser fuertes además necesitan que la tabla sea lisa.
+      Se agrega:
+
+      ```wollok
+      class MesaDeTrabajo inherits Mesa {
+        const tabla
+        method esFuerteDeTrabajo() =
+          self.esDeMaterialResistente() && !self.enMalEstado() && tabla.esLisa()
+      }
+      ```
+
+      **B1.** Quien lo programó se justifica así: «La solución funciona correctamente y no tuve que
+      tocar nada de lo hecho anteriormente, sino solo agregar código. La herencia fue útil, ya que
+      los objetos de MesaDeTrabajo entienden los métodos esDeMaterialResistente y enMalEstado sin
+      que los vuelva a definir». ¿Es cierto lo que dice?
+
+      **B2.** Al margen de lo anterior, ¿qué problemas tiene la solución propuesta? El final
+      ofrecía cinco para elegir: mala delegación, falta polimorfismo, repite lógica, rompe el
+      encapsulamiento y no es expresiva.
+
+      **Marcá todas las afirmaciones correctas.**
+    hint: |
+      Empezá por el mensaje que manda el taller y seguí el method lookup para una mesa de trabajo.
+      Después, para cada problema del B2, buscá la línea del código donde estaría.
+    choices:
+      - option: "B1: es cierto. Funciona, no tocó nada de lo anterior y reutiliza los dos métodos heredados."
+        why: |
+          La parte de la reutilización es cierta: `esDeMaterialResistente()` y `enMalEstado()`
+          se encuentran en `Mesa`. Pero el taller no manda `esFuerteDeTrabajo()`: manda
+          `esFuerte()` a cada mesa. Para una mesa de trabajo, la búsqueda no lo encuentra en
+          `MesaDeTrabajo`, sube a `Mesa` y usa ese método, que ignora la tabla. Y para que el
+          taller use `esFuerteDeTrabajo()`, tendría que preguntar qué tipo de mesa es: tocar lo
+          hecho.
+      - option: "B1: no es cierto. La mesa de trabajo también hereda esFuerte(), que no mira la tabla, y eso es lo que le pregunta el taller: una mesa de trabajo con la tabla rugosa sale fuerte."
+        why: |
+          Hay que marcarla. El taller le manda `esFuerte()` a cada mesa. Para una mesa de
+          trabajo, el method lookup no lo encuentra en `MesaDeTrabajo`, sube a `Mesa` y evalúa
+          ese método, que solo mira el material y las patas. Una mesa de trabajo de material
+          resistente, con cuatro patas y la tabla rugosa, aparece en `mesasFuertes()`. El método
+          nuevo no lo llama nadie, así que «funciona correctamente» no se sostiene.
+      - option: "B1: no es cierto, porque MesaDeTrabajo no entiende esDeMaterialResistente() ni enMalEstado(): están definidos en Mesa y no los volvió a definir."
+        why: |
+          Esa es justamente la parte del argumento que sí se sostiene. Cuando una mesa de
+          trabajo recibe `esDeMaterialResistente()`, la búsqueda empieza en `MesaDeTrabajo`, no
+          lo encuentra y sigue en la superclase, `Mesa`, donde está. La subclase entiende todo lo
+          que entiende su superclase. El problema está en otro mensaje heredado: `esFuerte()`.
+      - option: "B2, mala delegación: la mesa de trabajo decide si la tabla es lisa, cuando eso le corresponde a la tabla."
+        why: |
+          La mesa de trabajo no decide nada sobre la tabla: le manda `esLisa()` y usa la
+          respuesta (en el original, `tabla lisa`). Lo que sabe la tabla lo responde la tabla. Los
+          otros dos mensajes van a `self` porque son preguntas sobre la propia mesa, que es quien
+          conoce su material y sus patas.
+      - option: "B2, falta polimorfismo: el taller le manda esFuerte() a cada mesa, y la condición de la mesa de trabajo está en otro mensaje. Para usarla, el taller tendría que preguntar qué clase de mesa es."
+        why: |
+          Hay que marcarla. Para el taller, todas las mesas tendrían que responder el mismo
+          mensaje, cada una a su manera. Con dos nombres distintos, o el taller sigue mandando
+          `esFuerte()` y la mesa de trabajo queda mal clasificada, o pregunta el tipo de cada mesa
+          con un `if`, y cada clase de mesa nueva lo obliga a cambiar.
+      - option: "B2, repite lógica: esFuerteDeTrabajo() vuelve a escribir la condición de esFuerte(), en vez de reutilizarla."
+        why: |
+          Hay que marcarla. `self.esDeMaterialResistente() && !self.enMalEstado()` está escrito
+          dos veces, una en cada clase. Si cambia qué hace fuerte a una mesa (por ejemplo, que
+          también cuente una pata floja), hay que acordarse de cambiar los dos lugares. Que los
+          dos métodos de adentro se hereden no alcanza: lo que se copió es la condición que los
+          combina. Para reutilizarla alcanzaba con `self.esFuerte() && tabla.esLisa()`; `super()`
+          no sirve dentro de `esFuerteDeTrabajo()`, porque buscaría otro `esFuerteDeTrabajo()`
+          más arriba, y Wollok lo rechaza. `super()` va al redefinir `esFuerte()`.
+      - option: "B2, rompe el encapsulamiento: MesaDeTrabajo usa esDeMaterialResistente() y enMalEstado(), que son de Mesa."
+        why: |
+          Una mesa de trabajo **es** una mesa: esos métodos los heredó y se los manda a sí misma,
+          con `self`. Romper el encapsulamiento sería que otro objeto dependiera de cómo está
+          hecha la mesa por dentro, por ejemplo, que el taller le pidiera las patas y decidiera
+          él. Usar lo heredado es justamente para lo que sirve la herencia.
+      - option: "B2, no es expresiva: el nombre esFuerteDeTrabajo() no dice qué calcula."
+        why: |
+          El nombre dice qué calcula: si una mesa de trabajo es fuerte. El problema no está en
+          cómo se llama, sino en que es un mensaje **nuevo** que el taller no manda. Con
+          cualquier otro nombre seguiría sin usarlo nadie; lo que lo arregla es redefinir
+          `esFuerte()`.
+    answers:
+      - "B1: no es cierto. La mesa de trabajo también hereda esFuerte(), que no mira la tabla, y eso es lo que le pregunta el taller: una mesa de trabajo con la tabla rugosa sale fuerte."
+      - "B2, falta polimorfismo: el taller le manda esFuerte() a cada mesa, y la condición de la mesa de trabajo está en otro mensaje. Para usarla, el taller tendría que preguntar qué clase de mesa es."
+      - "B2, repite lógica: esFuerteDeTrabajo() vuelve a escribir la condición de esFuerte(), en vez de reutilizarla."
+    explanation: |
+      **B1.** `MesaDeTrabajo` hereda **todo** lo de `Mesa`, también `esFuerte()`. Cuando el taller
+      le manda `esFuerte()` a una mesa de trabajo, el method lookup no lo encuentra en
+      `MesaDeTrabajo`, sube a `Mesa` y evalúa ese método, que no sabe nada de la tabla. Lo de la
+      reutilización es cierto; lo de «funciona correctamente», no.
+
+      **B2.** Los dos problemas salen del mismo error, un mensaje nuevo en lugar de redefinir el
+      que ya se usa:
+
+      - **Falta polimorfismo**: las mesas comunes y las de trabajo no responden lo mismo al
+        mensaje que manda el taller.
+      - **Repite lógica**: la condición de una mesa fuerte está escrita dos veces.
+
+      La delegación (le pregunta a la tabla si es lisa), el encapsulamiento (solo se manda
+      mensajes a sí misma y a la tabla) y el nombre están bien. Una mejor solución (el B3 del
+      mismo final pide plantearla y explicar qué conceptos usa) es redefinir `esFuerte()`: el
+      taller no se entera y la condición no se copia:
+
+      ```wollok
+      class MesaDeTrabajo inherits Mesa {
+        const tabla
+        override method esFuerte() = super() && tabla.esLisa()
+      }
+      ```
+
+      `super()` evalúa el `esFuerte()` de `Mesa` sobre la misma mesa de trabajo, y el `&&` le
+      suma lo propio. Usa redefinición, `super` y polimorfismo.

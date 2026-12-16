@@ -1,0 +1,599 @@
+id: 77
+chapter: 3
+paradigm: objetos
+name: "Manejo de errores: excepciones y consistencia"
+description: |
+  Qué hacer cuando un objeto no puede cumplir lo que se le pide: lanzar una excepción, validar
+  antes de producir el efecto y dejar que la atrape quien sabe tratarla. Una excepción corta el
+  flujo, pero no deshace lo que ya pasó.
+modules: "Módulo 10"
+frequency: "Alta"
+frequency_note: |
+  En 4 de los 13 finales de 2023 a 2025, como verdadero o falso sobre código dado: «si falla a
+  mitad de camino, ¿el estado queda consistente?» o un error devuelto como string. En esos mismos
+  cuatro finales, la solución superadora tiene que validar con excepciones.
+theory: |
+  ## La idea
+
+  En objetos, un sistema es un conjunto de objetos que colaboran: uno le manda un mensaje a otro y
+  **espera que lo cumpla**. ¿Y si no puede? Una sala de cine no puede reservar 150 butacas si le
+  quedan 100; un medio de pago no puede pagar si no le alcanza la plata. El objeto que lo detecta
+  tiene que avisarle a quien le mandó el mensaje.
+
+  Para eso está la **excepción**: un evento que corta el flujo normal de mensajes entre
+  objetos. Puede venir de un error de programación (un objeto que no entiende un mensaje, una
+  división por cero) o de una regla del negocio (no hay lugar, no alcanza el saldo). Este tema
+  trata sobre todo de las segundas: cómo se lanzan, quién las atrapa y, lo que más pregunta el
+  final, **en qué estado quedan los objetos cuando algo falla a mitad de camino**.
+
+  ## Tres maneras de reaccionar
+
+  Partamos de una sala que todavía no valida nada:
+
+  ```wollok
+  object sala {
+    var butacasLibres = 100
+    method butacasLibres() = butacasLibres
+    method reservar(cantidad) { butacasLibres = butacasLibres - cantidad }
+  }
+  ```
+
+  La cantidad tiene que ser positiva y no puede superar las butacas libres. Hay tres formas de
+  hacerlo cumplir, y solo una es buena.
+
+  **1. Mirar a un costado.** Ignorar el pedido inválido:
+
+  ```wollok
+  method reservar(cantidad) {
+    if (cantidad <= butacasLibres) butacasLibres = butacasLibres - cantidad
+  }
+  ```
+
+  ```wollok
+  > sala.reservar(150)
+  ✓
+  ```
+
+  No falla y no reserva. Quien mandó el mensaje cree que reservó, y en la pantalla el usuario
+  aprieta «Reservar» una y otra vez sin que pase nada. Es la peor opción: se descarta de plano.
+
+  **2. Devolver un código de error.** El método avisa con lo que devuelve:
+
+  ```wollok
+  method reservar(cantidad) {
+    if (cantidad > butacasLibres) {
+      return "No hay tantas butacas"
+    }
+    butacasLibres = butacasLibres - cantidad
+    return "OK"
+  }
+  ```
+
+  Ahora `reservar` tiene efecto **y** un valor de retorno que alguien tiene que mirar. Los
+  problemas:
+
+  - Quien llama tiene que revisar el resultado antes de seguir, en cada envío. Con varias
+    validaciones, las preguntas se anidan en `if` difíciles de seguir.
+  - Los códigos (`-1`, `"error 3"`) explican poco, y hay que propagarlos: si `reservar` devuelve
+    un código, quien la llamó también tiene que devolver uno, y así hacia arriba. Eso acopla a
+    todos con todos.
+  - Y si alguien **se olvida de revisar**, el error pasa desapercibido: para Wollok, el método
+    terminó bien y devolvió un string como cualquier otro. Lo que sigue se ejecuta igual.
+
+  **3. Lanzar una excepción.** La que se usa:
+
+  ```wollok
+  method reservar(cantidad) {
+    if (cantidad > butacasLibres)
+      throw new DomainException(message = "Pediste " + cantidad + " butacas y quedan " + butacasLibres)
+    butacasLibres = butacasLibres - cantidad
+  }
+  ```
+
+  Si no hay lugar, el método se corta en el `throw` y la resta no ocurre. Quien llamó a
+  `reservar` no tiene que preguntar nada: si la excepción no aparece, salió bien.
+
+  ## Cómo se lanza
+
+  En Wollok hay dos formas equivalentes:
+
+  - `self.error("No hay tantas butacas")`: un mensaje que entiende todo objeto y lanza una
+    `DomainException` con ese texto.
+  - `throw new DomainException(message = "No hay tantas butacas")`: se instancia la excepción y se
+    lanza.
+
+  El apunte de la cátedra define su propia clase, `class UserException inherits Exception {}`, y la
+  lanza con `throw new UserException(message = "...")`. Cumple el mismo papel, pero es otra clase:
+  un `catch e : DomainException` no la atrapa (sí `catch e : UserException` o
+  `catch e : Exception`). Lo que importa es que el mensaje diga qué pasó. Cuando la misma
+  validación aparece en varios métodos, se extrae a uno propio:
+
+  ```wollok
+  method validarCantidadPositiva(cantidad) {
+    if (cantidad <= 0) self.error("La cantidad tiene que ser positiva")
+  }
+  ```
+
+  ## Corta, pero no deshace
+
+  Cuando se lanza una excepción, lo que sigue **no se ejecuta**: ni el resto de ese método ni el
+  de los métodos que lo llamaron, hasta que alguien la atrape. Pero lo que ya se ejecutó **queda
+  hecho**. Wollok no tiene *rollback*: una excepción no es una transacción de base de datos.
+
+  ```wollok
+  method reservar(cantidad) {
+    butacasLibres = butacasLibres - cantidad
+    if (butacasLibres < 0) self.error("No hay tantas butacas")
+  }
+  ```
+
+  ```wollok
+  > sala.reservar(150)
+  ✗ No hay tantas butacas
+  > sala.butacasLibres()
+  ✓ -50
+  ```
+
+  El error se avisó, pero tarde: la resta ya había ocurrido. De ahí la regla más importante del
+  tema: **validá antes de producir el efecto**. El orden de las líneas es parte del diseño.
+
+  Lo mismo pasa entre objetos. Una boletería que vende entradas:
+
+  ```wollok
+  object boleteria {
+    method venderA(cliente, cantidad) {
+      sala.reservar(cantidad)
+      cliente.pagar(cantidad * 3000)
+    }
+  }
+  ```
+
+  Si la sala no tiene lugar, la excepción corta `venderA` y el cliente no paga: bien. Pero si al
+  cliente no le alcanza, `pagar` falla cuando las butacas **ya quedaron reservadas**, y nadie las
+  libera. Que haya excepciones no alcanza: hay que mirar qué efectos ya ocurrieron antes de la
+  línea que puede fallar. La salida es poner primero lo que puede fallar o, si pueden fallar los
+  dos, validar los dos antes de tocar cualquiera:
+
+  ```wollok
+  method venderA(cliente, cantidad) {
+    sala.validarReserva(cantidad)
+    cliente.validarPago(cantidad * 3000)
+    sala.reservar(cantidad)
+    cliente.pagar(cantidad * 3000)
+  }
+  ```
+
+  ## ¿Quién la atrapa?
+
+  Los objetos de dominio (la sala, el cliente, la boletería) casi nunca atrapan excepciones: las
+  lanzan o las dejan pasar, porque en el dominio no hay nada sensato que hacer con ellas. Si
+  `venderA` atrapara el error de la sala, ¿qué haría en el `catch`? ¿Vender igual? ¿Devolver `-1`
+  y volver a los códigos de error?
+
+  Las atrapa el borde del sistema: un **test**, que verifica que la excepción ocurra, o la
+  **interfaz de usuario**, que le muestra el mensaje a la persona.
+
+  ```wollok
+  try {
+    boleteria.venderA(cliente, 4)
+  } catch e : DomainException {
+    pantalla.mostrar(e.message())
+  }
+  ```
+
+  Las malas prácticas que señala la cátedra:
+
+  - **Atrapar y no hacer nada.** Un `catch` vacío, con un comentario o con un `console.println`
+    cuenta como nada: el que llamó sigue como si todo hubiera salido bien, y el error reaparece
+    más adelante, lejos de donde se originó.
+  - **Atrapar para devolver un código** (`catch e : DomainException { return -1 }`): es desarmar la
+    excepción para volver a los problemas de la opción 2.
+  - **Tratarlas en muchos lugares.** Pocos `try`, en el borde; el resto del código, limpio.
+
+  ## De dominio o de programa
+
+  - **De dominio (o de usuario):** «no hay butacas», «no alcanza el saldo». Las provoca un pedido
+    del usuario, que las puede corregir: el mensaje tiene que ser claro y, si se puede, decir qué
+    hacer.
+  - **De programa:** un mensaje no entendido, una división por cero, una base de datos caída. Las
+    corrige un técnico: al usuario se le muestra un mensaje amable y el detalle queda para el
+    desarrollador.
+
+  En Wollok, `self.error(...)` y `throw new DomainException(...)` son de dominio. Un `does not
+  understand` no es una `DomainException`: un `catch e : DomainException` no lo atrapa.
+
+  ## Preguntas y acciones
+
+  Dos tipos de mensaje, dos contratos distintos:
+
+  - Una **pregunta** (`puedeReservar(cantidad)`) devuelve **siempre** un booleano. Nunca «`true` o
+    explota»: si no puede, devuelve `false`.
+  - Una **acción** (`reservar(cantidad)`) no devuelve nada: produce el efecto o lanza una
+    excepción. Nunca «devuelve `false` si no pudo».
+
+  Para no repetir condiciones, se separan en preguntas chicas que usan las dos. Así, además, el
+  mensaje de error dice el motivo concreto en vez de un «No se pudo reservar»:
+
+  ```wollok
+  method hayLugarPara(cantidad) = cantidad <= butacasLibres
+  method puedeReservar(cantidad) = cantidad > 0 && self.hayLugarPara(cantidad)
+
+  method reservar(cantidad) {
+    self.validarCantidadPositiva(cantidad)
+    if (!self.hayLugarPara(cantidad))
+      self.error("Pediste " + cantidad + " butacas y quedan " + butacasLibres)
+    butacasLibres = butacasLibres - cantidad
+  }
+  ```
+
+  Y una regla más: **no lances excepciones en situaciones normales**. Que la boletería todavía no
+  haya vendido nada no es un error: la lista de ventas está vacía, y `[].map(...)` funciona y
+  devuelve `[]`. Una excepción es para lo que sale del flujo normal del negocio, no para responder
+  que no ni para cortar un recorrido.
+
+  ## Probar los errores
+
+  Un test de error verifica dos cosas: que la excepción ocurra y que **el estado no haya
+  cambiado**.
+
+  ```wollok
+  test "no se reservan más butacas de las que hay" {
+    assert.throwsExceptionWithMessage("Pediste 150 butacas y quedan 100", { sala.reservar(150) })
+    assert.equals(100, sala.butacasLibres())
+  }
+  ```
+
+  Si el texto no importa, alcanza con `assert.throwsException({ ... })`. La segunda línea es la que
+  descubre un «validar después».
+
+  ## Errores comunes
+
+  - **Creer que la excepción deshace lo anterior** y, por eso, validar después del efecto. Corta
+    lo que sigue; lo que ya pasó, queda.
+  - **Creer que con excepciones ya está todo resuelto.** Si un objeto ya cambió cuando falla el
+    siguiente, queda a medias igual. Mirá el orden.
+  - **Avisar con un string, un número o un booleano desde una acción.** Si quien llama no lo revisa,
+    el error pasa desapercibido.
+  - **Mirar a un costado:** un `if` sin `else` que ignora el pedido inválido.
+  - **Atrapar en el dominio y no hacer nada**, o solo imprimir por consola.
+  - **Una pregunta que explota** en vez de devolver `false`.
+  - **Usar excepciones para el flujo normal:** una lista vacía, un «no aprobó», cortar un recorrido.
+  - **Mensajes genéricos.** «No se pudo» no le dice a nadie qué corregir.
+
+  ## Cómo lo pregunta el final
+
+  En 4 de los 13 finales de 2023 a 2025 hay un verdadero o falso sobre qué pasa cuando algo falla,
+  y en esos cuatro la solución superadora espera excepciones. Las formas:
+
+  1. **«Si falla a mitad de camino, ¿el estado queda consistente?».** *03/08/2024 C1d*: «si al
+     realizar el cobro a un vehículo el método `pagarPeaje` tirase error, el sistema quedaría
+     inconsistente» (lo practicás en el Final de este tema). *14/12/2024 C1e*, con el mismo diseño
+     en un parque de diversiones: «se lanza un error, se frena la ejecución y el estado del sistema
+     queda coherente». Recorré el método hasta la línea que falla y anotá qué efectos ya
+     ocurrieron: esa lista es la justificación.
+  2. **Errores devueltos como string.** *27/07/2024 C1b* (el Fácil de este tema) y *21/12/2024
+     A1b*: un método les manda un mensaje a dos objetos (dos líneas telefónicas, dos cuentas de
+     streaming) que «avisan» los errores con un `return "..."`, y preguntan si el otro se ve
+     afectado. Seguí los dos casos: que falle el primero y que falle el segundo. *16/02/2019 C1d*:
+     con tripulantes menores de edad y un `rolActual(otroRol)` que devuelve `"Error: No se pudo
+     cambiar rol..."`, «puedo hacer
+     `tripulantes.forEach({ tripu => tripu.rolActual("Obrero") })` y jamás me enteraría de que hubo
+     un error». Es verdadero: el `forEach` descarta lo que devuelve cada envío.
+  3. **«¿Conviene un código de error?».** *06/10/2016 C1c*: «para evitar que se reserve un asiento
+     cuando no hay suficiente dinero en efectivo, la operación para el pago del pasaje debería
+     retornar un código de error». Es falso: obliga a la empresa a revisar el resultado. Lo
+     correcto es que `pagar` lance una excepción; como el pago va antes de la reserva, el asiento
+     no se reserva. Ojo: ese `pagar` del efectivo además miraba a un costado (si no alcanzaba, no
+     hacía nada).
+  4. **Excepciones donde no van.** *16/12/2017 C1b*: `fueAprobada()` lanzaba una excepción «No
+     aprobó» en vez de devolver `false`. Es una pregunta que explota, y una excepción usada para
+     una situación normal.
+  5. **La solución superadora.** *27/07/2024 C2*, *14/12/2024 C2*, *21/12/2024 A2* y *03/08/2024
+     C2* (el Parcial de este tema): además del rediseño, se espera que las validaciones lancen excepciones **antes**
+     de los efectos y que el dominio no las atrape.
+
+  Y la advertencia de siempre: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. «Usaría excepciones» no alcanza: decí qué método la lanza, en qué línea y qué
+  efecto evita.
+exercises:
+  - name: "Líneas: ¿el error devuelto frena algo?"
+    level: facil
+    source: "Final 27/07/2024 · C1b"
+    description: |
+      *(Final 27/07/2024, C1b. Recortamos la clase `Linea` a lo que hace falta y le agregamos los
+      `return "OK"`, que el Wollok actual exige cuando un método devuelve algo en algún camino.)*
+
+      Una línea prepaga gasta saldo por cada kb usado; una con factura acumula los kb, y una
+      control es como la de factura, pero con un límite de kb.
+
+      ```wollok
+      class Linea {
+        var property plan            // "prepago", "factura" o "control"
+        var property saldo = 0
+        var property precioKb = 1
+        var property kbUsados = 0
+        var property limiteKb = 0
+
+        method usarInternet(kbs) {
+          if (plan == "prepago") {
+            if (saldo < kbs * precioKb) {
+              return "No alcanza el saldo"
+            }
+            saldo -= kbs * precioKb
+            return "OK"
+          } else if (plan == "factura") {
+            kbUsados += kbs
+            return "OK"
+          } else {
+            if (limiteKb < kbUsados + kbs) {
+              return "Se ha superado el límite"
+            }
+            kbUsados += kbs
+            return "OK"
+          }
+        }
+      }
+      ```
+
+      Se agrega este método:
+
+      ```wollok
+      method llamarPorWhatsapp(linea1, linea2) {
+        linea1.usarInternet(250)
+        linea2.usarInternet(250)
+      }
+      ```
+
+      **V o F:** Si una de las líneas no tiene saldo o superó el límite de kb (y, por lo tanto, la
+      llamada no puede ocurrir), no se le gasta indebidamente internet a la otra.
+    hint: |
+      Seguí la ejecución línea por línea en los dos casos: que falle la primera línea y que falle
+      la segunda. ¿Quién mira lo que devuelve `usarInternet`?
+    choices:
+      - "Falso: usarInternet avisa el error devolviendo un string, y llamarPorWhatsapp no mira lo que devuelve. Si falla la primera línea, la segunda gasta igual; si falla la segunda, la primera ya gastó."
+      - option: "Verdadero: el return corta la ejecución, así que la llamada se interrumpe."
+        why: |
+          El `return` corta `usarInternet` de esa línea, no `llamarPorWhatsapp`. Para quien llamó,
+          el envío terminó bien y devolvió un string, que nadie usa, y la ejecución sigue con el
+          envío siguiente. Si la que no puede es `linea1`, `linea2` gasta sus 250 kb igual.
+      - option: "Falso, pero solo cuando falla la primera: si falla la segunda, la primera todavía no gastó nada."
+        why: |
+          Es al revés: los envíos se ejecutan en orden. Cuando `linea2.usarInternet(250)` devuelve
+          el error, `linea1.usarInternet(250)` ya corrió y descontó su saldo o sumó sus kb, y nada
+          lo vuelve atrás. Se gasta indebidamente en los dos casos.
+      - option: "Verdadero: si una línea no puede usar internet, Wollok lanza un error y frena todo."
+        why: |
+          Wollok lanza un error en casos como un mensaje no entendido, una división por cero o un
+          `throw` / `self.error(...)` del propio código. Devolver un string no es nada de eso: es
+          un valor como cualquier otro, y para Wollok el método terminó bien. Justamente por eso el
+          error pasa desapercibido.
+    answer: "Falso: usarInternet avisa el error devolviendo un string, y llamarPorWhatsapp no mira lo que devuelve. Si falla la primera línea, la segunda gasta igual; si falla la segunda, la primera ya gastó."
+    explanation: |
+      Un **código de error** (un número o, como acá, un string) solo sirve si quien llama lo
+      revisa, y `llamarPorWhatsapp` no lo hace: el error pasa desapercibido y la otra línea gasta
+      igual, sea la que no puede la primera o la segunda.
+
+      Cambiar los `return` por excepciones arregla la mitad del problema: si falla `linea1`, la
+      excepción corta `llamarPorWhatsapp` y `linea2` ni se toca. Pero si falla `linea2`, `linea1`
+      ya gastó, porque la excepción no deshace nada. Para que ninguna quede a medias, hay que
+      **validar las dos antes de que gaste cualquiera**.
+  - name: "Peajes: la solución superadora"
+    level: parcial
+    source: "Final 03/08/2024 · C2"
+    legacy: [4104]
+    description: |
+      *(Final 03/08/2024, C2. El final pide también el diagrama de clases; acá se corrige el
+      código.)*
+
+      Rehacé el diseño con composición, de modo que un cobro que falla no deje nada a medias:
+
+      - `new Auto(ejes = 2, medioDePago = m)` paga $10, tenga los ejes que tenga.
+        `new Camion(ejes = 3, medioDePago = m)` paga $20 por eje.
+      - `new Pass(peajes = 3)`: cada pago descuenta un peaje. Sin peajes, falla.
+      - `new Efectivo(dinero = 100)`: descuenta el monto. Si no alcanza, falla.
+      - `new Sube(saldo = 100)`: descuenta el monto más un 10 %. Si no alcanza para las dos cosas,
+        falla. El 10 % no va a la autopista.
+      - Un vehículo puede cambiar de medio de pago: `vehiculo.medioDePago(otro)`.
+      - `autopista.cobrarleA(vehiculo)` cobra la tarifa y la suma al saldo de la autopista. Si el
+        pago falla, la excepción le llega a quien llamó, y ni la autopista ni el medio de pago
+        cambian.
+
+      ```wollok
+      const autopista = new Autopista()
+      autopista.cobrarleA(vehiculo)
+      autopista.saldo()
+      ```
+    context: &peajes |
+      El auto paga $10 y el camión, $20 por cada eje. Se paga con Pass (descuenta un
+      peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
+      diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
+      Debajo de cada una hay tres subclases: `AutoConPass`, `AutoConSube`, `AutoConEfectivo`,
+      `CamionConPass`, etc., que definen `pagarPeaje()`.
+
+      ```wollok
+      class Autopista {
+        const vehiculos = []
+        var saldo = 0
+        method cobrarPeaje() { vehiculos.forEach({ v => self.cobrarleA(v) }) }
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+      ```
+    hint: |
+      ¿Quién paga? El vehículo le delega a su medio de pago: `medioDePago.pagar(monto)`. Cada
+      medio valida antes de descontar.
+    initial: |
+      class Autopista {
+        var property saldo = 0
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+    test: |
+      describe "Autopista" {
+        const autopista = new Autopista()
+
+        test "Un auto paga $10 en efectivo, tenga los ejes que tenga" {
+          const plata = new Efectivo(dinero = 100)
+          autopista.cobrarleA(new Auto(ejes = 2, medioDePago = plata))
+          assert.equals(10, autopista.saldo())
+          assert.equals(90, plata.dinero())
+          const otraPlata = new Efectivo(dinero = 100)
+          autopista.cobrarleA(new Auto(ejes = 4, medioDePago = otraPlata))
+          assert.equals(20, autopista.saldo())
+          assert.equals(90, otraPlata.dinero())
+        }
+        test "Un camión de 3 ejes paga $60 y la Sube cobra el 10 % extra" {
+          const sube = new Sube(saldo = 100)
+          autopista.cobrarleA(new Camion(ejes = 3, medioDePago = sube))
+          assert.equals(60, autopista.saldo())
+          assert.equals(34, sube.saldo())
+        }
+        test "El Pass descuenta un peaje" {
+          const pass = new Pass(peajes = 3)
+          autopista.cobrarleA(new Auto(ejes = 2, medioDePago = pass))
+          assert.equals(2, pass.peajes())
+          assert.equals(10, autopista.saldo())
+        }
+        test "Si el pago falla, la autopista no suma nada" {
+          const pass = new Pass(peajes = 0)
+          assert.throwsException({ autopista.cobrarleA(new Auto(ejes = 2, medioDePago = pass)) })
+          assert.equals(0, autopista.saldo())
+          assert.equals(0, pass.peajes())
+        }
+        test "El efectivo que no alcanza no se descuenta" {
+          const plata = new Efectivo(dinero = 30)
+          assert.throwsException({ autopista.cobrarleA(new Camion(ejes = 2, medioDePago = plata)) })
+          assert.equals(30, plata.dinero())
+          assert.equals(0, autopista.saldo())
+        }
+        test "La Sube necesita cubrir también el 10 %" {
+          const sube = new Sube(saldo = 10)
+          assert.throwsException({ autopista.cobrarleA(new Auto(ejes = 2, medioDePago = sube)) })
+          assert.equals(10, sube.saldo())
+        }
+        test "Un auto puede pasarse de Sube a Pass" {
+          const auto = new Auto(ejes = 2, medioDePago = new Sube(saldo = 0))
+          const pass = new Pass(peajes = 1)
+          auto.medioDePago(pass)
+          autopista.cobrarleA(auto)
+          assert.equals(0, pass.peajes())
+          assert.equals(10, autopista.saldo())
+        }
+        test "Un cobro que falla a mitad de camino no deja nada a medias" {
+          const plata = new Efectivo(dinero = 10)
+          autopista.cobrarleA(new Auto(ejes = 2, medioDePago = plata))
+          // La Sube cubre los $60 del camión, pero no los $66 con el 10 %.
+          const sube = new Sube(saldo = 65)
+          assert.throwsException({ autopista.cobrarleA(new Camion(ejes = 3, medioDePago = sube)) })
+          assert.equals(65, sube.saldo())
+          assert.equals(10, autopista.saldo())
+          assert.equals(0, plata.dinero())
+        }
+      }
+    solution: |
+      class Vehiculo {
+        const ejes
+        var property medioDePago
+        method tarifa()
+        method pagar(monto) { medioDePago.pagar(monto) }
+      }
+      class Auto inherits Vehiculo {
+        override method tarifa() = 10
+      }
+      class Camion inherits Vehiculo {
+        override method tarifa() = ejes * 20
+      }
+      class Pass {
+        var property peajes
+        method pagar(monto) {
+          if (peajes == 0) throw new DomainException(message = "No quedan peajes")
+          peajes -= 1
+        }
+      }
+      class Efectivo {
+        var property dinero
+        method pagar(monto) {
+          if (dinero < monto) throw new DomainException(message = "No alcanza el dinero")
+          dinero -= monto
+        }
+      }
+      class Sube {
+        var property saldo
+        method pagar(monto) {
+          const total = monto * 1.1
+          if (saldo < total) throw new DomainException(message = "No alcanza el saldo")
+          saldo -= total
+        }
+      }
+      class Autopista {
+        var property saldo = 0
+        method cobrarleA(vehiculo) {
+          const tarifa = vehiculo.tarifa()
+          vehiculo.pagar(tarifa)
+          saldo += tarifa
+        }
+      }
+    explanation: |
+      - **Dos ejes de variación, dos mecanismos.** El tipo de vehículo no cambia durante la vida
+        del objeto: va con herencia, y `Vehiculo` declara `tarifa()` como método abstracto que cada
+        subclase define (`Auto`, $10 fijos; `Camion`, $20 por eje). El medio de pago sí cambia: va
+        con composición, y cambiarlo es cambiar una referencia (`vehiculo.medioDePago(otro)`).
+      - **Primero lo que puede fallar.** En `cobrarleA`, el vehículo paga y recién después la
+        autopista suma: si `pagar` lanza la excepción, la suma nunca se ejecuta. Y cada medio
+        **valida antes de descontar**: la Sube compara su saldo contra el monto con el 10 % antes
+        de tocarlo. Por eso el camión del test, que cubría los $60 pero no los $66, no deja nada
+        a medias. Como lo único que puede fallar es el pago, alcanza con validar adentro de
+        `pagar` y sumar después: no hace falta un `validarPago` aparte, como en la boletería de la
+        teoría, donde podían fallar dos objetos.
+      - **Nadie la atrapa en el dominio.** Ni el medio, ni el vehículo, ni la autopista sabrían qué
+        hacer en un `catch`: la excepción sigue hasta el test (o la interfaz), que es quien puede
+        tratarla. Atraparla en `cobrarleA` para no hacer nada sería volver a «mirar a un costado».
+      - **Extensible.** Un medio de pago nuevo es un objeto más que entiende `pagar(monto)` (una
+        tarjeta que anota la deuda, o un objeto anónimo en un test), y entra sin tocar ni el
+        vehículo ni la autopista; un tipo de vehículo nuevo es una subclase con su `tarifa()`. En el
+        diseño original, cada tipo de vehículo sumaba una clase más tres subclases, y cada medio
+        de pago nuevo, una subclase por tipo de vehículo.
+      - Acá `Vehiculo` sí tiene sentido: no para el polimorfismo, sino porque **comparte código**
+        (`pagar`, los atributos) y declara qué tiene que definir cada subclase (`tarifa()`).
+  - name: "Peajes: ¿queda consistente?"
+    level: final
+    source: "Final 03/08/2024 · C1d"
+    legacy: [4103]
+    description: |
+      *(Final 03/08/2024, C1d. El final lo plantea al revés: «si al realizar el cobro a un vehículo
+      el método `pagarPeaje` tirase error, el sistema quedaría inconsistente». El del 14/12/2024
+      (C1e) pregunta lo mismo con un parque de diversiones.)*
+
+      **V o F:** Si `pagarPeaje()` falla porque el Pass no tiene peajes disponibles, el sistema
+      queda consistente.
+    context: *peajes
+    choices:
+      - "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
+      - option: "Verdadero: la excepción deshace la suma del saldo."
+        why: |
+          Es pensar la excepción como una transacción de base de datos que hace *rollback*. En
+          Wollok una excepción solo corta el flujo: lo que ya se ejecutó queda hecho. Cuando
+          `vehiculo.pagarPeaje()` falla, la línea `saldo = saldo + vehiculo.tarifa()` ya corrió,
+          y la autopista cobró algo que nunca recibió.
+      - option: "Verdadero: porque forEach se detiene y no cobra a nadie."
+        why: |
+          Es cierto que el `forEach` se corta en el vehículo que falla, pero no vuelve atrás lo
+          anterior: los vehículos previos de la lista ya pagaron. Y lo grave es el vehículo que
+          falla: `cobrarleA` sumó su tarifa al `saldo` antes de que `pagarPeaje()` explotara, así
+          que el estado queda inconsistente.
+      - option: "Falso: porque los demás vehículos no pagan."
+        why: |
+          El veredicto es correcto, pero el motivo no. Que los vehículos siguientes no lleguen a
+          cobrarse cuando el `forEach` se corta no rompe nada: cada cobro es independiente, y
+          simplemente no ocurrió. La inconsistencia está en el vehículo que falla: el `saldo` de la
+          autopista sumó una tarifa que nadie pagó.
+    answer: "Falso: cobrarleA ya sumó la tarifa al saldo antes de que falle el pago. Hay que pagar primero y sumar después."
+    explanation: |
+      Ninguna excepción vuelve atrás los efectos. El orden de las instrucciones **es** parte del
+      diseño: primero lo que puede fallar (el pago, que valida) y después el resto. Ojo: los
+      vehículos anteriores de la lista sí pagaron. Eso es correcto, porque cada cobro es
+      independiente.

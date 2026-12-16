@@ -29,7 +29,3 @@ chapters:
     paradigm: entre
     description: |
       El mismo problema en los tres paradigmas, e identificar conceptos: dónde y para qué.
-  - name: Banco anterior
-    description: |
-      Las preguntas de la versión anterior de este libro. Se van mudando a sus temas: cuando todas
-      tengan su lugar, este capítulo desaparece y tu progreso queda en el tema nuevo.

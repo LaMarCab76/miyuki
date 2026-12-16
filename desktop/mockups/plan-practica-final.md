@@ -1,6 +1,6 @@
 # Plan: práctica de final por paradigma, simulacro de 2:30 y rediseño de Miyuki
 
-Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor) y 2 (UI base) terminadas; sigue la fase 3 (contenido).
+Estado: **aprobado el 16/12/2026** con las respuestas recomendadas de §10. Versión 3: incorpora dos rondas de revisión adversarial (técnica, de contenido, de producto y del mock contra el plan). Fases 1 (motor), 2 (UI base) y 3 (contenido: 26 temas, banco anterior retirado) terminadas; sigue la fase 4 (simulacro).
 Mock navegable: [`final-practica.html`](final-practica.html). Se abre en el navegador. Es HTML/CSS/JS real que se porta a `ui/`, salvo lo marcado como «solo demo» en §5.3.
 
 ## 0. Decisiones tomadas
@@ -85,7 +85,7 @@ El máximo con forall y la agregación por grupo (promedio con `findall` + `sum_
 | Guía | Tema | Por qué |
 | --- | --- | --- |
 | 85 | El mismo problema en los tres paradigmas (polimorfismo con funciones, functores y mensajes; efecto vs inmutabilidad; bloques vs lambdas) | 07/12/2024 y 06/12/2025 usan un dominio único en los tres |
-| 86 | Identificar conceptos: dónde y para qué (sin conceptos triviales) | Pedido en 7 de los 13 finales recientes, ningún tema lo practica |
+| 86 | Identificar conceptos: dónde y para qué (sin conceptos triviales) | Pedido en 8 de los 13 finales recientes, ningún tema lo practica |
 
 Total: **26 temas = 26 lecturas + 78 ejercicios**. En la pantalla de cada paradigma se muestra la frecuencia en finales para priorizar.
 
@@ -112,27 +112,27 @@ Van a Fácil, Parcial o Final según los niveles de arriba. El progreso solo exi
 | Hoy | Pregunta | Va a | Fuente |
 | --- | --- | --- | --- |
 | 4101 | Peajes: ¿hace falta Vehiculo? | 7204 Polimorfismo · Final | 03/08/2024 C1a |
-| 4102 | Peajes: cambiar de medio de pago | 8104 Herencia vs composición · Final | 03/08/2024 C1c |
+| 4102 | Peajes: cambiar de medio de pago | 8102 Herencia vs composición · Fácil *(fase 3: es una sola idea)* | 03/08/2024 C1c |
 | 4103 | Peajes: ¿queda consistente? | 7704 Excepciones · Final | 03/08/2024 C1d |
 | 4104 | Peajes: la solución superadora (Wollok) | 7703 Excepciones · Parcial | 03/08/2024 C2 |
 | 4105 | Publicidades: ¿son polimórficas? | 7202 Polimorfismo · Fácil | 24/02/2024 A1c |
-| 4106 | Calendario: preguntar el tipo | 8004 Cohesión y delegación · Final | 18/10/2024 C1 (15/02/2025 a verificar) |
+| 4106 | Calendario: preguntar el tipo | 8004 Cohesión y delegación · Final | 18/10/2024 C1 (la cita a 15/02/2025 se sacó: no está disponible) |
 | 4107 | Calendario: la solución (Wollok) | 8003 Cohesión y delegación · Parcial | 18/10/2024 C2 |
 | 4108 | Jugadores: ¿hay efecto? | 7304 Bloques y colecciones · Final | 22/02/2025 A1a |
-| 4109 | Ferretería: polimorfismo con una implementación | 7904 Herencia y super · Final | 01/03/2025 *(a verificar)* |
+| 4109 | Ferretería: polimorfismo con una implementación | 7902 Herencia y super · Fácil *(fase 3: es una sola idea; el Final 7904 sale de 20/02/2016 B1-B2)* | Consigna estilo final (01/03/2025 no está disponible) |
 | 4110 | Críticos: preferencias combinables (Wollok) | 8103 Herencia vs composición · Parcial | 19/07/2025 C1-C2 |
 | 4111 | Pollos: el mismo problema en objetos (borrador) | 8503 Entre paradigmas · Parcial | 06/12/2025 3a |
 | 4201 | Lazy: ¿termina con listas infinitas? | 5704 Tipos · Final, **ampliada** con la consigna de tipo de la misma `f` | 24/02/2024 C1-C2 |
 | 4202 | Lazy: la varicela | 5404 Evaluación diferida · Final | 27/07/2024 |
 | 4203 | Tipos de una función de orden superior | 5702 Tipos · Fácil | 27/07/2024 A1 (su `cura` es la del final; se encontró en la revisión de la fase 1) |
 | 4204 | ¿Tipa? (any invertido) | 5504 Orden superior · Final | 03/08/2024 A2a |
-| 4205 | La variable libre en el forall | 6304 Orden superior lógico · Final | 22/02/2025 B1, con otros nombres (15/02/2025 a verificar) |
+| 4205 | La variable libre en el forall | 6304 Orden superior lógico · Final | 22/02/2025 B1, con otros nombres |
 | 4206 | ¿42 es una banda rockera? | 6504 Code smells · Final | 03/08/2024 B1-B2 |
 | 4207 | not sin generador | 6602 Inversibilidad · Fácil | 19/07/2025 A1-A2 |
 | 4208 | Universo cerrado | 6102 Hechos y consultas · Fácil | 19/07/2025 A3 |
 | 4209 | Polimorfismo en los tres paradigmas | 8504 Entre paradigmas · Final | 07/12/2024 |
 | 4210 | Efecto contra inmutabilidad | 8502 Entre paradigmas · Fácil | 06/12/2025 |
-| 4211 | Cambiar en tiempo de ejecución | 8102 Herencia vs composición · Fácil | — |
+| 4211 | Cambiar en tiempo de ejecución | 8104 Herencia vs composición · Final *(fase 3: consigna nueva de 21/12/2024 A2 sobre la misma idea; 4211 no tenía progreso)* | 21/12/2024 A2 |
 | 4212 | Expresividad y declaratividad | 5602 Lambdas y expresividad · Fácil | — |
 
 Notas:
@@ -140,7 +140,7 @@ Notas:
 - 4104 es ante todo un rediseño con composición; 3 de sus 7 tests son de consistencia ante errores. Al migrarla a Excepciones se le suma un test de consistencia más (un pago que falla a mitad no deja la autopista ni el medio de pago a medias).
 - Los slots 5104, 5604, 7104 y 7203 pasan a contenido nuevo.
 - El contexto de Peajes hoy es un ancla YAML (`&peajes`) y los alias no cruzan archivos: se copia en 72, 77 y 81.
-- Pendiente para la fase 3 (Peajes, al mover 4104 a 7703): el contexto dice «Los autos pagan $10 por eje», pero el final (03/08/2024) dice «$10 para el auto y $20 por cada eje en el caso del camión». Los tests de 4104 usan $10 por eje, así que el contexto, los tests y la solución se corrigen juntos en 09/72/77/81. En el mismo paso, el `why` de 4101 que menciona `method tarifaPorEje()` «en la solución» tiene que seguir apuntando a algo que exista (la superadora de 7703).
+- Resuelto en la fase 3 (Peajes, al mover 4104 a 7703; el auto paga $10 fijos, el camión $20 por eje y `Vehiculo` declara `method tarifa()` abstracto): el contexto dice «Los autos pagan $10 por eje», pero el final (03/08/2024) dice «$10 para el auto y $20 por cada eje en el caso del camión». Los tests de 4104 usan $10 por eje, así que el contexto, los tests y la solución se corrigen juntos en 09/72/77/81. En el mismo paso, el `why` de 4101 que menciona `method tarifaPorEje()` «en la solución» tiene que seguir apuntando a algo que exista (la superadora de 7703).
 
 ### Migración del progreso
 
@@ -336,7 +336,7 @@ parts:
 Es el grueso del trabajo: 26 lecturas, 78 ejercicios y 5 simulacros. Se hace con un workflow por paradigma:
 
 0. **Fechas reservadas**: 16/12/2023, 17/02/2024, 14/12/2019, 10/02/2018 y 23/02/2019, y la consigna podrianAyudar de 22/02/2025, no se citan ni se usan. Las marcas `[S#]` de la investigación corresponden a otro juego de simulacros y no valen. Un test de carga falla si un YAML de práctica contiene una de esas fechas o `podrianAyudar`.
-1. **Fuentes**: conseguir los enunciados de 15/02/2025 y 01/03/2025 (citados por 4106, 4109 y 4205, pero ausentes de la carpeta). Si no aparecen, se corrigen las citas y 4109 pasa a «estilo final» o se reemplaza por una consigna verificable.
+1. **Fuentes**: los enunciados de 15/02/2025 y 01/03/2025 (citados por 4106, 4109 y 4205) no aparecieron. En la fase 3 se sacaron esas citas y 4109 pasó a «estilo final».
 2. **Redactar** cada tema en YAML desde los PDFs (lectura + 3 niveles), con `why` en cada opción incorrecta, `source` en lo que salga de un final y código con `initial` que falla y `solution` que pasa. Al usar un enunciado de un final, corregir sus erratas (p. ej. las comillas de «boliches» del 03/08/2024 y «es buen mimo» → «se divierte» del 27/07/2024).
 3. **Verificar con los runners reales**: un test `live_builtin_<lenguaje>` corre cada solución modelo (tiene que pasar) y cada `initial` (tiene que fallar) en Docker. También el test centinela de «Verificar que compila» en los tres lenguajes.
 4. **Revisión adversarial** por paradigma: semántica de Haskell/Prolog (lazy, inversibilidad, existenciales), fidelidad a la cátedra, que cada pregunta esté en el nivel que le corresponde, que el Final cite su fecha y que no aparezcan fechas reservadas.

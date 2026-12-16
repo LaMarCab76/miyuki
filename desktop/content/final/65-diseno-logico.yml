@@ -1,0 +1,712 @@
+id: 65
+chapter: 2
+paradigm: logico
+name: "Diseño en lógico: modelado, acoplamiento y code smells"
+description: |
+  Qué conviene que sea predicado, functor o átomo; cómo delegar para que cada predicado conozca lo
+  mínimo de los demás; y cómo reconocer y corregir los code smells que el final pide criticar:
+  contar para negar o para saber si algo existe, `findall` seguido de `member`, lógica repetida y
+  nombres que no dicen nada.
+modules: "Módulo 6"
+frequency: "Alta"
+frequency_note: "Mejorar una solución dada (más declarativa, sin lógica repetida o con un nombre expresivo) se pide en la parte de Lógico de 7 de los 13 finales de 2023 a 2025."
+theory: |
+  ## La idea: una solución puede andar y estar mal diseñada
+
+  Diseñar es decidir tres cosas: qué **componentes** tiene una solución, qué **responsabilidad**
+  tiene cada uno y cómo se **relacionan** entre sí. En lógico, los componentes son los predicados y
+  los individuos. `member/2` tiene una responsabilidad clara (relacionar un elemento con una lista
+  que lo contiene), `forall/2` otra (decir si todo lo que cumple una condición cumple otra), y lo
+  mismo tiene que pasar con los predicados que escribís vos.
+
+  En el final esto pesa porque la consigna casi nunca termina en «¿funciona?». Después de las
+  consultas y la inversibilidad viene «criticá la solución en términos de declaratividad y
+  expresividad», «escribí una versión más declarativa» o «eliminá la lógica repetida». Para
+  contestar hacen falta criterios, y este tema los junta: cómo modelar, cuánto se conocen los
+  predicados (acoplamiento) y qué señales indican que algo, aunque ande, se puede escribir mejor
+  (code smells).
+
+  ## Modelar: predicados, functores y átomos
+
+  Antes de escribir reglas hay que decidir cómo se representa cada cosa. Un consultorio registra
+  cada atención con el paciente, el profesional, la fecha y el motivo:
+
+  ```prolog
+  % atencion(Paciente, Profesional, Fecha, Motivo)
+  atencion(ana, lopez, fecha(3, 5, 2024), control).
+  atencion(beto, lopez, fecha(3, 5, 2024), vacuna(gripe)).
+  atencion(ana, ruiz, fecha(10, 6, 2024), estudio(sangre, ayuno)).
+  atencion(beto, ruiz, fecha(10, 6, 2024), vacuna(fiebreAmarilla)).
+  atencion(caro, ruiz, fecha(10, 6, 2024), vacuna(fiebreAmarilla)).
+  ```
+
+  Cada elección tiene su porqué:
+
+  - `atencion/4` es un **predicado**: es la relación que se consulta.
+  - `fecha/3` es un **functor**: un individuo compuesto que agrupa datos. No es verdadero ni falso
+    por sí solo; vive adentro de un predicado.
+  - `ana` y `lopez` son **átomos**: alcanza con saber quiénes son. Si más adelante hiciera falta la
+    obra social de cada paciente, va en un hecho aparte, `obraSocial(ana, ...)`; metida en un
+    functor adentro de la atención, se repetiría en cada una.
+  - El motivo es **polimórfico**: `control`, `vacuna(Enfermedad)` y `estudio(Tipo, Preparacion)`
+    son formas distintas, cada una con los datos que necesita.
+
+  También es una decisión de diseño si la atención es un predicado o un functor. Si hubiera que
+  relacionarla con otra cosa (lo que se facturó, por ejemplo), conviene un functor adentro de otro
+  predicado: `facturada(atencion(ana, lopez, fecha(3, 5, 2024), control), 5000)`. Depende de qué
+  preguntas tiene que contestar la base.
+
+  Y como no hay hechos `paciente/1`, el universo de pacientes son los que aparecen en alguna
+  atención. Los generadores se definen por comprensión:
+
+  ```prolog
+  paciente(Paciente) :- atencion(Paciente, _, _, _).
+  profesional(Profesional) :- atencion(_, Profesional, _, _).
+  ```
+
+  ## Acoplamiento y delegación
+
+  **Acoplamiento** es el grado en que los componentes se conocen. Algo de acoplamiento es
+  inevitable (si un predicado usa a otro, lo conoce) y buscado; lo que se cuida es que cada uno
+  sepa **lo mínimo**: qué responde el otro, no cómo está hecho.
+
+  «Un paciente está al día si se dio todas las vacunas del calendario»:
+
+  ```prolog
+  vacunaDelCalendario(gripe).
+  vacunaDelCalendario(fiebreAmarilla).
+
+  % Acoplado: alDia/1 conoce la forma de atencion/4 y del functor vacuna/1.
+  alDia(Paciente) :-
+      paciente(Paciente),
+      forall(vacunaDelCalendario(Vacuna), atencion(Paciente, _, _, vacuna(Vacuna))).
+
+  % Delegando: alDia/1 solo sabe que existe seVacuno/2.
+  alDia(Paciente) :-
+      paciente(Paciente),
+      forall(vacunaDelCalendario(Vacuna), seVacuno(Paciente, Vacuna)).
+
+  seVacuno(Paciente, Vacuna) :- atencion(Paciente, _, _, vacuna(Vacuna)).
+  ```
+
+  Las dos versiones responden lo mismo. La diferencia aparece cuando algo cambia: si mañana las
+  vacunas se registran con la dosis, `vacuna(Vacuna, Dosis)`, en la segunda se toca **solo**
+  `seVacuno/2`, porque `alDia/1` nunca supo cómo se guarda una vacuna. Delegar es eso: darle a cada
+  predicado una responsabilidad y que los demás le pregunten a él, en lugar de ir a buscar los
+  datos a mano.
+
+  ## Code smells: anda, pero se puede mejorar
+
+  Un **code smell** es una señal de que una solución, aunque funcione, debería mejorarse. Mejorarla
+  sin cambiar lo que responde se llama **refactorizar**. Estos son los olores típicos del paradigma.
+
+  ### Negación en lugar de aserción
+
+  ```prolog
+  % «Una vacuna es universal si no hay ningún paciente que no se la haya dado.»
+  universal(Vacuna) :-
+      vacunaDelCalendario(Vacuna),
+      not((paciente(Paciente), not(seVacuno(Paciente, Vacuna)))).
+
+  % Lo mismo, dicho en positivo:
+  universal(Vacuna) :-
+      vacunaDelCalendario(Vacuna),
+      forall(paciente(Paciente), seVacuno(Paciente, Vacuna)).
+  ```
+
+  La doble negación anda, pero obliga a leer «no existe nadie que no…»; el `forall` dice
+  directamente «todos los pacientes se la dieron». Ojo con la aridad: `forall` recibe dos
+  argumentos. `forall((paciente(P), seVacuno(P, V)))` es un `forall/1`, que no existe.
+
+  ### Lógica repetida: polimorfismo con functores
+
+  «Una atención es complicada si es un estudio con ayuno o la vacuna de la fiebre amarilla; un
+  paciente es de cuidado si tuvo alguna atención complicada, y un profesional tiene un día pesado
+  si ese día tuvo más de 3 atenciones complicadas». Si el criterio de «complicada» se escribe
+  adentro de cada regla que lo usa, queda repetido y pegado a la forma de `atencion/4`:
+
+  ```prolog
+  deCuidado(Paciente) :- atencion(Paciente, _, _, estudio(_, ayuno)).
+  deCuidado(Paciente) :- atencion(Paciente, _, _, vacuna(fiebreAmarilla)).
+
+  diaPesado(Profesional, Fecha) :-
+      atencion(_, Profesional, Fecha, _),
+      findall(P, atencion(P, Profesional, Fecha, estudio(_, ayuno)), Estudios),
+      findall(P, atencion(P, Profesional, Fecha, vacuna(fiebreAmarilla)), Vacunas),
+      length(Estudios, CantidadEstudios),
+      length(Vacunas, CantidadVacunas),
+      CantidadEstudios + CantidadVacunas > 3.
+  ```
+
+  La salida es tratar los motivos **polimórficamente**: un predicado con una cláusula por cada
+  forma, y los demás le preguntan a él.
+
+  ```prolog
+  complicado(estudio(_, ayuno)).
+  complicado(vacuna(fiebreAmarilla)).
+
+  deCuidado(Paciente) :- atencion(Paciente, _, _, Motivo), complicado(Motivo).
+
+  diaPesado(Profesional, Fecha) :-
+      atencion(_, Profesional, Fecha, _),
+      findall(Motivo, (atencion(_, Profesional, Fecha, Motivo), complicado(Motivo)), Complicados),
+      length(Complicados, Cantidad),
+      Cantidad > 3.
+  ```
+
+  Si aparece otro motivo complicado (una cirugía), se agrega una cláusula a `complicado/1`, y ni
+  `deCuidado/1` ni `diaPesado/2` se enteran. Fijate que acá contar sí tiene sentido: la regla pide
+  «más de 3».
+
+  ### Contar cuando no hace falta contar
+
+  `findall` + `length` sirve cuando la consigna habla de una cantidad. Usado para otra cosa, es un
+  rodeo:
+
+  - **Para saber si existe algo.** `findall(F, atencion(Paciente, _, F, _), Fechas),
+    length(Fechas, C), C > 0` pregunta, con una lista de por medio, lo mismo que
+    `atencion(Paciente, _, _, _)`. Es un problema de existencia: alcanza con consultar.
+  - **Para negar.** `findall(V, atencion(Paciente, _, _, vacuna(V)), Vacunas), length(Vacunas, 0)`
+    es un truco para decir «no se dio ninguna vacuna». La regla es una negación y se escribe como
+    tal: `paciente(Paciente), not(atencion(Paciente, _, _, vacuna(_)))`.
+  - **Con una incógnita de más.** `length(Lista, C), C = 0` (o `C is 0`) es `length(Lista, 0)`. Y si
+    ese 0 está para negar, volvé al punto anterior.
+
+  ### Armar una lista para desarmarla
+
+  `findall` arma una lista y `member` la desarma: son operaciones inversas, y usarlas juntas es dar
+  una vuelta para volver al mismo lugar.
+
+  ```prolog
+  % «Un profesional es de confianza si todos sus pacientes están al día.»
+  deConfianza(Profesional) :-
+      profesional(Profesional),
+      findall(P, atencion(P, Profesional, _, _), Pacientes),
+      forall(member(Paciente, Pacientes), alDia(Paciente)).
+
+  % Sin la lista:
+  deConfianza(Profesional) :-
+      profesional(Profesional),
+      forall(atencion(Paciente, Profesional, _, _), alDia(Paciente)).
+  ```
+
+  Lo mismo vale para un `member` suelto después de un `findall`. La excepción es cuando el dominio
+  **ya es** una lista que llega por parámetro, como en `incluido(A, B) :- forall(member(X, A),
+  member(X, B)).`: ahí `member/2` es el generador natural.
+
+  ### Predicados que no agregan nada e incógnitas innecesarias
+
+  - Un **lazy predicate** no suma valor: `estaAlDia(P) :- alDia(P).` tiene el mismo objetivo que el
+    predicado al que llama. Delegar está bien; delegar sin agregar nada es una idea duplicada.
+  - Una **incógnita innecesaria** es una variable que se liga solo para compararla:
+    `sede(lopez, Sede) :- Sede = palermo.` es el hecho `sede(lopez, palermo).` También aparece como
+    mal uso del **pattern matching**. «Dos pacientes coincidieron si los atendió el mismo
+    profesional el mismo día»: `atencion(P1, Prof, F1, _), atencion(P2, Prof, F2, _), F1 = F2,
+    P1 \= P2` liga dos fechas para después pedir que sean la misma. Si es la misma, se escribe la
+    misma variable: `atencion(P1, Prof, Fecha, _), atencion(P2, Prof, Fecha, _), P1 \= P2`.
+
+  ### Nombres que no dicen nada y valores fijos
+
+  - **Expresividad.** `foo/1`, `cumpleCond/1` o una variable `CantVarCer` obligan a leer la
+    implementación para saber qué significan. El nombre tiene que contar la regla del negocio:
+    `alDia/1`, `deConfianza/1`.
+  - **Parametrizar lo que está fijo.** `seVacunoDeGripe/1`, `seVacunoDeHepatitis/1`… son el mismo
+    predicado varias veces. Mejor un individuo más en la relación: `seVacuno(Paciente, Vacuna)`.
+
+  ### Lógica repetida entre cláusulas
+
+  Cuando dos cláusulas de un predicado empiezan con las mismas condiciones, esas condiciones van a
+  un predicado propio con un buen nombre, y cada cláusula conserva solo lo que la distingue. Así,
+  si la parte común cambia, se cambia en un solo lugar.
+
+  ### ¿Y la inversibilidad?
+
+  El apunte la separa de los smells: que un predicado no sea inversible no es un error conceptual,
+  sino una restricción del motor (la ves a fondo en el tema *Inversibilidad a fondo*). Pero en el
+  final vienen juntas: «una versión más declarativa que además funcione bien» quiere decir sin
+  smells **y** con los generadores que hagan falta.
+
+  ## Errores comunes
+
+  - Creer que si responde bien, está bien: el final pregunta por declaratividad, expresividad y
+    repetición aunque las consultas den lo correcto.
+  - Contar para saber si existe algo, o para negar.
+  - `findall` seguido de `member` (suelto o adentro de un `forall`) cuando los datos son hechos de
+    la base.
+  - Un predicado por tipo de individuo, o por valor fijo, en lugar de un predicado polimórfico o un
+    argumento más.
+  - Reglas que leen la forma de los hechos en lugar de delegar en el predicado que sabe
+    interpretarlos.
+  - Refactorizar cambiando lo que responde: pasar de un existencial a un `forall` (o al revés), o
+    perder el generador en el camino.
+  - Proponer un nombre que describe el cómo (`recorreYCompara`) en lugar del qué.
+
+  ## Cómo lo pregunta el final
+
+  Mejorar una solución dada (más declarativa, sin lógica repetida o con un nombre expresivo) se
+  pide en la parte de Lógico de 7 de los 13 finales de 2023 a 2025, casi siempre después de las
+  consultas o del análisis de inversibilidad. A veces la solución anda; a veces, además, hay que
+  arreglarla:
+
+  - **Ponele un nombre expresivo.** 27/09/2023 A1: explicar el objetivo de `foo/1` (un `forall`
+    sobre las atracciones a las que subió cada persona) y elegir un nombre mejor; lo practicás en
+    el tema *Orden superior* de lógico. 06/10/2016 B1b: renombrar `cumpleCondicion/2` «para que
+    exprese claramente cuál es su función».
+  - **Criticá la declaratividad y la expresividad.** 16/02/2019 B2: criticar así `bodegon/1` y
+    `tieneMila/1` (lo practicás en el Fácil). 27/07/2024 B2: «ambos predicados tienen problemas de
+    declaratividad y de mal uso de pattern matching» (un `Peli1 = Peli2` en lugar de repetir la
+    variable, y un `length(Ps, C), C = 0`).
+  - **Escribí una versión más declarativa que además funcione.** 03/08/2024 B1-B3 sobre
+    `rockera/1`, escrita con `findall` + `length(Temas, 0)` (los puntos 1 y 2 los practicás en el
+    Final); 19/07/2025 A1 con `laPasoMal/1` (en *Inversibilidad a fondo*); 06/10/2016 B3: «de
+    modo que no sea necesario el uso de listas».
+    30/07/2016 B da tres predicados que andan (una doble negación, tres `not` seguidos y un
+    `findall` + `length` mayor a 0) y pide «las mejoras que identifiques, más allá de la
+    inversibilidad, explicando por qué es mejor».
+  - **Eliminá la lógica repetida.** 24/02/2024 B3 y 14/12/2024 A3: las dos cláusulas de la
+    solución propuesta repiten sus primeras condiciones, y la reescritura también tiene que
+    arreglar lo que encontraron los puntos anteriores.
+
+  El modelado se pide aparte, con código desde cero: 18/10/2024 B1 (productos como `lata/3` y
+  `lacteo/2`, en el tema *Individuos simples y compuestos*) y 07/12/2024 (un mismo dominio en los
+  tres paradigmas, en *El mismo problema en los tres paradigmas*).
+exercises:
+  - name: "Bodegones: ¿ofrece mila?"
+    level: facil
+    source: "Final 16/02/2019 · B2"
+    description: |
+      *(Final 16/02/2019 · Parte B, punto 2)*
+
+      Se conocen los platos que ofrece cada restaurante, con su precio. Para saber si un
+      restaurante ofrece milanesa, se escribió `tieneMila/1`:
+
+      ```prolog
+      % plato(Restaurante, Plato, Precio)
+      plato(laAngioplastia, mila, 180).
+      plato(laAngioplastia, bife, 230).
+      plato(laAngioplastia, molleja, 220).
+      plato(lasVioletas, bife, 450).
+      plato(elCuartito, muzza, 290).
+
+      tieneMila(Restaurante) :-
+        findall(Plato, plato(Restaurante, Plato, _), Platos),
+        member(mila, Platos).
+      ```
+
+      Con consultas individuales anda: `tieneMila(laAngioplastia)` da `true` y
+      `tieneMila(lasVioletas)`, `false`. El final pedía criticar la solución en términos de
+      declaratividad y expresividad. ¿Qué crítica le corresponde a `tieneMila/1`?
+    choices:
+      - "Arma con findall la lista de platos solo para buscar la mila con member, y findall y member son operaciones inversas: alcanza con plato(Restaurante, mila, _), que dice lo mismo sin listas y además es inversible."
+      - option: "Ninguna: findall + member es la forma de preguntar si algo está en una colección, como en incluido/2."
+        why: |
+          `incluido/2` usa `member` porque su dominio **ya es** una lista: las dos listas le llegan
+          por parámetro. Acá los platos no están en ninguna lista, son hechos de la base. Armar la
+          lista con `findall` para recorrerla con `member` es dar una vuelta para volver al mismo
+          lugar: sobre los hechos se consulta directo.
+      - option: "El nombre: tieneMila no es expresivo y debería llamarse, por ejemplo, ofreceMilanesa."
+        why: |
+          El nombre está bien: dice qué significa el predicado sin tener que leer la
+          implementación. Un problema de expresividad es un `foo/1` o un `cumpleCondicion/2`, que
+          no dicen nada. Lo que hay que criticar acá es el cómo: la lista intermedia.
+      - option: "Que conviene contar las milas: findall(Precio, plato(Restaurante, mila, Precio), Precios), length(Precios, Cantidad), Cantidad > 0 deja explícito que hay al menos una."
+        why: |
+          Sigue armando una lista que no hace falta. «¿Ofrece mila?» es un problema de
+          existencia, y contar para saber si existe algo es otro smell de la misma familia: la
+          consulta `plato(Restaurante, mila, _)` ya responde si hay al menos una.
+      - option: "Que tendría que usar forall en lugar de findall: forall(plato(Restaurante, Plato, _), Plato = mila)."
+        why: |
+          Cambia el significado. El `forall` exige que **todos** los platos del restaurante sean
+          mila, y la pregunta es si **alguno** lo es: laAngioplastia, que tiene mila, bife y
+          molleja, daría `false`. Encima, un restaurante sin platos (o cualquier átomo, como
+          `tieneMila(pepe)`) daría `true` por vacuidad.
+    answer: "Arma con findall la lista de platos solo para buscar la mila con member, y findall y member son operaciones inversas: alcanza con plato(Restaurante, mila, _), que dice lo mismo sin listas y además es inversible."
+    hint: "¿Qué hace findall con los hechos y qué hace member con la lista? ¿Hace falta la lista?"
+    explanation: |
+      `findall` arma una lista y `member` la desarma: juntos, son una consulta directa con un
+      rodeo. La versión declarativa dice exactamente la regla, «ofrece mila»:
+
+      ```prolog
+      tieneMila(Restaurante) :- plato(Restaurante, mila, _).
+      % ?- tieneMila(R).   R = laAngioplastia.
+      ```
+
+      De paso, queda inversible. La original, con `Restaurante` libre, junta los platos de
+      **todos** los restaurantes, encuentra la mila y responde `true` sin decir cuál.
+
+      En el mismo final, `bodegon/1` («todos sus platos cuestan menos de $300 **y** ofrece
+      mila») tenía otro problema: estaba escrito con dos cláusulas, que son un «o».
+  - name: "Correo: refactorizar sin listas de más ni lógica repetida"
+    level: parcial
+    description: |
+      Un correo registra los envíos de sus clientes con `envio(Cliente, Paquete, Ciudad)`. Hay
+      tres tipos de paquete (la base está en «Código ya cargado»):
+
+      - `sobre`: cuesta $3000.
+      - `caja(Kilos)`: cuesta $5000 más $1500 por kilo.
+      - `pallet(Cajas, KilosPorCaja)`: cuesta lo mismo que sus cajas mandadas de a una.
+
+      Un paquete es **caro** si cuesta más de $20000.
+
+      El código del editor se escribió cuando solo había sobres y cajas. Anda con ellos, pero
+      tiene un predicado por ciudad, arma listas con `findall` para desarmarlas con `member` o
+      para contarlas, repite la cuenta de la caja y lee la forma de los paquetes en lugar de
+      preguntarle a alguien cuánto cuestan. Ahora se suman los pallets. Refactorizalo para que
+      quede así:
+
+      - `costo(Paquete, Costo)`: cuánto cuesta mandar **cualquier** paquete, esté o no en la base.
+      - `caro(Paquete)`: el paquete cuesta más de $20000.
+      - `mandaA(Cliente, Ciudad)`: el cliente hizo al menos un envío a esa ciudad. Reemplaza a
+        `mandaACordoba/1` y `mandaARosario/1`.
+      - `conEnvioCaro(Cliente)`: el cliente mandó al menos un paquete caro.
+      - `ahorrativo(Cliente)`: el cliente nunca mandó un paquete caro. Un cliente sin envíos
+        también es ahorrativo; algo que no es cliente, no.
+
+      Además de las respuestas, las pruebas revisan tres cosas:
+
+      - **Inversibilidad.** `mandaA/2`, `conEnvioCaro/1` y `ahorrativo/1` se consultan también con
+        variables libres (las respuestas repetidas no importan).
+      - **Delegación.** El pallet le pregunta a `costo/2` cuánto cuesta una caja, y
+        `conEnvioCaro/1` y `ahorrativo/1` le preguntan a `caro/1` si un paquete es caro (directo o
+        a través de otro predicado tuyo). Las pruebas cambian lo que responden `costo/2` y
+        `caro/1`, y suman un tipo de paquete que tu código no conoce (un `flete`, con su cláusula
+        de `costo/2` agregada desde la prueba): todo eso lo tiene que tomar tu solución tal como
+        está.
+      - **Sin listas de más.** `mandaA/2`, `conEnvioCaro/1` y `ahorrativo/1` preguntan si algo
+        existe o si no existe: no pueden armar listas (`findall`, `length`…), ni ellos ni los
+        predicados tuyos que usen.
+    extra: |
+      :- dynamic cliente/1, envio/3, costo/2, caro/1.   % para que las pruebas puedan sumar envíos y cambiar respuestas
+
+      % cliente(Cliente)
+      cliente(acme).
+      cliente(bazarLuna).
+      cliente(ceramicasSur).
+      cliente(dulceria).
+      cliente(estudioRuiz).
+
+      % envio(Cliente, Paquete, Ciudad), con estos paquetes:
+      %   sobre
+      %   caja(Kilos)
+      %   pallet(Cajas, KilosPorCaja)
+      envio(acme, sobre, rosario).
+      envio(acme, caja(12), cordoba).
+      envio(bazarLuna, caja(4), rosario).
+      envio(bazarLuna, sobre, mendoza).
+      envio(ceramicasSur, pallet(3, 2), cordoba).
+      envio(ceramicasSur, caja(10), cordoba).
+      envio(dulceria, pallet(2, 1), mendoza).
+      envio(dulceria, sobre, rosario).
+    initial: |
+      % Anda con sobres y cajas, pero no conoce los pallets.
+      % Refactorizalo: costo/2, caro/1, mandaA/2, conEnvioCaro/1 y ahorrativo/1.
+
+      mandaACordoba(Cliente) :-
+        findall(Ciudad, envio(Cliente, _, Ciudad), Ciudades),
+        member(cordoba, Ciudades).
+
+      mandaARosario(Cliente) :-
+        findall(Ciudad, envio(Cliente, _, Ciudad), Ciudades),
+        member(rosario, Ciudades).
+
+      conEnvioCaro(Cliente) :-
+        findall(Kilos,
+          (envio(Cliente, caja(Kilos), _), Costo is 5000 + 1500 * Kilos, Costo > 20000),
+          CajasCaras),
+        length(CajasCaras, Cantidad),
+        Cantidad > 0.
+
+      ahorrativo(Cliente) :-
+        findall(Kilos,
+          (envio(Cliente, caja(Kilos), _), Costo is 5000 + 1500 * Kilos, Costo > 20000),
+          CajasCaras),
+        length(CajasCaras, Cantidad),
+        Cantidad = 0.
+    test: |
+      test(costo_de_un_sobre, set(Costo == [3000])) :- costo(sobre, Costo).
+      test(costo_de_una_caja, set(Costo == [8000])) :- costo(caja(2), Costo).
+      test(costo_de_un_pallet, set(Costo == [24000])) :- costo(pallet(3, 2), Costo).
+      test(un_pallet_de_una_caja_cuesta_como_la_caja, set(Costo == [11000])) :- costo(pallet(1, 4), Costo).
+
+      test(una_caja_pesada_es_cara, nondet) :- caro(caja(12)).
+      test(un_pallet_puede_ser_caro, nondet) :- caro(pallet(3, 2)).
+      test(veinte_mil_justos_no_es_caro, fail) :- caro(caja(10)).
+      test(un_sobre_no_es_caro, fail) :- caro(sobre).
+
+      test(adonde_manda_acme, set(Ciudad == [cordoba, rosario])) :- mandaA(acme, Ciudad).
+      test(quienes_mandan_a_rosario, set(Cliente == [acme, bazarLuna, dulceria])) :- mandaA(Cliente, rosario).
+      test(estudio_ruiz_no_manda_nada, fail) :- mandaA(estudioRuiz, _).
+      test(quienes_mandan_a_mendoza, set(Cliente == [bazarLuna, dulceria])) :- mandaA(Cliente, mendoza).
+      test(todos_los_destinos, set(Cliente-Ciudad == [acme-cordoba, acme-rosario, bazarLuna-mendoza, bazarLuna-rosario, ceramicasSur-cordoba, dulceria-mendoza, dulceria-rosario])) :- mandaA(Cliente, Ciudad).
+      test(una_ciudad_nueva,
+           [ setup(assertz(envio(estudioRuiz, sobre, salta))),
+             cleanup(retract(envio(estudioRuiz, sobre, salta))),
+             set(Cliente == [estudioRuiz]) ]) :-
+        mandaA(Cliente, salta).
+
+      test(acme_mando_una_caja_cara, nondet) :- conEnvioCaro(acme).
+      test(ceramicas_sur_mando_un_pallet_caro, nondet) :- conEnvioCaro(ceramicasSur).
+      test(bazar_luna_no_mando_nada_caro, fail) :- conEnvioCaro(bazarLuna).
+      test(clientes_con_envio_caro, set(Cliente == [acme, ceramicasSur])) :- conEnvioCaro(Cliente).
+
+      test(bazar_luna_es_ahorrativo, nondet) :- ahorrativo(bazarLuna).
+      test(ceramicas_sur_no_es_ahorrativo_por_el_pallet, fail) :- ahorrativo(ceramicasSur).
+      test(algo_que_no_es_cliente_no_es_ahorrativo, fail) :- ahorrativo(heladera).
+      test(clientes_ahorrativos, set(Cliente == [bazarLuna, dulceria, estudioRuiz])) :- ahorrativo(Cliente).
+
+      % Existir y no existir se preguntan sin armar listas. arma_lista/1 revisa el cuerpo de un
+      % predicado y el de los predicados tuyos que usa, buscando findall, length y compañía.
+      arma_lista(Meta) :- arma_lista(Meta, []).
+      arma_lista(Meta, Vistos) :-
+        functor(Meta, Nombre, Aridad),
+        \+ memberchk(Nombre/Aridad, Vistos),
+        \+ predicate_property(Meta, imported_from(_)),
+        \+ predicate_property(Meta, built_in),
+        predicate_property(Meta, number_of_clauses(_)),
+        clause(Meta, Cuerpo),
+        submeta(Cuerpo, Submeta),
+        ( junta_o_cuenta(Submeta) -> true ; arma_lista(Submeta, [Nombre/Aridad | Vistos]) ).
+      submeta(Var, _) :- var(Var), !, fail.
+      submeta((A, B), M) :- !, ( submeta(A, M) ; submeta(B, M) ).
+      submeta((A ; B), M) :- !, ( submeta(A, M) ; submeta(B, M) ).
+      submeta((A -> B), M) :- !, ( submeta(A, M) ; submeta(B, M) ).
+      submeta(\+ A, M) :- !, submeta(A, M).
+      submeta(not(A), M) :- !, submeta(A, M).
+      submeta(forall(A, B), M) :- !, ( submeta(A, M) ; submeta(B, M) ).
+      submeta(M, M).
+      junta_o_cuenta(findall(_, _, _)).
+      junta_o_cuenta(findall(_, _, _, _)).
+      junta_o_cuenta(aggregate_all(_, _, _)).
+      junta_o_cuenta(bagof(_, _, _)).
+      junta_o_cuenta(setof(_, _, _)).
+      junta_o_cuenta(length(_, _)).
+
+      test(manda_a_no_arma_listas, fail) :- arma_lista(mandaA(_, _)).
+      test(con_envio_caro_no_cuenta, fail) :- arma_lista(conEnvioCaro(_)).
+      test(ahorrativo_no_cuenta, fail) :- arma_lista(ahorrativo(_)).
+
+      % Delegación: si costo/2 dice otra cosa de una caja, el pallet se entera; y si caro/1 dice que un
+      % sobre es caro, conEnvioCaro/1 y ahorrativo/1 también.
+      test(el_pallet_le_pregunta_a_la_caja,
+           [ setup(asserta((costo(caja(_), 1000) :- !))),
+             cleanup(retract((costo(caja(_), 1000) :- !))),
+             set(Costo == [3000]) ]) :-
+        costo(pallet(3, 2), Costo).
+      test(con_envio_caro_le_pregunta_a_caro,
+           [ setup(asserta(caro(sobre))), cleanup(retract(caro(sobre))), nondet ]) :-
+        conEnvioCaro(bazarLuna).
+      test(ahorrativo_le_pregunta_a_caro,
+           [ setup(asserta(caro(sobre))), cleanup(retract(caro(sobre))), fail ]) :-
+        ahorrativo(bazarLuna).
+
+      % Un tipo nuevo: flete(Kilometros). Las pruebas le agregan su cláusula a costo/2 y un cliente que
+      % lo usa; conEnvioCaro/1 y ahorrativo/1 tienen que tomarlo sin cambios.
+      test(un_tipo_nuevo_puede_ser_caro,
+           [ setup((assertz((costo(flete(Kilometros), Costo) :- Costo is Kilometros * 300)),
+                    assertz(cliente(lumiere)), assertz(envio(lumiere, flete(100), salta)))),
+             cleanup((retract(envio(lumiere, flete(100), salta)), retract(cliente(lumiere)),
+                      retract((costo(flete(_), _) :- _)))),
+             nondet ]) :-
+        conEnvioCaro(lumiere).
+      test(un_tipo_nuevo_caro_no_es_ahorrativo,
+           [ setup((assertz((costo(flete(Kilometros), Costo) :- Costo is Kilometros * 300)),
+                    assertz(cliente(lumiere)), assertz(envio(lumiere, flete(100), salta)))),
+             cleanup((retract(envio(lumiere, flete(100), salta)), retract(cliente(lumiere)),
+                      retract((costo(flete(_), _) :- _)))),
+             fail ]) :-
+        ahorrativo(lumiere).
+    solution: |
+      costo(sobre, 3000).
+      costo(caja(Kilos), Costo) :-
+        Costo is 5000 + 1500 * Kilos.
+      costo(pallet(Cajas, KilosPorCaja), Costo) :-
+        costo(caja(KilosPorCaja), CostoPorCaja),
+        Costo is Cajas * CostoPorCaja.
+
+      caro(Paquete) :-
+        costo(Paquete, Costo),
+        Costo > 20000.
+
+      mandaA(Cliente, Ciudad) :-
+        envio(Cliente, _, Ciudad).
+
+      conEnvioCaro(Cliente) :-
+        envio(Cliente, Paquete, _),
+        caro(Paquete).
+
+      ahorrativo(Cliente) :-
+        cliente(Cliente),
+        not(conEnvioCaro(Cliente)).
+    explanation: |
+      Cada smell del original tiene su arreglo:
+
+      - **Un predicado por valor fijo.** `mandaACordoba/1` y `mandaARosario/1` son el mismo
+        predicado con la ciudad escrita adentro: la ciudad pasa a ser un argumento.
+      - **Armar una lista para desarmarla.** El `findall` juntaba las ciudades y el `member` las
+        recorría; la consulta directa, `envio(Cliente, _, Ciudad)`, dice lo mismo. Y el original no
+        era inversible: con `Cliente` libre, el `findall` juntaba las ciudades de todos, y
+        `mandaACordoba(C)` respondía `true` sin decir quién.
+      - **Contar para saber si existe.** «Al menos un paquete caro» es un existencial:
+        `envio(Cliente, Paquete, _), caro(Paquete)`. El original contaba y, con `Cliente` libre,
+        respondía una sola vez sin ligar a nadie.
+      - **Contar para negar.** `length(CajasCaras, Cantidad), Cantidad = 0` era un `not`
+        disfrazado, con una incógnita de más. Y lo que niega ya tiene nombre: ser ahorrativo es no
+        tener un envío caro, así que la regla le pregunta a `conEnvioCaro/1` en lugar de copiar su
+        cuerpo. Como negación, necesita un generador antes: `cliente/1`, porque el enunciado
+        incluye a los clientes sin envíos (estudioRuiz). Con `envio(Cliente, _, _)`, estudioRuiz
+        quedaría afuera, y sin generador `ahorrativo(heladera)` daría `true`, igual que en el
+        original. También pasan las pruebas
+        `cliente(Cliente), not((envio(Cliente, Paquete, _), caro(Paquete)))`, que repite el cuerpo
+        de `conEnvioCaro/1`, y la versión en positivo,
+        `cliente(Cliente), forall(envio(Cliente, Paquete, _), not(caro(Paquete)))`.
+      - **Lógica repetida y reglas que leen la forma de los hechos.** La cuenta de la caja estaba
+        dos veces, y las dos reglas daban por sabido que solo una caja podía ser cara: por eso,
+        con los pallets, `ahorrativo(ceramicasSur)` daba `true` aunque su pallet cuesta $24000.
+        Ahora `costo/2` tiene una cláusula por tipo, `caro/1` le pregunta a `costo/2`,
+        `conEnvioCaro/1` le pregunta a `caro/1` y `ahorrativo/1`, a `conEnvioCaro/1`: ninguna sabe
+        qué forma tiene cada paquete. El pallet es una cláusula más de `costo/2`, que encima le
+        pregunta el costo de una caja a `costo/2` en lugar de repetir la cuenta; el `flete` de las
+        pruebas, lo mismo.
+
+      `costo/2` y `caro/1` no llevan generador: se usan con el paquete ya ligado. Con el paquete
+      libre, `costo(Paquete, Costo)` responde el sobre y después llega a un `is` sin datos, que da
+      error de instanciación.
+  - name: "Bandas: ¿42 es una banda rockera?"
+    level: final
+    source: "Final 03/08/2024 · B1-B2"
+    legacy: [4206]
+    description: |
+      *(Final 03/08/2024 · Parte B, puntos 1 y 2)*
+
+      Dada la siguiente base de conocimiento:
+
+      ```prolog
+      % genero(Cancion, Genero)
+      genero(el38, rock).
+      genero(sisters, reggae).
+      genero(muchoPorHacer, rock).
+      genero(tusOjos, reggae).
+      genero(bastara, reggae).
+
+      % toca(Tema, Banda)
+      toca(el38, divididos).
+      toca(sisters, divididos).
+      toca(muchoPorHacer, riff).
+      toca(tusOjos, losCafres).
+      toca(bastara, losCafres).
+      ```
+
+      y el siguiente predicado, que debería ser cierto cuando una banda únicamente toca rock:
+
+      ```prolog
+      rockera(Banda) :-
+        findall(Tema, (toca(Tema, Banda), genero(Tema, Genero), Genero \= rock), Temas),
+        length(Temas, 0).
+      ```
+
+      El final pedía: (1) el resultado de `rockera(riff)`, `rockera(divididos)`, `rockera(42)` y
+      `rockera(Banda)`; (2) ¿qué consultas no funcionan como deberían? Justificar conceptualmente.
+      (El punto 3 pedía una versión más declarativa que, además, funcione bien.)
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "rockera(riff) da true y rockera(divididos) da false: la lista de temas no rock es [] para riff y [sisters] para divididos."
+        why: |
+          Hay que marcarla. Con la banda ligada, el `findall` junta solo sus temas que no son rock.
+          riff toca muchoPorHacer, que es rock: la lista queda vacía y `length([], 0)` es
+          verdadero. divididos toca el38 (rock), pero también sisters (reggae): la lista es
+          `[sisters]` y `length([sisters], 0)` falla. Las dos respuestas son las que corresponden.
+      - option: "rockera(divididos) da true: toca el38, que es rock, y con eso alcanza."
+        why: |
+          Es leer la regla como un existencial («toca algún tema de rock»). Pero la regla junta los
+          temas que **no** son rock y pide que no haya ninguno: divididos toca sisters, que es
+          reggae, así que la lista es `[sisters]` y la consulta da `false`. Y es lo que tiene que
+          dar: divididos no toca únicamente rock.
+      - option: "rockera(42) da false: 42 no aparece en la base y, por universo cerrado, lo que no se sabe es falso."
+        why: |
+          Por universo cerrado falla lo que no se puede probar, y lo que no se puede probar es
+          `toca(Tema, 42)`. Pero ese fracaso queda adentro del `findall`, que entonces arma `[]`, y
+          `length([], 0)` es verdadero. La regla nunca pregunta si 42 toca algo: solo junta temas
+          no rock, y de 42 no hay ninguno. Responde `true`.
+      - option: "rockera(42) da true, y no debería: la regla nunca exige que la banda toque algún tema, y para quien no toca nada la lista de temas no rock queda vacía."
+        why: |
+          Hay que marcarla. El `findall` no encuentra temas de 42, arma `[]`, y `length([], 0)` es
+          verdadero. Pasaría con cualquier cosa que no toque temas no rock: 42, `pepe` o una banda
+          que no existe. Falta exigir que `Banda` sea una banda, es decir, un generador.
+      - option: "rockera(42) da error: 42 es un número y toca/2 espera un átomo."
+        why: |
+          Viene de pensar con tipos, como en Haskell. Prolog no chequea tipos: 42 es un término
+          como cualquier otro y simplemente no unifica con ningún hecho de `toca/2`. No hay error:
+          el `findall` arma `[]` y la consulta da `true`.
+      - option: "rockera(Banda) responde Banda = riff: el findall prueba banda por banda y solo deja pasar las que no tienen temas no rock."
+        why: |
+          Es lo que uno querría, pero `findall` no liga variables hacia afuera. Con `Banda` libre,
+          adentro del `findall` la variable toma cualquier banda, y se juntan los temas no rock de
+          **todas**: `[sisters, tusOjos, bastara]`. Como esa lista no está vacía,
+          `length(Temas, 0)` falla y la consulta da `false`, sin ninguna respuesta.
+      - option: "rockera(Banda) da false, y no debería: con Banda libre, el findall junta los temas no rock de todas las bandas, así que no es inversible para Banda."
+        why: |
+          Hay que marcarla. La lista queda `[sisters, tusOjos, bastara]`, su largo no es 0 y la
+          consulta da `false`, aunque riff sea rockera. Es el síntoma típico de un `findall` sin
+          generador: una sola respuesta, calculada sobre todos.
+      - option: "Las dos fallas tienen la misma causa y el mismo arreglo, un generador antes del findall, como toca(_, Banda): así rockera(42) da false y rockera(Banda) responde riff."
+        why: |
+          Hay que marcarla. Con `toca(_, Banda)` adelante, 42 no pasa del generador (no toca nada).
+          Y con `Banda` libre, el generador va ligando cada banda antes del `findall`, que entonces
+          junta solo los temas de esa banda: la única con la lista vacía es riff.
+      - option: "Alcanza con escribirlo como forall(toca(Tema, Banda), genero(Tema, rock)), sin agregar nada más: el forall arregla las dos consultas."
+        why: |
+          El `forall` es más declarativo, pero tampoco liga variables, y es verdadero cuando el
+          antecedente no tiene soluciones. `rockera(42)` seguiría dando `true`, por vacuidad (42
+          no toca nada), y `rockera(Banda)` seguiría dando `false`: recorre los temas de todas las
+          bandas, y sisters es reggae. El generador hace falta igual.
+      - option: "Aun con el generador, findall + length(Temas, 0) es contar para negar: «no toca ningún tema que no sea rock» se escribe directo con un not, o en positivo con forall(toca(Tema, Banda), genero(Tema, rock))."
+        why: |
+          Hay que marcarla: es la crítica de declaratividad, la que lleva al punto 3. Armar una
+          lista para preguntar si está vacía es un truco algorítmico; la regla es una negación (o,
+          dicha en positivo, un universal) y se puede escribir así:
+          `toca(_, Banda), not((toca(Tema, Banda), genero(Tema, Genero), Genero \= rock))`, o
+          `toca(_, Banda), forall(toca(Tema, Banda), genero(Tema, rock))`.
+    answers:
+      - "rockera(riff) da true y rockera(divididos) da false: la lista de temas no rock es [] para riff y [sisters] para divididos."
+      - "rockera(42) da true, y no debería: la regla nunca exige que la banda toque algún tema, y para quien no toca nada la lista de temas no rock queda vacía."
+      - "rockera(Banda) da false, y no debería: con Banda libre, el findall junta los temas no rock de todas las bandas, así que no es inversible para Banda."
+      - "Las dos fallas tienen la misma causa y el mismo arreglo, un generador antes del findall, como toca(_, Banda): así rockera(42) da false y rockera(Banda) responde riff."
+      - "Aun con el generador, findall + length(Temas, 0) es contar para negar: «no toca ningún tema que no sea rock» se escribe directo con un not, o en positivo con forall(toca(Tema, Banda), genero(Tema, rock))."
+    hint: "Para cada consulta, pensá qué lista arma el findall con esa Banda (ligada o libre) y si su largo es 0."
+    explanation: |
+      Los puntos 1 y 2:
+
+      | Consulta | Responde | ¿Está bien? |
+      | --- | --- | --- |
+      | `rockera(riff)` | `true` | sí |
+      | `rockera(divididos)` | `false` | sí: toca sisters, que es reggae |
+      | `rockera(42)` | `true` | no: 42 no es una banda |
+      | `rockera(Banda)` | `false` | no: debería responder riff |
+
+      Las dos que fallan tienen la misma causa: nadie genera `Banda`, y `findall` no liga. Con la
+      variable libre junta los temas no rock de todas las bandas; con un individuo que no toca
+      nada, arma `[]`.
+
+      El punto 3 pedía una versión más declarativa que además funcione bien. El generador arregla
+      las consultas, y el `forall` (o el `not`) arregla el smell de contar para negar:
+
+      ```prolog
+      rockera(Banda) :-
+          toca(_, Banda),
+          forall(toca(Tema, Banda), genero(Tema, rock)).
+      % ?- rockera(Banda).   Banda = riff.
+      % ?- rockera(42).      false.
+      ```
+
+      Dos detalles para un final. Primero, `toca(_, Banda)` repite cada banda una vez por tema:
+      una banda rockera con dos temas saldría dos veces (riff tiene uno solo). Segundo, la versión
+      con `forall` y la del `not` no son idénticas: si una banda toca un tema sin género
+      registrado, el `not` (y el `findall` original) no encuentra ningún género distinto de rock y
+      la deja pasar, mientras que el `forall` exige `genero(Tema, rock)` y no. Con esta base
+      responden lo mismo.
+
+      El combo `findall` + `length(_, 0)` aparece en tres finales recientes: acá, en 27/07/2024
+      B (`aptaParaAmargos/1`, con `length(Ps, C), C = 0`) y en 19/07/2025 A (`laPasoMal/1`, con
+      `CantidadJuegos is 0`). En los tres se reemplaza por un `not` o un `forall`, con su
+      generador.

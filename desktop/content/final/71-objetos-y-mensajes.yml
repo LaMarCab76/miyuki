@@ -1,0 +1,622 @@
+id: 71
+chapter: 3
+paradigm: objetos
+name: "Objetos, mensajes, estado e identidad"
+description: |
+  Un programa en objetos es un conjunto de objetos que se mandan mensajes: el emisor pide qué y el
+  receptor decide cómo. El estado de un objeto son las referencias que conoce; varias referencias pueden
+  apuntar al mismo objeto, que entonces se comparte, y la identidad dice si dos referencias son el
+  mismo objeto.
+modules: "Módulos 01 y 02"
+frequency: "Media"
+frequency_note: |
+  Casi nunca como definición: aparece al justificar quién recibe un mensaje y qué parámetros
+  (27/09/2023, 07/12/2024), si un método produce efecto (22/02/2025) o qué pasa con la identidad
+  al reemplazar un objeto (03/08/2024).
+theory: |
+  ## La idea
+
+  En el paradigma de objetos, un programa es un conjunto de **objetos que se mandan mensajes**
+  para lograr un objetivo. Un objeto representa un concepto del problema: algo que existe (un
+  termo, un auto) o algo que solo existe como idea (una deuda, un plan de datos, el texto
+  `"hola"`). No representa la cosa entera: cada modelo se queda con lo que le importa para su
+  objetivo.
+
+  A quien usa un objeto le importa qué mensajes le puede mandar: su **interfaz**. Para mandarle un
+  mensaje, primero lo tiene que conocer, y después le pide **qué** quiere sin saber **cómo** lo
+  resuelve. Si supiera el cómo y se apoyara en eso, quedaría atado a él (acoplado): un cambio
+  adentro del otro objeto lo obligaría a cambiar también.
+
+  Mensaje y método no son sinónimos: nombran los dos lados de la misma interacción.
+
+  - El **mensaje** es lo que el emisor le pide al receptor: el qué. Del lado del emisor eso es
+    **abstracción**: se concentra en lo que necesita y deja afuera los detalles.
+  - El **método** es el código que el receptor ejecuta cuando le llega ese mensaje: el cómo. Del
+    lado del receptor eso es **encapsulamiento**: agrupa lo suyo para simplificarle las cosas a
+    quien lo usa (no para esconderse: el código se puede leer igual).
+
+  ¿Dónde se busca el método? En el caso más simple, en el **objeto receptor**: es el *method
+  lookup*. Si el receptor no tiene un método para ese mensaje, el envío falla con *does not
+  understand*.
+
+  ## Un objeto con estado: el termo
+
+  ```wollok
+  object termo {
+    const capacidad = 1000     // mililitros
+    var agua = 1000
+
+    method agua() = agua                                     // pregunta
+    method estaVacio() = agua <= 0                           // pregunta
+    method servir(mililitros) { agua = agua - mililitros }   // acción
+    method llenar() { agua = capacidad }                     // acción
+  }
+  ```
+
+  ```wollok
+  > termo.agua()
+  ✓ 1000
+  > termo.servir(250)
+  ✓
+  > termo.agua()
+  ✓ 750
+  ```
+
+  - `object termo` define un **objeto bien conocido** (*well-known object*, wko): existe desde que
+    arranca el programa y cualquiera lo puede nombrar.
+  - El **estado** de un objeto es el conjunto de referencias que conoce: sus **atributos**. El
+    termo conoce dos números, `capacidad` y `agua`.
+  - `agua()` y `estaVacio()` son **preguntas**: importa lo que devuelven y no cambian nada.
+    `servir(mililitros)` y `llenar()` son **acciones**: no devuelven nada (por eso la consola
+    muestra solo ✓) y lo que importa es su **efecto** sobre el estado del termo.
+  - `servir` no transforma al 1000 en 750: hace que la referencia `agua` apunte a otro número.
+    Eso es un cambio de estado: un atributo que pasa a apuntar a otro objeto.
+
+  ### `var` y `const`
+
+  Una referencia `var` puede pasar a apuntar a otro objeto; una `const`, no. Si un método hiciera
+  `capacidad = 500`, Wollok lo rechazaría: «No se pueden modificar las referencias constantes».
+  Ojo: `const` fija la **referencia**, no congela al objeto. Un objeto con `const miTermo = termo`
+  no puede cambiar de termo, pero sí puede mandarle `miTermo.servir(100)`, y el termo cambia su
+  estado igual. Y en un objeto bien conocido todo atributo arranca con un valor: `var agua`, sin
+  `= 1000`, no compila.
+
+  ### Accessors y mensajes de negocio
+
+  Por convención, el getter se llama como el atributo (`agua()`) y el setter recibe el valor nuevo
+  (`agua(nuevaCantidad)`). Solo el propio objeto debería tocar sus atributos; los demás le mandan
+  mensajes. Pero publicar un setter para todo no alcanza. El termo de arriba no tiene setter; si
+  publicara `agua(nuevaCantidad)`, quien lo usa podría servir de dos maneras:
+
+  ```wollok
+  termo.agua(termo.agua() - 250)   // quien usa el termo hace la cuenta por él
+  termo.servir(250)                // le pide lo que quiere
+  ```
+
+  Las dos dejan 750 ml, pero en la primera la regla de servir quedó afuera del termo, repetida en
+  cada objeto que lo use. En la segunda, si cambia la forma de servir, cambia un solo método.
+
+  ## Varias referencias, un solo objeto
+
+  ```wollok
+  object nico {
+    var termoQueUsa = termo
+    method termoQueUsa() = termoQueUsa
+    method tomarMate() { termoQueUsa.servir(50) }
+  }
+
+  object male {
+    var termoQueUsa = termo
+    method termoQueUsa() = termoQueUsa
+    method tomarMate() { termoQueUsa.servir(50) }
+  }
+  ```
+
+  ```wollok
+  > nico.tomarMate()
+  ✓
+  > male.tomarMate()
+  ✓
+  > termo.agua()
+  ✓ 900
+  > nico.termoQueUsa() === male.termoQueUsa()
+  ✓ true
+  ```
+
+  `termo`, el `termoQueUsa` de nico y el de male son **tres referencias al mismo objeto**. Asignar
+  una referencia o pasar un objeto por parámetro **no copia nada**: el objeto se **comparte**, y
+  el efecto que produce uno lo ve cualquiera que lo conozca. Por eso, después de dos mates, quedan
+  900 ml para todos.
+
+  ### Identidad
+
+  Cada objeto es único en el ambiente (el lugar donde viven los objetos): sabe que es él y ningún
+  otro. **Dos referencias son idénticas si apuntan al mismo objeto**, y en Wollok eso se pregunta
+  con `===`. El nombre no importa: `termo` y el `termoQueUsa` de nico se llaman distinto y son el
+  mismo objeto. Al revés, dos termos distintos con 1000 ml cada uno no son idénticos: servir de
+  uno no vacía al otro. Cuándo conviene comparar por igualdad y no por identidad se ve en el tema
+  *Igualdad e identidad; cohesión, acoplamiento y delegación*.
+
+  ### Referencias globales
+
+  Como `termo` es un wko, nico podría usarlo directamente:
+
+  ```wollok
+  method tomarMate() { termo.servir(50) }
+  ```
+
+  Funciona, pero nico **solo puede tomar de ese termo**: si le prestan otro, hay que cambiar el
+  método. Usar un wko como referencia global ahorra un atributo y deja la solución rígida. Aunque
+  parezca burocrático, conviene que el objeto tenga su propia referencia: un atributo, que se
+  puede cambiar, o un parámetro.
+
+  ## Relaciones bidireccionales y `self`
+
+  Hasta acá nico conoce al termo, pero el termo no sabe quién lo usa: la relación es
+  **unidireccional**. Si el termo necesita saber quién ceba, hacen falta dos referencias, una de
+  cada lado:
+
+  ```wollok
+  object nico {
+    var termoQueUsa = termo
+    method agarrar(unTermo) {
+      termoQueUsa = unTermo
+      unTermo.cebador(self)   // self: el objeto que está ejecutando el método, nico
+    }
+  }
+
+  object termo {
+    var cebador = nico
+    method cebador() = cebador
+    method cebador(alguien) { cebador = alguien }
+    // ... y lo de antes
+  }
+  ```
+
+  `self` es la referencia al propio objeto que ejecuta el método: así nico se pasa a sí mismo
+  como parámetro. Una relación **bidireccional** es cómoda (cualquiera de los dos le puede hablar
+  al otro), pero obliga a mantener las dos referencias sincronizadas. Por eso conviene que un solo
+  objeto se encargue: `agarrar` actualiza los dos lados. Si alguien manda `termo.cebador(juli)`
+  sin pasar por `agarrar`, el termo dice que ceba juli, y juli ni siquiera lo conoce: el modelo
+  queda inconsistente.
+
+  ## ¿Quién recibe el mensaje?
+
+  La parte del final que más usa este tema no pregunta sintaxis, sino responsabilidades: **a
+  quién** se le manda cada mensaje y **qué** se le pasa. Tres preguntas guían la decisión:
+
+  - **¿Quién tiene la información?** Ese es el receptor. Para saber cuántos mates quedan hace
+    falta el agua, y la tiene el termo: `termo.matesQueQuedan(mililitrosPorMate)`.
+  - **¿Qué cambia de un envío a otro y no es del receptor?** Eso va por parámetro. El tamaño del
+    mate no es del termo: depende del mate.
+  - **¿Qué ya es del receptor?** Eso no se le pasa: `termo.matesQueQuedan(termo.agua(), 50)` le
+    manda al termo algo que ya conoce.
+
+  ```wollok
+  method matesQueQuedan(mililitrosPorMate) = agua.div(mililitrosPorMate)
+  ```
+
+  Y una tentación que el final castiga: guardar como estado un dato que solo sirve para un envío.
+  `termo.mililitrosPorMate(50)` seguido de `termo.matesQueQuedan()` funciona, pero la respuesta
+  pasa a depender de quién configuró el termo antes. Y como el termo se comparte, si nico lo
+  configura para su mate y male para el suyo, uno pisa al otro.
+
+  ## Errores comunes
+
+  - **Usar «mensaje» y «método» como sinónimos.** El emisor manda un mensaje; el receptor ejecuta
+    un método.
+  - **Creer que asignar o pasar por parámetro copia el objeto.** Se copia la referencia; el objeto
+    es uno solo, y su estado lo ven todos los que lo conocen.
+  - **Creer que `const` congela al objeto.** Fija a qué objeto apunta la referencia; ese objeto
+    puede cambiar su estado.
+  - **Confundir nombre con identidad.** Dos referencias con nombres distintos pueden ser el mismo
+    objeto, y dos objetos con los mismos datos siguen siendo dos.
+  - **Cambiar el estado de otro objeto desde afuera.** Si quien lo usa hace la cuenta y manda el
+    setter, la regla queda afuera del objeto. Mandale el mensaje de negocio.
+  - **Usar un wko adentro de un método** cuando el objeto debería poder trabajar con otro: la
+    solución queda atada a ese objeto.
+  - **Actualizar un solo lado de una relación bidireccional.** Que uno de los dos objetos se
+    encargue de los dos lados.
+  - **Guardar en un objeto un dato que es de la consulta.** El resultado depende del orden de los
+    envíos y, si el objeto se comparte, los usos se pisan.
+  - **Confundir una variable local con el estado.** El estado son los atributos. Una variable que
+    el método declara adentro nace y muere con cada ejecución: asignarla no cambia al objeto.
+
+  ## Cómo lo pregunta el final
+
+  Este tema casi nunca se pregunta como definición. Aparece en las justificaciones: quién recibe
+  un mensaje, si un método tiene efecto, qué pasa con la identidad.
+
+  1. **«¿Quién es el receptor y qué parámetros recibe?».** *27/09/2023 C1b*: «Implementar
+     `elegidosDelJurado` justificando la decisión sobre quién es el receptor del mensaje y qué
+     parámetros recibe». El *07/12/2024, Objetos 1c*, lo vuelve a preguntar con otro dominio (es
+     el Final de este tema). Nombrá el receptor y cada parámetro, y justificá con lo que conoce
+     cada objeto: «porque es el que corresponde» no es una justificación.
+  2. **«¿Produce efecto?».** *22/02/2025 A1a*: «El método `jugadoresBuenos()` no produce efecto en
+     el estado interno del Equipo luego de ejecutarse». Es el Final de *Objetos básicos, bloques y
+     colecciones*: justificá con el estado del Equipo antes y después del envío.
+  3. **La identidad al reemplazar un objeto.** *03/08/2024 C1c*: con una subclase por medio de pago
+     (`AutoConSube`, `AutoConPass`…), «si un auto que paga con Sube decide pasarse al sistema Pass
+     de telepeaje no puede hacerlo con este diseño». La pregunta de fondo es si el objeto que paga
+     sigue siendo el mismo. Se discute en *Herencia vs. composición*.
+  4. **Buscar por nombre en vez de por identidad.** *13/02/2016 B1e*: «¿Qué opinás de usar el
+     nombre del producto como criterio para buscar las reservas?». Ese final se practica en
+     *Instanciación y colecciones con clases*.
+  5. **Acciones sobre muchos objetos.** *06/12/2025, Objetos 3b*: mostrar la invocación y la
+     respuesta de «suministrar a todos los pollos una vacuna». Una acción no devuelve nada: su
+     resultado se ve preguntándole después a cada pollo.
+  6. **«¿Qué conceptos aplicaste?».** El *07/12/2024* aclara que «objeto», «mensaje» o
+     «referencia» no cuentan: están en cualquier solución. Los conceptos de este tema sirven para
+     justificar (quién recibe, qué estado cambia, qué objeto se comparte), no como respuesta.
+
+  Y la advertencia de siempre: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. Nombrá los objetos del enunciado, no «el objeto» en general.
+exercises:
+  - name: "Farmacia: ¿el medicamento conoce el descuento?"
+    level: facil
+    source: "Final 04/12/2018 · C1c"
+    description: |
+      *(Final 04/12/2018, Parte C, 1c. El original declaraba `var descuento` sin valor inicial;
+      en el Wollok actual hay que darle uno.)*
+
+      Una farmacia quiere calcular a qué precio venderles un medicamento a sus clientes. De cada
+      medicamento se conoce el precio y, según la situación del cliente, se le hace un descuento:
+      a un jubilado, 50 % si cobra la jubilación mínima y 40 % si no; un discapacitado no paga
+      nada; si aplica más de un descuento, va el mayor.
+
+      ```wollok
+      class Farmacia {
+        method descuentoCliente(cliente) { ... }   // devuelve 1, 0.5, 0.4 o 0 según el cliente
+
+        method precioDeVenta(medicamento, cliente) {
+          medicamento.descuento(self.descuentoCliente(cliente))
+          return medicamento.precioFinal()
+        }
+      }
+
+      class Medicamento {
+        var property precio
+        var descuento = 0
+
+        method descuento(porcentaje) { descuento = porcentaje }
+        method precioFinal() = precio - descuento * precio
+      }
+      ```
+
+      **V o F:** La forma de resolver el precio de venta de un medicamento en la clase `Farmacia`
+      es correcta, ya que asegura que el medicamento conozca el descuento a aplicar antes de
+      mandarle el mensaje `precioFinal()`.
+    choices:
+      - "Falso: el descuento depende del cliente, no es del medicamento. Guardado como estado, el medicamento (el mismo objeto en todas las ventas) queda con el descuento de la última venta, y precioFinal() responde distinto según quién lo usó antes. El descuento tiene que llegar por parámetro."
+      - option: "Verdadero: precioDeVenta setea el descuento justo antes de pedir precioFinal(), así que el precio de cada venta sale bien."
+        why: |
+          Adentro de `precioDeVenta`, sí: el orden de los dos envíos hace que la cuenta dé bien.
+          Pero el descuento se queda guardado en el medicamento después de la venta. Si otro
+          objeto le pide `precioFinal()` (por ejemplo, para armar la lista de precios), recibe el
+          precio con el descuento del último cliente. Un método que solo anda si alguien le
+          preparó el estado antes, y que deja ese estado a la vista de todos, depende del orden
+          de los envíos: eso es lo que se critica.
+      - option: "Verdadero: cada venta recibe su propia copia del medicamento, así que el descuento de un cliente no afecta a los demás."
+        why: |
+          En Wollok pasar un objeto por parámetro no lo copia: se pasa una referencia al mismo
+          objeto. Todas las ventas del ibuprofeno le hablan al mismo ibuprofeno. Después de
+          `precioDeVenta(ibuprofeno, unJubilado)`, el ibuprofeno queda con `descuento = 0.5`, y
+          `ibuprofeno.precioFinal()` responde la mitad del precio para cualquiera que se lo
+          pregunte.
+      - option: "Falso: la farmacia no puede cambiar el estado del medicamento; solo el propio medicamento puede asignar sus atributos."
+        why: |
+          El veredicto es correcto, pero el motivo no. Es cierto que la farmacia no puede asignar
+          la variable del medicamento, pero no lo hace: le manda `descuento(porcentaje)`, un
+          setter que el medicamento publica, y es el medicamento el que asigna. El código compila
+          y anda. El problema es de diseño: el descuento no es un dato del medicamento.
+    answer: "Falso: el descuento depende del cliente, no es del medicamento. Guardado como estado, el medicamento (el mismo objeto en todas las ventas) queda con el descuento de la última venta, y precioFinal() responde distinto según quién lo usó antes. El descuento tiene que llegar por parámetro."
+    explanation: |
+      El medicamento es un solo objeto que se usa en todas las ventas, y el descuento se le queda
+      pegado:
+
+      ```wollok
+      > const ibuprofeno = new Medicamento(precio = 1000)
+      > new Farmacia().precioDeVenta(ibuprofeno, unJubilado)   // cobra la mínima
+      ✓ 500
+      > ibuprofeno.precioFinal()
+      ✓ 500
+      ```
+
+      El descuento es un dato **de la venta** (sale del cliente), no del medicamento: va por
+      parámetro y no hace falta guardar nada.
+
+      ```wollok
+      class Medicamento {
+        var property precio
+        method precioCon(descuento) = precio - descuento * precio
+      }
+
+      // en Farmacia
+      method precioDeVenta(medicamento, cliente) =
+        medicamento.precioCon(self.descuentoCliente(cliente))
+      ```
+
+      Así `precioDeVenta` pasa a ser una pregunta sin efecto. Los `if` de `descuentoCliente` son
+      otro problema del mismo final (el 1b): se resuelven con polimorfismo.
+  - name: "Datos compartidos: Mica, Tomi y el plan familiar"
+    level: parcial
+    description: |
+      En la familia de Mica comparten un plan de datos del celular. Definí estos objetos bien
+      conocidos:
+
+      - `planFamiliar` arranca con 10000 MB. Entiende `megas()`, `consumir(cantidad)` (le resta
+        esos megas), `cargar(cantidad)` (se los suma) y `estaAgotado()`: si le quedan 0 MB o menos.
+      - `mica` mira series: `mirarSerie(minutos)` gasta 10 MB por minuto del plan que usa. Además
+        lleva la cuenta de cuántos megas gastó ella en total, sin importar de qué plan:
+        `megasUsados()`.
+      - `tomi` juega en línea: `jugarOnline(horas)` gasta 100 MB por hora del plan que usa.
+      - Los dos arrancan usando el plan familiar y entienden `plan()`, `plan(otroPlan)` (pasan a
+        usar otro plan) y `puedeConectarse()`: si su plan no está agotado.
+      - `mica.compartirPlanCon(persona)`: esa persona pasa a usar el mismo plan que usa Mica.
+
+      Las pruebas también usan un plan que tu código no conoce: un objeto definido en el test que
+      entiende `megas()`, `consumir(cantidad)`, `cargar(cantidad)` y `estaAgotado()`. Tiene que
+      funcionar sin tocar tu solución.
+    hint: |
+      Fijate a quién le manda `consumir` cada persona: al plan que usa en ese momento, sea cual
+      sea. Compartir un plan no es crear otro igual.
+    initial: |
+      object planFamiliar {
+        var megas = 10000
+      }
+
+      object mica {
+        var plan = planFamiliar
+        var megasUsados = 0
+      }
+
+      object tomi {
+        var plan = planFamiliar
+      }
+    test: |
+      describe "Datos compartidos" {
+        // A los objetos de tu solución se les habla a través de estas referencias: así, mientras
+        // falte algún método, fallan solo las pruebas que lo usan y no todas.
+        const elPlan = planFamiliar
+        const laMica = mica
+        const elTomi = tomi
+
+        // Un plan que tu código no conoce: entiende los mismos mensajes que planFamiliar.
+        const prepago = object {
+          var megas = 2000
+          method megas() = megas
+          method consumir(cantidad) { megas = megas - cantidad }
+          method cargar(cantidad) { megas = megas + cantidad }
+          method estaAgotado() = megas <= 0
+        }
+
+        test "El plan familiar arranca con 10000 MB, consume y se carga" {
+          assert.equals(10000, elPlan.megas())
+          elPlan.consumir(1500)
+          elPlan.cargar(500)
+          assert.equals(9000, elPlan.megas())
+          assert.notThat(elPlan.estaAgotado())
+        }
+        test "El plan se agota cuando le quedan 0 MB o menos" {
+          elPlan.consumir(10000)
+          assert.that(elPlan.estaAgotado())
+          elPlan.consumir(500)
+          assert.that(elPlan.estaAgotado())
+        }
+        test "Mica y Tomi gastan del mismo plan" {
+          laMica.mirarSerie(30)
+          elTomi.jugarOnline(2)
+          assert.equals(9500, elPlan.megas())
+        }
+        test "Los dos conocen el mismo objeto" {
+          assert.that(laMica.plan() === planFamiliar)
+          assert.that(elTomi.plan() === laMica.plan())
+        }
+        test "Mica cuenta solo lo que gastó ella" {
+          laMica.mirarSerie(30)
+          elTomi.jugarOnline(2)
+          laMica.mirarSerie(5)
+          assert.equals(350, laMica.megasUsados())
+        }
+        test "Si Tomi agota el plan familiar, Mica tampoco se puede conectar" {
+          assert.that(laMica.puedeConectarse())
+          elTomi.jugarOnline(100)
+          assert.notThat(elTomi.puedeConectarse())
+          assert.notThat(laMica.puedeConectarse())
+        }
+        test "Cambiar de plan es cambiar la referencia" {
+          laMica.mirarSerie(10)
+          laMica.plan(prepago)
+          laMica.mirarSerie(5)
+          assert.equals(1950, prepago.megas())
+          assert.equals(9900, elPlan.megas())
+          assert.equals(150, laMica.megasUsados())
+          assert.that(elTomi.plan() === planFamiliar)
+        }
+        test "Cada uno se puede conectar según el plan que usa ahora" {
+          elTomi.jugarOnline(100)
+          laMica.plan(prepago)
+          assert.that(laMica.puedeConectarse())
+          assert.notThat(elTomi.puedeConectarse())
+          laMica.compartirPlanCon(elTomi)
+          assert.that(elTomi.puedeConectarse())
+        }
+        test "Mica le comparte su plan a Tomi" {
+          laMica.plan(prepago)
+          laMica.compartirPlanCon(elTomi)
+          elTomi.jugarOnline(3)
+          assert.that(elTomi.plan() === laMica.plan())
+          assert.equals(1700, prepago.megas())
+          assert.equals(10000, elPlan.megas())
+        }
+      }
+    solution: |
+      object planFamiliar {
+        var megas = 10000
+
+        method megas() = megas
+        method consumir(cantidad) { megas = megas - cantidad }
+        method cargar(cantidad) { megas = megas + cantidad }
+        method estaAgotado() = megas <= 0
+      }
+
+      object mica {
+        var plan = planFamiliar
+        var megasUsados = 0
+
+        method plan() = plan
+        method plan(otroPlan) { plan = otroPlan }
+        method megasUsados() = megasUsados
+        method puedeConectarse() = !plan.estaAgotado()
+
+        method mirarSerie(minutos) {
+          const megas = minutos * 10
+          plan.consumir(megas)
+          megasUsados = megasUsados + megas
+        }
+
+        method compartirPlanCon(persona) { persona.plan(plan) }
+      }
+
+      object tomi {
+        var plan = planFamiliar
+
+        method plan() = plan
+        method plan(otroPlan) { plan = otroPlan }
+        method puedeConectarse() = !plan.estaAgotado()
+
+        method jugarOnline(horas) { plan.consumir(horas * 100) }
+      }
+    explanation: |
+      - **Un plan, tres referencias.** `planFamiliar`, el `plan` de Mica y el de Tomi apuntan al
+        mismo objeto. Por eso lo que gasta uno lo ve el otro, y si Tomi lo agota, Mica tampoco se
+        conecta: no hay copias, hay un objeto compartido.
+      - **Cada persona le habla a su referencia, no al wko.** Si `mirarSerie` hiciera
+        `planFamiliar.consumir(...)`, andaría hasta que Mica cambia de plan. El prepago del test
+        es justamente un plan que tu código no conoce.
+      - **Cambiar de plan es cambiar la referencia** (por eso `plan` es `var`). El plan familiar
+        no cambia, y Tomi sigue apuntando a él.
+      - **Compartir es pasar la referencia.** `compartirPlanCon(persona)` le manda a la persona el
+        plan de Mica: `persona.plan(plan)`. Después, `tomi.plan() === mica.plan()`: son idénticos.
+        Con `persona.plan(planFamiliar)` la prueba con el prepago falla.
+      - **Lo que es de cada uno, en cada uno.** `megasUsados` es estado de Mica: no se puede
+        calcular desde el plan, porque el plan lo usan otros y ella puede cambiarlo.
+      - `mica` y `tomi` repiten `plan()`, `plan(otroPlan)` y `puedeConectarse()`. Con lo que se ve
+        en *Propiedades y clases* esa repetición se achica.
+  - name: "Comité de videojuegos: ¿quién recibe preferidosDelComite?"
+    level: final
+    source: "Final 07/12/2024 · Objetos 1c"
+    description: |
+      *(Final 07/12/2024, Objetos 1c)*
+
+      Se cuenta con información de videojuegos: título, desarrolladora, un conjunto de géneros y el
+      año de lanzamiento. También hay jugadores que conforman un comité de evaluación. Cada
+      jugador evalúa videojuegos según su preferencia. Algunos de los jugadores son los
+      siguientes:
+
+      - **Juan.** Prefiere los videojuegos desarrollados por Nintendo o que pertenezcan al género
+        de plataformas.
+      - **María.** Prefiere cualquier videojuego lanzado después del año 2015.
+      - **Pedro.** Prefiere los videojuegos desarrollados por Rockstar Games o que pertenezcan al
+        género de mundo abierto.
+
+      Podría haber más jugadores similares a Juan y Pedro, pero fanáticos de otras desarrolladoras
+      o géneros. El requerimiento principal es obtener el conjunto de videojuegos que sean
+      evaluados positivamente por **todos los jugadores** de un comité.
+
+      En Objetos, la clase `Videojuego` ya tiene los atributos y todos los accessors. El punto 1b
+      pedía el método `preferidosDelComite`. Una solución:
+
+      ```wollok
+      class Comite {
+        const jugadores = []
+
+        method preferidosDelComite(videojuegos) =
+          videojuegos.filter({ videojuego => self.loPrefierenTodos(videojuego) })
+
+        method loPrefierenTodos(videojuego) =
+          jugadores.all({ jugador => jugador.prefiere(videojuego) })
+      }
+      ```
+
+      ```wollok
+      const comite = new Comite(jugadores = [juan, maria, pedro])
+      comite.preferidosDelComite(videojuegos)
+      ```
+
+      `juan`, `maria` y `pedro` son los jugadores del punto 1a: cada uno entiende
+      `prefiere(videojuego)` y, para responder, le pide al videojuego lo que necesita
+      (`desarrolladora()`, `generos()` o `lanzamiento()`). Cómo se representan no hace falta acá.
+
+      El 1c preguntaba: «¿Qué objetos se ven involucrados en la resolución del problema (receptor y
+      parámetros de `preferidosDelComite` según corresponda)? Justificar la decisión sobre quién es
+      el receptor del mensaje».
+
+      **Marcá todas las afirmaciones correctas** sobre esta solución.
+    choices:
+      - option: "El receptor es un comité (una instancia de Comite): conoce a sus jugadores, que es justo lo que hace falta para saber si a todos les gusta un videojuego."
+        why: |
+          Hay que marcarla. Para decidir «lo prefieren todos» hay que conocer a todos los
+          jugadores del comité, y eso es el estado del comité: su atributo `jugadores`. El objeto
+          que tiene la información es el que recibe el mensaje y, con ella, le delega a cada
+          jugador la evaluación de cada videojuego.
+      - option: "La colección de videojuegos llega por parámetro: no es parte del comité, así que el mismo comité puede evaluar cualquier lista, y distintos comités, la misma lista."
+        why: |
+          Hay que marcarla. Los videojuegos a evaluar son el dato de la consulta, no algo que el
+          comité conozca por ser comité, y cambian de un envío a otro. Por parámetro,
+          `comite.preferidosDelComite(lanzamientos)` y `otroComite.preferidosDelComite(lanzamientos)`
+          usan la misma lista sin preparar nada antes.
+      - option: "Además del receptor y del parámetro intervienen cada jugador, que recibe prefiere(videojuego) del comité, y cada videojuego, al que cada jugador le pide su desarrolladora, sus géneros o su año."
+        why: |
+          Hay que marcarla: el 1c pregunta qué objetos se ven involucrados, no solo el receptor.
+          El comité no evalúa nada por su cuenta: le delega a cada jugador
+          (`jugador.prefiere(videojuego)`), y cada jugador le pide al videojuego los datos que usa
+          su preferencia. También intervienen las listas que reciben `filter` y `all`, pero ese
+          detalle no suma a la justificación.
+      - option: "El receptor es la clase Comite, porque es donde está definido el método preferidosDelComite."
+        why: |
+          El método está escrito en la clase, pero el mensaje se le manda a un objeto: a una
+          instancia, como el `comite` de arriba. En Wollok el nombre de una clase no es una
+          referencia a un objeto: `Comite.preferidosDelComite(videojuegos)` falla con «Could not
+          resolve reference to Comite». Y cada comité creado con `new` es un objeto distinto, con
+          sus propios jugadores: el receptor es *el* comité que se quiere consultar.
+      - option: "Convendría que también reciba a los jugadores, preferidosDelComite(jugadores, videojuegos): así el método no depende del estado del comité y se puede reutilizar más."
+        why: |
+          Suena a reutilizar, pero los jugadores **son** el comité: es lo que lo distingue de
+          otro. Si llegan por parámetro, el comité no conoce nada, el método pasa a ser un
+          procedimiento que podría estar en cualquier lado, y quien lo llama tiene que saber
+          quiénes forman cada comité, que era justamente la responsabilidad del comité. La
+          reutilización que importa (distintas listas con distintos comités) ya está, porque los
+          videojuegos llegan por parámetro.
+      - option: "Es mejor cargarle antes la lista al comité, comite.videojuegos(lista), y después pedir comite.preferidosDelComite() sin parámetros, porque un objeto tiene que trabajar con su propio estado."
+        why: |
+          Trabajar con su estado está bien cuando el dato es del objeto, y la lista a evaluar no
+          lo es: es de cada consulta. Guardada como atributo, la respuesta depende de que alguien
+          la haya cargado antes y de quién la cargó última. Si dos partes del programa usan el
+          mismo comité (dos referencias al mismo objeto), una le pisa la lista a la otra. Es
+          estado que no hace falta.
+      - option: "El receptor debería ser un jugador, juan.preferidosDelComite(videojuegos), porque son los jugadores los que evalúan los videojuegos."
+        why: |
+          Cada jugador evalúa con **su** preferencia, y por eso recibe `prefiere(videojuego)`.
+          Pero «lo prefieren todos» no es una pregunta para Juan: no conoce a los demás jugadores
+          ni sabe de qué comité se habla (puede estar en varios). Para responderla, Juan tendría
+          que conocer al resto, que es justamente lo que hace el comité.
+    answers:
+      - "El receptor es un comité (una instancia de Comite): conoce a sus jugadores, que es justo lo que hace falta para saber si a todos les gusta un videojuego."
+      - "La colección de videojuegos llega por parámetro: no es parte del comité, así que el mismo comité puede evaluar cualquier lista, y distintos comités, la misma lista."
+      - "Además del receptor y del parámetro intervienen cada jugador, que recibe prefiere(videojuego) del comité, y cada videojuego, al que cada jugador le pide su desarrolladora, sus géneros o su año."
+    hint: "Para cada objeto (el comité, cada jugador, cada videojuego, la lista), preguntate qué conoce y qué le piden."
+    explanation: |
+      Una respuesta completa al 1c:
+
+      - **Receptor:** el comité que se quiere consultar, una instancia de `Comite`. Conoce a sus
+        jugadores, así que es el objeto que tiene la información para responder «¿lo prefieren
+        todos?».
+      - **Parámetro:** la colección de videojuegos a evaluar. No es parte del comité y cambia en
+        cada consulta: el mismo comité evalúa distintas listas, y distintos comités, la misma.
+      - **También intervienen** cada jugador, al que el comité le delega la evaluación con
+        `prefiere(videojuego)`, y cada videojuego, que les responde a los jugadores sus datos.
+
+      Las tres decisiones salen de la misma pregunta, qué conoce cada objeto: lo que el receptor
+      ya conoce no se le pasa (los jugadores), y lo que es de la consulta no se le guarda (la
+      lista).

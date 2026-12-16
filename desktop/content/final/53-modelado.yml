@@ -1,0 +1,733 @@
+id: 53
+chapter: 1
+paradigm: funcional
+name: "Modelado de información: listas, tuplas y data"
+description: |
+  Cuándo usar una lista, una tupla o un tipo propio con `data`, qué te da record syntax, cómo se
+  «modifica» un valor sin efecto y por qué lo que cambia de un individuo a otro se guarda como una
+  función. En el final aparece como «definí tipos de datos y funciones (explicitando el tipo de
+  todas ellas)» para un dominio, o como un `data` dado sobre el que se trabaja.
+modules: "Módulo 3"
+frequency: "Media-alta"
+frequency_note: "Modelar (definir los tipos y representar los ejemplos, con criterios como funciones) se pidió en 07/12/2024, 14/12/2024 y 06/12/2025; varios otros finales (27/09/2023, 03/08/2024, 18/10/2024, 19/07/2025) dan un data con record syntax como contexto."
+theory: |
+  ## La idea
+
+  Hasta ahora los valores eran simples: números, booleanos, caracteres y funciones. Para modelar un
+  dominio hacen falta valores **compuestos**, y Haskell ofrece tres: las **listas**, las **tuplas** y
+  los **tipos propios** (`data`). Modelar es decidir cuál usar para cada cosa del enunciado y quedarse
+  solo con lo que el problema necesita. Eso es **abstraer**: si nadie pregunta por el aula de un
+  parcial, el aula no se modela.
+
+  Y hay una cuarta pieza que no es nueva pero cambia todo: las **funciones también son valores**, así
+  que pueden ser el campo de un `data` o el elemento de una lista. Es la parte de este tema que más
+  aparece en el final.
+
+  ## Listas: muchos elementos del mismo tipo
+
+  Una lista agrupa una cantidad variable de elementos (puede estar vacía, y hasta ser infinita),
+  **todos del mismo tipo**:
+
+  ```haskell
+  [3, 1, 4]          -- [Int]
+  "mate"             -- un String es una lista de Char: ['m', 'a', 't', 'e']
+  [1 .. 5]           -- [1, 2, 3, 4, 5]
+  [10, 8 .. 0]       -- [10, 8, 6, 4, 2, 0]
+  ["mate", True]     -- no tipa: un String y un Bool no pueden estar en la misma lista
+  ```
+
+  Se desarman con pattern matching: `[]` es la lista vacía; `(x:xs)`, una con al menos un elemento
+  (cabeza `x`, cola `xs`); `[x]`, una con exactamente uno, y `(x:y:resto)`, una con al menos dos. La
+  cola **siempre es una lista**: la de `[1, 4]` es `[4]`, no `4`. Las funciones de siempre (`head`,
+  `tail`, `length`, `sum`, `++`, `take`, `drop`, `!!`, `reverse`, `elem`) trabajan sobre listas;
+  recorrerlas con recursividad es tema del módulo siguiente.
+
+  ## Tuplas: pocos datos, de tipos distintos
+
+  Una tupla junta una cantidad **fija** de valores, que pueden ser de tipos distintos:
+
+  ```haskell
+  ("Nueve reinas", 2000, 114)    -- (String, Int, Int)
+  ('a', False)                   -- (Char, Bool)
+  ```
+
+  | | Lista | Tupla |
+  | --- | --- | --- |
+  | Tipos de los elementos | todos iguales | pueden ser distintos |
+  | Cantidad | variable (hasta infinita) | fija: la dice el tipo |
+  | ¿Recursiva? | sí (cabeza y cola) | no |
+
+  `fst` y `snd` sirven **solo para pares**: `fst :: (a, b) -> a`. Con tres componentes, el acceso
+  se escribe con un patrón:
+
+  ```haskell
+  type Pelicula = (String, Int, Int)     -- título, estreno, duración
+
+  duracion :: Pelicula -> Int
+  duracion (_, _, minutos) = minutos
+  ```
+
+  `type` le pone un nombre a un tipo que ya existe: `Pelicula` es **otro nombre** para
+  `(String, Int, Int)`, no un tipo nuevo. Ese es el límite de la tupla: es una estructura genérica, y
+  nada impide pasarle a `duracion` la terna de una alumna con sus dos notas, `("Julia", 5, 8)`,
+  porque para el compilador es el mismo tipo (y responde 8, sin quejarse). Las tuplas van bien para
+  agrupar dos o tres cosas de paso, como un resultado doble o un par clave-valor; para las entidades
+  del dominio conviene un tipo propio.
+
+  ## Tipos propios con data
+
+  La misma película, ahora como un tipo propio:
+
+  ```haskell
+  data Pelicula = Pelicula String Int Int
+  ```
+
+  Se lee así: el tipo `Pelicula` tiene un **constructor**, también llamado `Pelicula`, que recibe un
+  `String` y dos `Int`. Para armar una película se aplica el constructor
+  (`Pelicula "Nueve reinas" 2000 114`); para desarmarla, se hace pattern matching sobre el
+  constructor, **entre paréntesis**:
+
+  ```haskell
+  duracion :: Pelicula -> Int
+  duracion (Pelicula _ _ minutos) = minutos
+  ```
+
+  Ahora el tipo dice qué es: esta `duracion` no acepta ninguna otra terna. Y el constructor es una
+  función más (`Pelicula :: String -> Int -> Int -> Pelicula`), así que admite aplicación parcial:
+  `Pelicula "Nueve reinas"` es una función que espera el estreno y la duración.
+
+  ## Record syntax
+
+  Con muchos campos, la versión posicional se vuelve ilegible (¿cuál de los `Int` era el estreno?) y
+  obliga a escribir una función de acceso por campo. Record syntax le pone nombre a cada campo:
+
+  ```haskell
+  data Pelicula = Pelicula {
+    titulo :: String,
+    estreno :: Int,
+    duracion :: Int,
+    generos :: [String]
+  } deriving (Show, Eq)
+
+  relatos :: Pelicula
+  relatos = Pelicula {
+    titulo = "Relatos salvajes",
+    estreno = 2014,
+    duracion = 122,
+    generos = ["comedia", "drama"]
+  }
+  ```
+
+  - Cada campo **trae su función de acceso**: `duracion :: Pelicula -> Int`,
+    `generos :: Pelicula -> [String]`. No hace falta escribirlas, y tampoco se puede: definir otra
+    `duracion` da *Multiple declarations*. Por lo mismo, dos `data` del mismo archivo no pueden tener
+    un campo con el mismo nombre.
+  - Al construir, los campos se nombran y van en cualquier orden. La forma posicional
+    (`Pelicula "Relatos salvajes" 2014 122 ["comedia", "drama"]`) sigue valiendo, en el orden de la
+    declaración.
+  - `deriving (Show, Eq)` permite mostrar y comparar películas, en la consola y en las pruebas con
+    `shouldBe`. Sin `Show`, la consola responde *No instance for (Show Pelicula)*.
+
+  ## Sin efecto: «modificar» es devolver uno nuevo
+
+  En funcional no hay asignación: una película no se modifica. Lo que se escribe es una función que
+  recibe una película y **devuelve otra**. La sintaxis de actualización de los registros copia todo y
+  cambia solo lo que nombrás:
+
+  ```haskell
+  extender :: Int -> Pelicula -> Pelicula
+  extender minutos pelicula = pelicula { duracion = duracion pelicula + minutos }
+  ```
+
+  `extender 10 relatos` es una película nueva de 132 minutos, y `relatos` sigue durando 122. La firma
+  lo cuenta: devuelve una `Pelicula`. La alternativa es reconstruirla campo por campo
+  (`Pelicula (titulo pelicula) (estreno pelicula) ...`), que es larga y frágil: si mañana el `data`
+  suma un campo, hay que tocarla.
+
+  ## Funciones como datos
+
+  Muchas veces lo que **varía** de un individuo a otro no es un dato, sino un **comportamiento**. Una
+  compañía de celulares cobra según el plan de cada cliente: algunos pagan un abono fijo y otros
+  pagan por mega consumido, cada plan con su precio. El plan es una función (de los megas consumidos
+  a lo que se paga) y se guarda como cualquier otro campo:
+
+  ```haskell
+  type Plan = Int -> Int
+
+  data Cliente = Cliente {
+    nombre :: String,
+    megas :: Int,
+    plan :: Plan
+  }
+
+  abonoFijo :: Int -> Plan
+  abonoFijo precio _ = precio
+
+  porMega :: Int -> Plan
+  porMega precio consumidos = precio * consumidos
+
+  lucia :: Cliente
+  lucia = Cliente { nombre = "Lucía", megas = 300, plan = abonoFijo 5000 }
+
+  factura :: Cliente -> Int
+  factura cliente = plan cliente (megas cliente)
+  ```
+
+  - `plan cliente` devuelve una **función**, y `factura` se la aplica a los megas. El cliente no
+    guarda *qué* plan tiene para que otra función decida cuánto cobrar: lleva consigo *cómo* se
+    calcula.
+  - Nada de códigos (`tipoDePlan = 2` o `"porMega"`) ni de ningún otro valor que después una función
+    tenga que traducir. Con la función en el campo, un plan nuevo es una función nueva, sin tocar
+    `Cliente` ni `factura`.
+  - La aplicación parcial fija el precio: `abonoFijo :: Int -> Plan`, pero `abonoFijo 5000 :: Plan`.
+    Por eso `plan = abonoFijo`, sin el precio, no tipa.
+  - `Plan` es solo otro nombre de `Int -> Int`: para saber qué recibe una función, cambiá el alias
+    por lo que nombra. `porMega :: Int -> Plan` es `Int -> Int -> Int`, y su definición nombra el
+    precio y los megas consumidos.
+  - Un `data` con un campo función no puede derivar `Show` a menos que se importe
+    `Text.Show.Functions`: sin el import, GHC lo rechaza con *No instance for (Show Plan)*. Por eso
+    el apunte y los TP agregan `import Text.Show.Functions` al principio del archivo; con eso, el
+    `deriving (Show)` compila y las funciones se muestran como `<function>`. `Eq`, en cambio, no se
+    puede derivar de ninguna manera, porque dos funciones no se pueden comparar.
+
+  Las funciones también pueden ir en listas, con la regla de siempre: todos los elementos del mismo
+  tipo. `[abonoFijo 5000, porMega 20]` es una `[Plan]`.
+
+  ## Varios constructores
+
+  Un `data` puede tener más de un constructor. Si ninguno recibe parámetros, es una
+  **enumeración**, y cada caso se distingue por pattern matching:
+
+  ```haskell
+  data Turno = Maniana | Tarde | Noche deriving (Show, Eq)
+
+  recargo :: Turno -> Int
+  recargo Noche = 20
+  recargo _ = 0
+  ```
+
+  Los constructores también pueden llevar datos: en `data Pago = Efectivo | Tarjeta Int`, la tarjeta
+  lleva las cuotas, y una ecuación como `cuotas (Tarjeta n) = n` desarma la suya. Sirve para
+  conjuntos de valores fijos, como los días, los turnos o los colores.
+
+  ## Errores comunes
+
+  - **Tratar la cola como un elemento**: la cola de `[1, 4]` es `[4]`.
+  - **Mezclar tipos en una lista**: `[8, "hermanos"]` no tipa. Datos de tipos distintos que van
+    juntos son una tupla o un `data`.
+  - **Usar `fst` o `snd` con una terna**: solo sirven para pares.
+  - **Olvidar los paréntesis del patrón**: en `duracion Pelicula _ _ m = m`, el constructor queda
+    solo, sin sus tres argumentos, y no compila (*Constructor ‘Pelicula’ should have 3 arguments*).
+    Es `duracion (Pelicula _ _ m)`.
+  - **Redefinir una función de acceso**, o repetir el nombre de un campo en dos `data` del mismo
+    archivo: *Multiple declarations*.
+  - **Querer modificar**: no hay forma de que `relatos` pase a durar 132. Se devuelve un valor nuevo
+    con `pelicula { duracion = ... }`.
+  - **Guardar un código en lugar del comportamiento**: un `Int` o un `String` que otra función
+    interpreta con una ecuación por caso.
+  - **Guardar la función sin aplicar**: `plan = abonoFijo` no tipa; va `abonoFijo 5000`.
+  - **Derivar `Show` en un `data` con un campo función sin `import Text.Show.Functions`** (y `Eq`,
+    nunca: dos funciones no se comparan).
+
+  ## Cómo lo pregunta el final
+
+  El modelado aparece de dos maneras: modelar desde cero o trabajar sobre un `data` que da el
+  enunciado. Algunos ejemplos:
+
+  - **Definí tipos de datos y funciones, explicitando el tipo de todas.** 14/12/2024 B1-B2 pide
+    modelar atletas (edad, nacionalidad y equipamiento) y competencias con requisitos variados, y
+    mostrar una competencia de ejemplo con tres requisitos (es el Final de este tema). Tiene un
+    gemelo en 16/02/2019 A1-A2: un firewall con paquetes (origen, destino y contenido) y reglas
+    configurables (direcciones internas, un destino prohibido, una lista negra de palabras), con un
+    firewall de ejemplo con las tres reglas.
+  - **Modelá los ejemplos con las funciones dadas.** 07/12/2024 (Funcional, 1a) da
+    `data Videojuego` con record syntax y las funciones `esDesarrolladoPor`, `perteneceAGenero` y
+    `esReciente`, y pide modelar a Juan, María y Pedro, jugadores que evalúan videojuegos según su
+    preferencia. 03/08/2024 (`alguien = [tieneBoliches, barato]`) y 18/10/2024
+    (`juan = [queEmpieceConA, barato]`) ya traen a una persona modelada como la lista de sus
+    requisitos y preguntan sobre ella.
+  - **Completá con un `data` posicional.** 06/12/2025 (1a) da `sanar`, `aumentarPeso` y
+    `agregarDescripcion`, que desarman `Pollo peso salud descripcion` por pattern matching, y pide
+    los medicamentos (una vacuna, un antibiótico con su dosis y pastillas de colores) de forma que se
+    puedan agregar y quitar con flexibilidad.
+  - **Un `data` de contexto, con funciones que devuelven uno nuevo.** 27/09/2023 B1 y 19/07/2025 B1:
+    `data Cafe` con record syntax, y `aumentarPrecio` y `modificarCalorias`, que devuelven otro café.
+    Se pide su tipo.
+  - **Criticá un modelado.** 15/07/2017 A: una persona que responde saludos según un `Int` (1, 2
+    o 3). Se pregunta qué conceptos aparecen, qué tiene de bueno y de malo, y cómo rediseñarlo para
+    agregar el nombre sin repetir lógica (es el Fácil de este tema).
+  - **Tuplas como modelo.** 30/07/2016 A1: alumnos como ternas, `("Julia", 5, 8)`. Las consultas, que
+    no pueden definir funciones nuevas, obligan a desarmar la terna con lambdas, porque `fst` y `snd`
+    no sirven.
+
+  Al modelar desde cero, escribí la firma de **todo**: los `data`, los alias y cada función. Y leé
+  el enunciado buscando lo que varía de un caso a otro («algunos…, otros…», «con diferentes
+  criterios»): ahí suele haber una función.
+exercises:
+  - name: "Saludos: el número mágico"
+    level: facil
+    source: "Final 15/07/2017 · Ad"
+    description: |
+      *(Final 15/07/2017 · Parte A, punto d)*
+
+      Nos interesa modelar a una persona según cómo responde un saludo:
+
+      - algunos responden siempre lo mismo: «¿Bien o te cuento?»;
+      - otros responden el mismo saludo que recibieron;
+      - otros toman la primera palabra del saludo y le agregan « es una forma de decir».
+
+      La primera solución que se propuso fue:
+
+      ```haskell
+      saludar :: String -> Int -> String
+      saludar saludoOriginal 1 = "¿Bien o te cuento?"
+      saludar saludoOriginal 2 = saludoOriginal
+      saludar saludoOriginal 3 = ((flip (++) " es una forma de decir") . head . words) saludoOriginal
+      ```
+
+      Después, el usuario pidió agregar el nombre de la persona al principio de la respuesta: si le
+      decimos "Hola" a Pepe, que responde con el mismo saludo, la respuesta tiene que ser
+      "Pepe: Hola". El final pedía hacer el cambio **sin repetir lógica** y de manera que sea **fácil
+      incorporar nuevos estilos de saludo**. Hay cuatro propuestas:
+
+      ```haskell
+      -- Propuesta A: el número queda y cada ecuación agrega el nombre
+      saludar :: String -> String -> Int -> String
+      saludar nombre saludo 1 = nombre ++ ": ¿Bien o te cuento?"
+      saludar nombre saludo 2 = nombre ++ ": " ++ saludo
+      saludar nombre saludo 3 = nombre ++ ": " ++ head (words saludo) ++ " es una forma de decir"
+      ```
+
+      ```haskell
+      -- Propuesta B: la persona es una tupla (nombre, estilo)
+      type Persona = (String, Int)
+
+      saludar :: Persona -> String -> String
+      saludar (nombre, estilo) saludo = nombre ++ ": " ++ responder estilo saludo
+
+      responder :: Int -> String -> String
+      responder 1 _ = "¿Bien o te cuento?"
+      responder 2 saludo = saludo
+      responder 3 saludo = head (words saludo) ++ " es una forma de decir"
+      ```
+
+      ```haskell
+      -- Propuesta C: un data, con el estilo como enumeración
+      data Estilo = Fijo | Eco | PrimeraPalabra
+      data Persona = Persona { nombre :: String, estilo :: Estilo }
+
+      saludar :: Persona -> String -> String
+      saludar persona saludo = nombre persona ++ ": " ++ responder (estilo persona) saludo
+
+      responder :: Estilo -> String -> String
+      responder Fijo _ = "¿Bien o te cuento?"
+      responder Eco saludo = saludo
+      responder PrimeraPalabra saludo = head (words saludo) ++ " es una forma de decir"
+      ```
+
+      ```haskell
+      -- Propuesta D: un data, con la forma de responder como función
+      type Respuesta = String -> String
+      data Persona = Persona { nombre :: String, responder :: Respuesta }
+
+      saludar :: Persona -> String -> String
+      saludar persona saludo = nombre persona ++ ": " ++ responder persona saludo
+
+      siempreIgual :: Respuesta
+      siempreIgual _ = "¿Bien o te cuento?"
+
+      eco :: Respuesta
+      eco saludo = saludo
+
+      primeraPalabra :: Respuesta
+      primeraPalabra = (++ " es una forma de decir") . head . words
+
+      pepe :: Persona
+      pepe = Persona "Pepe" eco
+      ```
+
+      Las cuatro funcionan: con Pepe y "Hola", todas responden "Pepe: Hola". ¿Cuál cumple mejor
+      **los dos** pedidos?
+    choices:
+      - option: "A: es la que menos cambia el código original, y cada ecuación queda autocontenida."
+        why: |
+          Que cambie poco no es lo que se pide. A repite `nombre ++ ": "` en las tres ecuaciones:
+          es justo la lógica repetida que el final quería evitar, y un cuarto estilo tendría que
+          acordarse de agregarlo otra vez. Además, el número mágico sigue ahí: un estilo nuevo es un
+          número nuevo (¿qué era el 3?) y una ecuación más en `saludar`.
+      - option: "B: el nombre se agrega en un solo lugar, y la tupla junta los datos de cada persona."
+        why: |
+          B resuelve la repetición, pero no la extensibilidad: el estilo sigue siendo un `Int` que
+          `responder` traduce. Un estilo nuevo es un número nuevo y una ecuación más en `responder`.
+          Y `(String, Int)` no dice que es una persona: es cualquier par de un texto y un número.
+      - option: "C: el nombre se agrega en un solo lugar y el estilo deja de ser un número mágico, así que es tan fácil de extender como D."
+        why: |
+          C mejora mucho a B: `Eco` se lee mejor que `2`, y el compilador detecta un estilo mal
+          escrito. Pero sigue siendo una indirección: la persona guarda una etiqueta, y otra función
+          decide qué hacer con ella. Un estilo nuevo obliga a tocar dos lugares, el `data Estilo` (un
+          constructor más) y `responder` (una ecuación más). En D, un estilo nuevo es solo una
+          función nueva.
+      - "D: el nombre se agrega en un solo lugar y cada persona guarda su forma de responder como una función."
+    answer: "D: el nombre se agrega en un solo lugar y cada persona guarda su forma de responder como una función."
+    hint: "¿Qué hay que tocar en cada propuesta para agregar un cuarto estilo de saludo?"
+    explanation: |
+      La pregunta que decide es qué hay que tocar para agregar un estilo:
+
+      | Propuesta | ¿Repite lógica? | Para agregar un estilo |
+      | --- | --- | --- |
+      | A | sí: `nombre ++ ": "` en cada ecuación | un número nuevo y una ecuación más en `saludar` |
+      | B | no | un número nuevo y una ecuación más en `responder` |
+      | C | no | un constructor más en `Estilo` y una ecuación más en `responder` |
+      | D | no | una función nueva |
+
+      En D, lo que varía de una persona a otra (cómo responde) es una **función guardada en el
+      `data`**, y `saludar` se la aplica al saludo sin preguntar de qué tipo es la persona. Un estilo
+      nuevo es solo una función nueva de tipo `String -> String` (una `Respuesta`), y no toca nada de
+      lo que ya existe, ni `saludar` ni `Persona`:
+
+      ```haskell
+      repetir :: Respuesta
+      repetir saludo = saludo ++ " " ++ saludo
+
+      ana :: Persona
+      ana = Persona "Ana" repetir
+      -- saludar ana "Hola" == "Ana: Hola Hola"
+      ```
+
+      Y con aplicación parcial, un estilo también puede configurarse:
+      `responderCon frase _ = frase` hace que `Persona "Tito" (responderCon "¡Todo bien!")` sea una
+      persona más que siempre dice lo mismo, con otra frase.
+  - name: "Club de lectura: el gusto de cada lector"
+    level: parcial
+    description: |
+      En un club de lectura, de cada libro se conoce el título, el autor y la cantidad de páginas
+      (el `data Libro` ya está cargado). De cada lector interesan su nombre, los títulos que ya leyó
+      y su **gusto**: dado un libro, si le gusta o no. A algunos les gusta cualquier libro, otros
+      solo leen a un autor, y otros solo quieren libros de **menos** de cierta cantidad de páginas
+      (cada uno elige cuántas). Más adelante va a haber otros gustos.
+
+      1. Definí `type Gusto = Libro -> Bool` y el `data Lector` con record syntax y estos campos:
+         `nombre :: String`, `leidos :: [String]` (los títulos) y `gusto :: Gusto`. Sin
+         `deriving`: tiene un campo función.
+      2. Los gustos: `cualquiera :: Gusto`, `deAutor :: String -> Gusto` y `cortos :: Int -> Gusto`.
+      3. `leGusta :: Libro -> Lector -> Bool`.
+      4. `yaLeyo :: Libro -> Lector -> Bool`: si el título del libro está entre sus leídos.
+      5. `leer :: Libro -> Lector -> Lector`: el lector después de leer el libro, con el título
+         agregado **al principio** de sus leídos. Si ya lo había leído, queda igual.
+
+      Las pruebas usan los libros y los lectores de «Código ya cargado», y también arman lectores
+      nuevos con record syntax (`Lector { nombre = ..., leidos = ..., gusto = ... }`), con gustos
+      que no están en la consigna.
+    extra: |
+      data Libro = Libro {
+        titulo :: String,
+        autor :: String,
+        paginas :: Int
+      } deriving (Show, Eq)
+
+      ficciones :: Libro
+      ficciones = Libro { titulo = "Ficciones", autor = "Borges", paginas = 200 }
+
+      elAleph :: Libro
+      elAleph = Libro { titulo = "El Aleph", autor = "Borges", paginas = 220 }
+
+      rayuela :: Libro
+      rayuela = Libro { titulo = "Rayuela", autor = "Cortazar", paginas = 600 }
+
+      bestiario :: Libro
+      bestiario = Libro "Bestiario" "Cortazar" 160
+
+      ana :: Lector
+      ana = Lector { nombre = "Ana", leidos = ["Rayuela"], gusto = cualquiera }
+
+      beto :: Lector
+      beto = Lector { nombre = "Beto", leidos = [], gusto = deAutor "Borges" }
+
+      carla :: Lector
+      carla = Lector { nombre = "Carla", leidos = ["Ficciones", "Bestiario"], gusto = cortos 300 }
+    initial: |
+      -- 1. Definí el tipo Gusto y el data Lector (con record syntax).
+
+      -- 2 a 5. Escribí la firma y la definición de cada función.
+
+      cualquiera = undefined
+
+      deAutor = undefined
+
+      cortos = undefined
+
+      leGusta = undefined
+
+      yaLeyo = undefined
+
+      leer = undefined
+    test: |
+      describe "Gustos" $ do
+        it "a quien le gusta cualquiera, le gusta Rayuela" $
+          cualquiera rayuela `shouldBe` True
+        it "deAutor Borges acepta Ficciones" $
+          deAutor "Borges" ficciones `shouldBe` True
+        it "deAutor Borges no acepta Rayuela" $
+          deAutor "Borges" rayuela `shouldBe` False
+        it "cortos 300 acepta Bestiario, de 160 páginas" $
+          cortos 300 bestiario `shouldBe` True
+        it "cortos 300 no acepta Rayuela, de 600 páginas" $
+          cortos 300 rayuela `shouldBe` False
+        it "cortos 200 no acepta Ficciones, que tiene justo 200" $
+          cortos 200 ficciones `shouldBe` False
+      describe "leGusta" $ do
+        it "a Ana le gusta cualquier libro" $
+          leGusta bestiario ana `shouldBe` True
+        it "a Beto le gusta El Aleph, de Borges" $
+          leGusta elAleph beto `shouldBe` True
+        it "a Beto no le gusta Bestiario, de Cortazar" $
+          leGusta bestiario beto `shouldBe` False
+        it "a Carla no le gusta Rayuela, que es larga" $
+          leGusta rayuela carla `shouldBe` False
+        it "un lector con un gusto nuevo, definido en la prueba" $
+          leGusta rayuela (Lector { nombre = "Dario", leidos = [], gusto = (> 500) . paginas }) `shouldBe` True
+        it "otro gusto nuevo, que combina dos condiciones" $
+          leGusta rayuela (Lector { nombre = "Eva", leidos = [], gusto = \libro -> autor libro == "Cortazar" && paginas libro < 300 }) `shouldBe` False
+      describe "yaLeyo" $ do
+        it "Carla ya leyó Bestiario" $
+          yaLeyo bestiario carla `shouldBe` True
+        it "Ana no leyó Ficciones" $
+          yaLeyo ficciones ana `shouldBe` False
+      describe "leer" $ do
+        it "agrega el título al principio de los leídos" $
+          leidos (leer ficciones ana) `shouldBe` ["Ficciones", "Rayuela"]
+        it "si ya lo había leído, no lo repite" $
+          leidos (leer rayuela ana) `shouldBe` ["Rayuela"]
+        it "si ya lo había leído, el orden no cambia" $
+          leidos (leer bestiario carla) `shouldBe` ["Ficciones", "Bestiario"]
+        it "conserva el nombre" $
+          nombre (leer ficciones ana) `shouldBe` "Ana"
+        it "conserva el gusto" $
+          leGusta rayuela (leer ficciones beto) `shouldBe` False
+    solution: |
+      type Gusto = Libro -> Bool
+
+      data Lector = Lector {
+        nombre :: String,
+        leidos :: [String],
+        gusto :: Gusto
+      }
+
+      cualquiera :: Gusto
+      cualquiera _ = True
+
+      deAutor :: String -> Gusto
+      deAutor unAutor = (== unAutor) . autor
+
+      cortos :: Int -> Gusto
+      cortos maximo = (< maximo) . paginas
+
+      leGusta :: Libro -> Lector -> Bool
+      leGusta libro lector = gusto lector libro
+
+      yaLeyo :: Libro -> Lector -> Bool
+      yaLeyo libro lector = elem (titulo libro) (leidos lector)
+
+      leer :: Libro -> Lector -> Lector
+      leer libro lector
+        | yaLeyo libro lector = lector
+        | otherwise = lector { leidos = titulo libro : leidos lector }
+    explanation: |
+      **El gusto es una función guardada en el lector.** `leGusta` no pregunta qué tipo de lector
+      es: le aplica su gusto al libro. Por eso las pruebas pueden armar a Dario con un gusto que no
+      está en la consigna, `(> 500) . paginas`, y todo anda sin tocar la solución. Con un código en
+      el campo (`gusto :: String`, con `"cualquiera"`, `"autor"`…) o con una enumeración, esa prueba
+      ni siquiera compila, y cada gusto nuevo obliga a cambiar el `data` y `leGusta`. Además, el
+      autor y la cantidad de páginas de cada lector no tienen dónde guardarse: con la función, los
+      fija la aplicación parcial (`deAutor "Borges"`, `cortos 300`).
+
+      **Las firmas con el alias.** `deAutor :: String -> Gusto` es lo mismo que
+      `String -> Libro -> Bool`. Se puede escribir point-free, como en la solución, o con los dos
+      parámetros: `deAutor unAutor libro = autor libro == unAutor`.
+
+      **Sin efecto.** `leer` no modifica a nadie: devuelve un lector nuevo con
+      `lector { leidos = ... }`, que copia el resto de los campos. Después de `leer ficciones ana`,
+      `ana` sigue habiendo leído solo Rayuela. Si en lugar de la actualización reconstruís el lector
+      a mano y te olvidás un campo, o lo armás con otro gusto, fallan las pruebas que piden
+      conservar el nombre o el gusto.
+
+      **Los bordes.** «Menos de 300 páginas» es `<`, no `<=`: Ficciones, con 200, no es corto para
+      `cortos 200`. Y `leer` necesita la guarda: sin ella, Ana tendría Rayuela dos veces. Con la
+      guarda, si ya lo leyó, el lector queda igual: el título no se repite ni pasa al principio.
+
+      **Sin `deriving`.** `Lector` no puede derivar `Eq` (tiene un campo función), y `Show` solo
+      con `import Text.Show.Functions`, que acá no está. Por eso las pruebas nunca comparan
+      lectores enteros: comparan lo que devuelven `nombre`, `leidos` y `leGusta`.
+  - name: "Atletas y competencias: ¿qué modelado cubre el enunciado?"
+    level: final
+    source: "Final 14/12/2024 · B1-B2"
+    description: |
+      *(Final 14/12/2024 · Parte B, puntos 1 y 2)*
+
+      Se desea modelar en el paradigma funcional un sistema de admisión para competencias
+      deportivas. Una competencia tiene una serie de requisitos, y no se permite la inscripción de
+      quien incumpla alguno de ellos. Puede haber requisitos diversos: que solo se inscriban atletas
+      de cierta nacionalidad, que no se inscriban quienes tengan menos de cierta edad, o que no
+      participen atletas con cierto equipamiento no permitido. Puede haber competencias con más
+      requisitos que otras, sin requisitos, o con requisitos similares, como restringir la
+      participación por nacionalidad, pero con distintos criterios específicos. Por lo tanto, de los
+      atletas se debe conocer la edad, la nacionalidad y el equipamiento que llevan consigo.
+
+      El final pedía: (1) definir tipos de datos y funciones, explicitando el tipo de todas ellas,
+      para cubrir lo explicado, y (2) mostrar cómo se representa una competencia de ejemplo con tres
+      requisitos como los mencionados. Dos resoluciones:
+
+      ```haskell
+      -- Resolución A
+      type Requisito = Atleta -> Bool
+
+      data Atleta = Atleta {
+        edad :: Int,
+        nacionalidad :: String,
+        equipamiento :: [String]
+      }
+
+      data Competencia = Competencia {
+        nombre :: String,
+        requisitos :: [Requisito]
+      }
+
+      soloDe :: String -> Requisito
+      soloDe pais = (== pais) . nacionalidad
+
+      edadMinima :: Int -> Requisito
+      edadMinima minima = (>= minima) . edad
+
+      sinEquipamiento :: String -> Requisito
+      sinEquipamiento prohibido = not . elem prohibido . equipamiento
+
+      maraton :: Competencia
+      maraton = Competencia "Maratón de Buenos Aires"
+        [soloDe "Argentina", edadMinima 18, sinEquipamiento "auriculares"]
+      ```
+
+      ```haskell
+      -- Resolución B
+      data Atleta = Atleta { edad :: Int, nacionalidad :: String, equipamiento :: [String] }
+
+      data Competencia = Competencia {
+        nacionalidadPermitida :: String,
+        edadMinima :: Int,
+        equipamientoProhibido :: String
+      }
+
+      puedeInscribirse :: Competencia -> Atleta -> Bool
+      puedeInscribirse competencia atleta =
+        nacionalidad atleta == nacionalidadPermitida competencia
+          && edad atleta >= edadMinima competencia
+          && notElem (equipamientoProhibido competencia) (equipamiento atleta)
+
+      maraton :: Competencia
+      maraton = Competencia "Argentina" 18 "auriculares"
+      ```
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: &final_parcial 'En A, soloDe "Argentina", edadMinima 18 y sinEquipamiento "auriculares" son las tres de tipo Atleta -> Bool: la aplicación parcial les fija el criterio y solo les falta el atleta. Por eso pueden ir en la misma lista.'
+        why: |
+          Hay que marcarla. `soloDe` es `String -> Requisito` y `edadMinima` es `Int -> Requisito`:
+          reciben parámetros de tipos distintos, y por eso parece que no podrían convivir en una
+          lista. Pero en la lista no están `soloDe` ni `edadMinima`, sino `soloDe "Argentina"` y
+          `edadMinima 18`, ya aplicadas a su criterio. Las tres son `Requisito`, es decir,
+          `Atleta -> Bool`, y la lista es una `[Requisito]` homogénea.
+      - option: 'A no cumple con explicitar el tipo de todas las funciones: soloDe :: String -> Requisito esconde un parámetro, y hay que escribir soloDe :: String -> Atleta -> Bool.'
+        why: |
+          `type` no crea un tipo nuevo: `Requisito` es otro nombre para `Atleta -> Bool`. Entonces
+          `String -> Requisito` y `String -> Atleta -> Bool` son **el mismo tipo**, escrito de dos
+          maneras, y GHC acepta cualquiera de las dos. El tipo está explícito; el alias, además,
+          cuenta qué es lo que devuelve `soloDe`: un requisito.
+      - option: 'Si en A se definiera tieneMenosEdad :: Int -> Requisito como tieneMenosEdad minima = edad atleta < minima, compilaría: atleta es el parámetro que trae el alias Requisito.'
+        why: |
+          El alias dice que hay un parámetro más, pero no le pone nombre: en esa definición,
+          `atleta` no aparece a la izquierda del `=` y no existe. No compila (GHC avisa que
+          `atleta` no está en el alcance, *not in scope*). Para que compile, hay que nombrarlo
+          (`tieneMenosEdad minima atleta = ...`) o escribir la función point-free
+          (`(< minima) . edad`). Y aun compilando, el requisito queda al revés: el enunciado no
+          quiere inscribir a quienes tengan **menos** de cierta edad, y `edad atleta < minima`
+          deja pasar solo a esos; lo pedido es `edad atleta >= minima`, como en `edadMinima`. Las
+          dos cosas están en la resolución que circula de este final.
+      - option: &final_dos 'Con la firma edadMinima :: Int -> Requisito, también se puede definir con dos parámetros: edadMinima minima atleta = edad atleta >= minima.'
+        why: |
+          Hay que marcarla. Si se cambia el alias por lo que nombra, la firma queda
+          `Int -> Atleta -> Bool`: la edad mínima y el atleta. La versión de A, point-free
+          (`(>= minima) . edad`), nombra solo la edad mínima porque la composición ya es la
+          función que espera al atleta; esta los nombra a los dos. Es la misma función, y en las
+          dos `edadMinima 18` es un `Requisito`.
+      - option: 'Con type Atleta = (Int, String, [String]) se cubriría lo mismo que con el data de A, con edad = fst y nacionalidad = snd.'
+        why: |
+          `fst` y `snd` son solo para pares: `fst :: (a, b) -> a`. Con una terna, `edad = fst` no
+          tipa (GHC no puede hacer coincidir `(Int, String, [String])` con `(a, b)`). Habría que
+          escribir cada acceso con un patrón, `edad (e, _, _) = e`. Y aun así se pierde
+          expresividad: `(Int, String, [String])` no dice que es un atleta, y cualquier terna con
+          esos tipos pasaría por uno.
+      - option: &final_fijos 'B no cubre el enunciado: toda competencia tiene exactamente esos tres requisitos, con un solo valor cada uno. Para una competencia sin requisitos, una que acepte dos nacionalidades o un tipo de requisito nuevo hay que cambiar el data, puedeInscribirse o ambos.'
+        why: |
+          Hay que marcarla. B anda para la maratón de ejemplo, y por eso parece correcta. Pero el
+          enunciado avisa que hay competencias con más requisitos, sin requisitos o con requisitos
+          similares y distintos criterios, y en B la cantidad y la clase de requisitos quedan fijas
+          en el `data`. Cada variante obliga a tocar lo que ya existe: `nacionalidadPermitida`
+          pasaría a ser una lista, `puedeInscribirse` tendría que saltear los requisitos «vacíos», y
+          un requisito nuevo sería un campo nuevo en todas las competencias.
+      - option: 'En B, una competencia sin requisitos se arma sin completar los campos: Competencia {} compila y deja inscribirse a cualquiera.'
+        why: |
+          Es cierto que compila (a lo sumo, con una advertencia), y por eso tienta. Pero un campo sin
+          completar no significa «sin requisito»: no tiene valor. Apenas `puedeInscribirse` pide
+          `nacionalidadPermitida`, la ejecución se corta con
+          *Missing field in record construction nacionalidadPermitida*. Tampoco hay un valor de
+          relleno que sirva para la nacionalidad: con `==`, cualquier texto deja afuera a alguien.
+      - option: 'En A, para que una competencia acepte atletas argentinos y uruguayos, alcanza con poner soloDe "Argentina" y soloDe "Uruguay" en su lista de requisitos.'
+        why: |
+          Los requisitos se cumplen **todos**: el enunciado no permite inscribir a quien incumpla
+          alguno. Un atleta tiene una sola nacionalidad, así que nadie cumple a la vez
+          `soloDe "Argentina"` y `soloDe "Uruguay"`, y esa competencia no aceptaría a nadie. Lo que
+          hace falta es un requisito nuevo, que en A es solo una función más, sin tocar `Atleta`,
+          `Competencia` ni los otros requisitos:
+
+          ```haskell
+          deAlgunPais :: [String] -> Requisito
+          deAlgunPais paises atleta = elem (nacionalidad atleta) paises
+          ```
+      - option: &final_alias 'También sería válido modelar type Competencia = [Requisito]: el enunciado no pide saber nada más de una competencia, y una sin requisitos sería la lista vacía.'
+        why: |
+          Hay que marcarla. El enunciado solo habla de los requisitos de cada competencia, así que
+          un alias de una lista de requisitos alcanza, y el ejemplo queda
+          `maraton = [soloDe "Argentina", edadMinima 18, sinEquipamiento "auriculares"]`. La
+          resolución que circula de este final hace algo equivalente: su competencia de ejemplo es
+          directamente una `[Requisito]`. Y es la misma idea del final del 18/10/2024, donde
+          `juan = [queEmpieceConA, barato]` es una persona modelada como la lista de sus requisitos.
+          El `data` de A suma el nombre; si después hicieran falta el nombre, un cupo o una fecha,
+          se pasa a `data`.
+    answers:
+      - *final_parcial
+      - *final_dos
+      - *final_fijos
+      - *final_alias
+    hint: "Para las afirmaciones de tipos, pensá qué queda después de la aplicación parcial y qué es un alias. Para las de diseño, probá cada modelo con una competencia sin requisitos y con una que acepte dos nacionalidades."
+    explanation: |
+      **Los tipos.** `type Requisito = Atleta -> Bool` es un sinónimo: `soloDe :: String -> Requisito`
+      es `String -> Atleta -> Bool`, y puede definirse con los dos parámetros o point-free. Lo que no
+      se puede es usar un parámetro sin nombrarlo, como `atleta` en `tieneMenosEdad`. Las tres
+      funciones reciben criterios de tipos distintos, pero aplicadas a su criterio son todas
+      `Requisito`, y por eso entran en la misma lista. Una terna, en cambio, no tiene `fst` ni `snd`.
+
+      **El diseño.** El enunciado avisa que la cantidad y la clase de requisitos varían de una
+      competencia a otra. Con requisitos como **funciones en una lista**:
+
+      - una competencia sin requisitos es la lista vacía;
+      - dos nacionalidades, o cualquier otro criterio, son una función nueva de tipo
+        `... -> Requisito`, sin tocar lo que ya existe;
+      - la competencia puede ser un `data` con su lista o directamente `type Competencia = [Requisito]`.
+
+      Con campos fijos (B), cada variante cambia el `data` y `puedeInscribirse`, y los campos sin
+      completar no sirven para decir «sin requisito»: fallan en ejecución con
+      *Missing field in record construction*.
+
+      La resolución que circula de este final modela bien el atleta y los requisitos como
+      funciones, y la competencia como `[Requisito]`, pero su `tieneMenosEdad e = edad atleta < e`
+      no compila (falta nombrar a `atleta`) y además invierte el requisito: deja pasar solo a los
+      menores.

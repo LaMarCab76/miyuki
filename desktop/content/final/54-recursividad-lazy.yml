@@ -1,0 +1,621 @@
+id: 54
+chapter: 1
+paradigm: funcional
+name: "Recursividad y evaluación diferida (+ repeat e iterate)"
+description: |
+  Cómo se arma una función recursiva (caso base y caso recursivo) y por qué Haskell puede trabajar
+  con listas infinitas: evaluación diferida, las que arman `repeat` e `iterate`, y qué funciones
+  cortan y cuáles necesitan la lista entera. En el final aparece como «¿termina?» o «¿qué responde
+  esta consulta?».
+modules: "Módulo 4"
+frequency: "8/13 finales"
+frequency_note: "Cuenta la pregunta de evaluación diferida («¿termina?», «¿qué responde?» con una lista infinita). La recursividad sola casi nunca es una consigna propia: aparece como trampa («no termina por ser recursiva») o para compararla con map y filter."
+theory: |
+  ## La idea
+
+  En funcional no hay `for` ni `while`: para repetir algo, una función **se llama a sí misma**.
+  Eso es la **recursividad**, y se piensa igual que una demostración por inducción: se resuelve un
+  caso trivial (el **caso base**) y se define cada caso a partir de uno más chico (el **caso
+  recursivo**). Si la primera ficha de dominó cae y cada ficha tira a la siguiente, caen todas.
+
+  La otra mitad del tema es lo que distingue a Haskell: la **evaluación diferida** (o perezosa,
+  *lazy*). Haskell no evalúa un argumento hasta que lo necesita, y solo en la medida en que lo
+  necesita. Gracias a eso se puede trabajar con **listas infinitas**, siempre que lo que se pide se
+  pueda responder mirando una parte finita de la lista.
+
+  ## Caso base y caso recursivo
+
+  El factorial, igual que en la definición matemática:
+
+  ```haskell
+  factorial 0 = 1
+  factorial n = n * factorial (n - 1)
+  ```
+
+  La primera ecuación es el caso base: corta la recursividad. La segunda es el caso recursivo:
+  resuelve `n` usando el resultado de `n - 1`, que está más cerca del caso base. Con guardas queda:
+
+  ```haskell
+  factorial n
+    | n == 0 = 1
+    | n > 0  = n * factorial (n - 1)
+  ```
+
+  Lo que conviene tener presente:
+
+  - **El orden importa.** Los patrones (y las guardas) se prueban de arriba hacia abajo y gana el
+    primero que encaja: son excluyentes. Si escribís `factorial n = ...` arriba de
+    `factorial 0 = 1`, el caso base nunca se alcanza y `factorial 3` no termina.
+  - **Puede haber más de un caso base.** Fibonacci tiene dos (`fibonacci 0` y `fibonacci 1`),
+    porque cada número se calcula con los dos anteriores.
+  - **El estado viaja en los parámetros.** No hay variables que cambien de valor: si un algoritmo
+    necesita «ir contando», se agrega un parámetro. El apunte lo muestra con
+    `noHayDivisores minimo maximo n`, que prueba un divisor y se vuelve a llamar con
+    `minimo + 1` hasta llegar a `maximo`.
+
+  ## Recursividad sobre listas
+
+  Una lista también es recursiva: o es la lista vacía `[]`, o es una cabeza seguida de una cola,
+  `(x:xs)`, que a su vez es una lista. Por eso las funciones recursivas sobre listas suelen tener un
+  caso para `[]` y otro para `(x:xs)`:
+
+  ```haskell
+  longitud [] = 0
+  longitud (_:cola) = 1 + longitud cola
+
+  tomar n _ | n <= 0 = []
+  tomar _ []         = []
+  tomar n (x:xs)     = x : tomar (n - 1) xs
+
+  pertenece _ [] = False
+  pertenece elemento (x:xs) = elemento == x || pertenece elemento xs
+  ```
+
+  - `tomar` (el `take` del Prelude) tiene **dos casos base**: ya tomé todos los que me pidieron, o
+    se terminó la lista.
+  - En `pertenece` (el `elem`) no se puede escribir `pertenece e (e:xs)` para decir «la cabeza es
+    el elemento»: Haskell no deja repetir una variable en un patrón (*Conflicting definitions for
+    'e'*). Se usan dos variables y se comparan con `==`.
+  - Los nombres en castellano evitan chocar con los del Prelude (`length`, `take`, `elem`).
+
+  En la práctica, la recursividad explícita se escribe poco: `map`, `filter` y los `fold` ya la
+  encapsulan. En el final suele aparecer como una solución para comparar o reemplazar.
+
+  ## Evaluación diferida
+
+  El apunte define esta función, que no tiene caso base:
+
+  ```haskell
+  muchosDe n = n : muchosDe n
+  ```
+
+  `muchosDe 5` es la lista infinita `[5, 5, 5, ...]`. Pedirla entera no termina nunca, pero se
+  puede usar en un contexto que acote cuánto se necesita:
+
+  ```haskell
+  > (head . muchosDe) 5
+  5
+  > (sum . take 10 . muchosDe) 5
+  50
+  > (sum . muchosDe) 5
+  -- no termina: sum necesita la lista entera
+  ```
+
+  Con **evaluación ansiosa** (la de casi todos los lenguajes imperativos), los argumentos se
+  evalúan antes de entrar a la función: `take 10 (muchosDe 5)` primero armaría la lista completa, y
+  nunca terminaría. Con **evaluación diferida**, `take` pide elementos de a uno y `muchosDe` los
+  genera a medida que se los piden; cuando `take` tiene diez, deja de pedir. Es la metáfora del
+  ferretero del apunte: pedís 10 cm de cable y nadie desenrolla los 100 metros para cortar después.
+
+  Dos consecuencias:
+
+  - **Lo que no se usa, no se evalúa.** `fst (3, sum [1 ..])` da `3`: la suma infinita nunca se
+    calcula. Si una expresión puede dar un resultado, con evaluación diferida lo da; si se rompe, es
+    porque se necesitó algo que se rompía.
+  - **Es posible porque no hay efecto.** Si evaluar algo pudiera cambiar el mundo (imprimir,
+    modificar una variable), saltearse una evaluación o cambiar su orden cambiaría el resultado. En
+    funcional no hay un antes y un después: el paradigma es atemporal, y por eso el motor puede
+    elegir cuándo evaluar cada cosa.
+
+  ## Listas infinitas del Prelude: repeat, iterate, cycle y rangos
+
+  Las listas infinitas más comunes ya vienen en el Prelude:
+
+  ```haskell
+  repeat 'a'        -- "aaaa..."            repeat x = x : repeat x
+  iterate (* 2) 1   -- [1, 2, 4, 8, ...]    iterate f v = v : iterate f (f v)
+  cycle [1, 2]      -- [1, 2, 1, 2, ...]
+  [1 ..]            -- [1, 2, 3, ...]
+  [10, 20 ..]       -- [10, 20, 30, ...]
+  ```
+
+  `repeat` es la `muchosDe` del apunte. `iterate f v` empieza por `v` y en cada posición aplica `f`
+  una vez más: `v`, `f v`, `f (f v)`, …
+
+  `repeat` e `iterate` son recursivas **sin caso base**, y aun así son correctas. La clave está en
+  la forma: cada llamada entrega un elemento (`v : ...`) **antes** de la llamada recursiva. Quien
+  consume la lista recibe el primer elemento sin esperar al resto, y el resto se genera solo si
+  alguien lo pide. Al revés, una función que recién puede responder cuando llega al final (como
+  `longitud`, que suma desde el `[]` hacia atrás) no termina si la lista no tiene final.
+
+  ## ¿Termina? Depende de quién consume la lista
+
+  Una lista infinita no es un problema en sí misma: el problema es **pedirle algo que solo se sabe
+  mirándola entera**. Para decidir si una expresión termina, empezá por la función de más afuera
+  (en una composición, la de más a la izquierda) y preguntate cuánto de su argumento necesita.
+
+  | Cómo consume | Ejemplos | Con una lista infinita |
+  | --- | --- | --- |
+  | Mira solo el principio | `head`, `take n`, `!! n`, `null`, `== []` | Termina, si la lista llega a entregar lo que pide (un `filter` que no encuentra nada no entrega ni el primero). |
+  | Corta cuando encuentra algo | `elem x`, `any p`, `all p`, `head . filter p` | Termina si aparece el elemento que la hace cortar; si no aparece nunca, no termina. |
+  | Transforma de a uno | `map f`, `filter p`, `takeWhile p`, `zip`, `++`, recursivas que arman con `:` | Devuelve otra lista que entrega de a un elemento: termina o no según quién la consuma después. `takeWhile`, además, devuelve una lista finita si aparece un elemento que no cumple. |
+  | Necesita la lista entera | `length`, `sum`, `last`, `reverse`, `maximum`, `foldr (+) 0` | No termina. |
+
+  Los casos que más se preguntan:
+
+  - **`filter` no sabe que no va a encontrar más.** `take 3 (filter (< 4) [1 ..])` da `[1, 2, 3]`,
+    pero `length (filter (< 4) [1 ..])` no termina: después del 3, `filter` busca el cuarto para
+    siempre. Y si ningún elemento cumple, no entrega ni el primero. `length (takeWhile (< 4) [1 ..])`,
+    en cambio, da `3`: `takeWhile` corta en el primer elemento que no cumple, y la lista que
+    devuelve es finita.
+  - **`== []` y `null` solo preguntan si hay un primer elemento.** `[1 ..] == []` da `False` de
+    inmediato. Pero si la lista sale de un `filter` que no encuentra nada, ni siquiera hay primer
+    elemento: `null (filter (< 0) [1 ..])` no termina.
+  - **En `++`, el orden importa.** `elem 0 ([0] ++ [1 ..])` da `True`; `elem 0 ([1 ..] ++ [0])` no
+    termina, porque la primera lista nunca se acaba y la segunda nunca se alcanza. Con `zip`, alcanza
+    con que una sea finita: `zip "abc" [1 ..]` da `[('a',1),('b',2),('c',3)]`.
+  - **Ser recursiva no impide la evaluación diferida.** Una función recursiva que arma su resultado
+    con `:` entrega de a uno, igual que `filter`:
+
+    ```haskell
+    soloPares [] = []
+    soloPares (x:xs)
+      | even x    = x : soloPares xs
+      | otherwise = soloPares xs
+    ```
+
+    `take 3 (soloPares [1 ..])` da `[2, 4, 6]`.
+  - **Mostrar también es consumir.** En la consola, mostrar una lista infinita no termina, aunque
+    vaya imprimiendo: `filter (< 4) [1 ..]` muestra `[1,2,3` y se queda esperando el siguiente. Y si
+    lo que queda es una función, no hay nada que mostrar: *No instance for Show*, como en el tema de
+    tipos.
+  - **El tipo no dice si termina.** `[1 ..]` es una lista de números como `[1, 2, 3]`. El chequeo de
+    tipos ocurre antes de ejecutar y no sabe si una lista es infinita.
+
+  ## Errores comunes
+
+  - **Olvidar el caso base, o ponerlo debajo del caso general**: la recursividad nunca corta.
+  - **Llamarse con el mismo argumento** (`f (x:xs) = ... f (x:xs)`): no se acerca al caso base.
+  - **Repetir una variable en un patrón** para comparar: no compila; se compara con `==`.
+  - **Creer que una lista infinita siempre cuelga, o que `head` y `take` siempre salvan.**
+    `head (filter p xs)` necesita que aparezca alguno que cumpla `p`; `take 5 (filter p xs)`, que
+    aparezcan cinco.
+  - **Confundir `filter` con `takeWhile`.** Además de terminar distinto con listas infinitas, no
+    devuelven lo mismo con una finita: `filter even [2, 3, 4]` es `[2, 4]` y
+    `takeWhile even [2, 3, 4]` es `[2]`.
+  - **Razonar con evaluación ansiosa**: «`map` tiene que transformar toda la lista antes de que
+    `head` tome el primero». En Haskell, `head (map f xs)` aplica `f` una sola vez.
+  - **Decir que algo no termina «por ser recursivo»**: lo que importa es si la función entrega
+    resultados de a uno o necesita llegar al final.
+  - **Responder «Verdadero» o «Falso» sin distinguir escenarios**: casi siempre la respuesta es
+    «depende de cuál lista sea infinita y de qué función la consume».
+
+  ## Cómo lo pregunta el final
+
+  La evaluación diferida aparece en 8 de los 13 finales de 2023 a 2025, casi siempre como la última
+  pregunta de la parte funcional, con alguno de estos formatos:
+
+  - **¿Qué responde esta consulta?**, con una lista infinita en el dominio: 27/07/2024 A3 modela la
+    varicela como `repeat "picazón"` y pregunta qué medicamento encuentra para ella (es el Final de
+    este tema). La consigna agrega «en caso de errores o comportamientos inesperados, indicar
+    cuáles son y dónde ocurren»: hay que seguir la evaluación paso a paso y decir en qué función se
+    cuelga, si se cuelga.
+  - **V/F «no se obtiene ninguna respuesta»**: 03/08/2024 A2d afirma que, con una lista infinita de
+    destinos, no se obtiene ninguna respuesta «independientemente de cuáles sean los requisitos»,
+    sobre un `filter` con `any`; 21/12/2024 B3d repite la pregunta con alimentos. La trampa está en
+    el «independientemente»: alcanza un escenario en el que `filter` vaya entregando resultados.
+  - **¿Termina con listas infinitas?**, sobre una composición: 24/02/2024 C2, con
+    `head . map snd` (lo practica el Final del tema de tipos), y 27/02/2016 A2b, que pide el tipo y
+    si terminan `head . iterate (+1)`, `(length . iterate (+5)) 0` y
+    `map (iterate (+5)) [1, 2, 3, 4]` (la segunda es el Fácil de este tema). La A2a del mismo final
+    pregunta si `iterate f v = v : iterate f (f v)` es correcta sin caso base: lo es, por
+    evaluación diferida.
+  - **Implementar con una lista infinita**: 19/07/2025 B3 pide, de una lista infinita de agregados
+    para un café, los cinco primeros que lo dejan con más de 100 calorías (está en el Parcial de
+    este tema). 27/09/2023 B3 lo preguntaba sin código: si se puede conocer el café después de
+    **todos** los agregados de una lista infinita, y si se puede ver cómo queda con cada uno de los
+    primeros.
+  - **Recursividad contra orden superior**: 09/12/2017 B4 da una solución con `map` y `filter` y
+    otra recursiva, y afirma que `head (puedenCompletarse 150000 listaLoca)`, con una lista infinita
+    de carreras, termina con la primera y nunca con la segunda, «al ser recursiva». Es falso: la
+    recursiva arma su resultado con `:` y entrega de a uno, como `filter`.
+  - **Mostrar implementaciones que terminen y que no**: 16/12/2017 A3 pide dos versiones de una
+    `recursividad` que le agrega infinitos conceptos a un alumno, una con la que
+    `(elem "nothing" . conceptos . recursividad) jonSnow` termine y otra con la que no. La
+    diferencia está en el orden del `++`.
+
+  Al responder, nombrá la evaluación diferida, decí qué función pide cuánto de la lista y separá los
+  escenarios («si la lista de … es infinita, …; si en cambio …»). Un «no termina» sin decir dónde, o
+  un «termina por lazy» sin decir quién corta, no alcanza.
+exercises:
+  - name: "¿Termina (length . iterate (+5)) 0?"
+    level: facil
+    source: "Final 27/02/2016 · A2b"
+    description: |
+      *(Final 27/02/2016 · Parte A, punto 2b)*
+
+      El final daba esta definición, que es la de `iterate` del Prelude:
+
+      ```haskell
+      iterate f v = v : iterate f (f v)
+      ```
+
+      y pedía, entre otras, el tipo de la siguiente expresión y si al evaluarla termina o no:
+
+      ```haskell
+      (length . iterate (+5)) 0
+      ```
+
+      ¿Qué pasa al evaluarla?
+    choices:
+      - option: "Da 0: length se aplica al 0 que se pasa como argumento."
+        why: |
+          Lee la composición como si el 0 fuera para `length`. Por definición de composición,
+          `(length . iterate (+5)) 0` es `length (iterate (+5) 0)`: el 0 le llega a la función de
+          más a la derecha, `iterate (+5)`, como valor inicial. Además, `length 0` ni siquiera
+          tiparía: un número no es una lista.
+      - option: "Da 1: con evaluación diferida, iterate solo genera el primer elemento, el 0."
+        why: |
+          Mezcla dos ideas. Es cierto que `iterate` genera los elementos de a uno, pero genera
+          todos los que le pidan. `length` no se conforma con el primero: pide el siguiente hasta
+          encontrar el final de la lista, y `iterate` siempre tiene uno más para dar.
+      - "No termina: iterate (+5) 0 genera 0, 5, 10, 15… sin fin, y length necesita llegar al final de la lista para contar."
+      - option: "Termina: por evaluación diferida, Haskell solo calcula lo que necesita."
+        why: |
+          La evaluación diferida evita calcular lo que **no se usa**, pero `length` usa la lista
+          entera: para saber cuántos elementos hay tiene que llegar hasta el `[]` del final. Como
+          `iterate` nunca llega a `[]`, `length` sigue contando para siempre. Compará con
+          `(head . iterate (+5)) 0`, que sí termina: `head` necesita un solo elemento.
+      - option: "No compila: iterate es recursiva y no tiene caso base."
+        why: |
+          El compilador no chequea que una recursividad termine, así que la falta de caso base no
+          es un error de compilación. Y acá ni siquiera es un problema: es lo que preguntaba la A2a
+          del mismo final. `iterate` entrega `v` antes de la llamada recursiva, y quien consume la
+          lista recibe cada elemento sin esperar al resto: `take 3 (iterate (+5) 0)` da
+          `[0, 5, 10]`. La expresión tipa (es un `Int`); lo que no termina es contar una lista que
+          no tiene final.
+    answer: "No termina: iterate (+5) 0 genera 0, 5, 10, 15… sin fin, y length necesita llegar al final de la lista para contar."
+    explanation: |
+      `(length . iterate (+5)) 0` es `length (iterate (+5) 0)`. `iterate (+5) 0` es la lista
+      infinita `[0, 5, 10, ...]`: tipa sin problemas y se puede usar mientras se le pida una parte
+      (`take 3` da `[0, 5, 10]`). Pero `length` necesita llegar al final para contar, y esa lista no
+      tiene final. El tipo de la expresión es `Int`, y no termina.
+
+      Las otras dos del mismo punto: `head . iterate (+1)` es una función (aplicada a un número,
+      termina y lo devuelve: `(head . iterate (+1)) 7` da `7`), y
+      `map (iterate (+5)) [1, 2, 3, 4]` es una lista de cuatro listas infinitas. Esa se puede usar
+      con `take`, pero mostrarla entera no termina: la consola imprime `[[1,6,11,16,...` y nunca
+      llega a la segunda.
+  - name: "Café infinito: iterate, takeWhile y recursividad"
+    level: parcial
+    source: "Final 19/07/2025 · B3"
+    description: |
+      *(Final 19/07/2025 · Parte B, punto 3, ampliado: los puntos 1, 2 y 4 son nuevos.)*
+
+      En una cafetería, cada café tiene tipo, tamaño, calorías y precio, y un **agregado** es una
+      función que transforma un café (`type Agregado = Cafe -> Cafe`). El código ya cargado define
+      el `data` del final (con `Int` en lugar de `Number`, y con `Eq` para que las pruebas puedan
+      comparar cafés), las funciones `aumentarPrecio` y `modificarCalorias` del final, tres
+      agregados y dos cafés de ejemplo.
+
+      Definí:
+
+      1. `recargas agregado cafe`: la lista **infinita** de cómo queda el café con el agregado
+         aplicado 0, 1, 2, 3… veces. El primer elemento es el café sin tocar.
+      2. `vecesHastaSuperar limite agregado cafe`: cuántas veces hay que aplicarle el agregado al
+         café para que tenga **más** de `limite` calorías. Usá `recargas`, y suponé que el agregado,
+         repetido, termina superando el límite.
+      3. `primerosCincoQueSuperan100 cafe agregados`: de una lista de agregados, posiblemente
+         infinita, los **cinco primeros** que, aplicados al café (cada uno por separado), lo dejan
+         con más de 100 calorías. Es la consigna del final; suponé que hay al menos cinco.
+      4. `aplicarLosPrimeros cantidad agregados cafe`: el café después de aplicarle, **en orden**,
+         los primeros `cantidad` agregados de la lista (el primero de la lista se aplica primero).
+         Si la lista tiene menos, se aplican todos. Escribila **con recursividad**: caso base y caso
+         recursivo.
+
+      Las pruebas usan listas infinitas (`repeat`, `cycle`, `[1 ..]`) y agregados nuevos escritos
+      en la misma prueba. Como `primerosCincoQueSuperan100` devuelve funciones, que no se pueden
+      comparar ni mostrar, las pruebas aplican cada agregado al café y comparan lo que da. Si alguna
+      función no termina, el evaluador corta a los pocos segundos («Limite de tiempo de ejecución de
+      4s excedido») sin informar ninguna prueba.
+    extra: |
+      data Cafe = Cafe {
+        tipo :: String,
+        tamanio :: String,
+        calorias :: Int,
+        precio :: Int
+      } deriving (Show, Eq)
+
+      type Agregado = Cafe -> Cafe
+
+      aumentarPrecio monto cafe = cafe { precio = precio cafe + monto }
+
+      modificarCalorias modificacion cafe = cafe { calorias = (modificacion . calorias) cafe }
+
+      conLeche :: Agregado
+      conLeche = modificarCalorias (+ 40) . aumentarPrecio 100
+
+      conCrema :: Agregado
+      conCrema = modificarCalorias (+ 90) . aumentarPrecio 250
+
+      conChocolate :: Agregado
+      conChocolate = modificarCalorias (* 2) . aumentarPrecio 300
+
+      espresso = Cafe "espresso" "chico" 30 900
+      lagrima = Cafe "lágrima" "mediano" 120 1500
+    initial: |
+      recargas :: Agregado -> Cafe -> [Cafe]
+      recargas agregado cafe = undefined
+
+      vecesHastaSuperar :: Int -> Agregado -> Cafe -> Int
+      vecesHastaSuperar limite agregado cafe = undefined
+
+      primerosCincoQueSuperan100 :: Cafe -> [Agregado] -> [Agregado]
+      primerosCincoQueSuperan100 cafe agregados = undefined
+
+      aplicarLosPrimeros :: Int -> [Agregado] -> Cafe -> Cafe
+      aplicarLosPrimeros cantidad agregados cafe = undefined
+    test: |
+      describe "recargas" $ do
+        it "empieza por el café sin tocar" $
+          head (recargas conChocolate lagrima) `shouldBe` lagrima
+        it "cada recarga aplica el agregado una vez más" $
+          map calorias (take 4 (recargas conLeche espresso)) `shouldBe` [30, 70, 110, 150]
+        it "también cambia el precio" $
+          map precio (take 3 (recargas conLeche espresso)) `shouldBe` [900, 1000, 1100]
+        it "con un agregado nuevo, definido en la prueba" $
+          map precio (take 3 (recargas (aumentarPrecio 50) lagrima)) `shouldBe` [1500, 1550, 1600]
+      describe "vecesHastaSuperar" $ do
+        it "el espresso con leche supera las 100 calorías a la segunda" $
+          vecesHastaSuperar 100 conLeche espresso `shouldBe` 2
+        it "llegar justo al límite no es superarlo" $
+          vecesHastaSuperar 110 conLeche espresso `shouldBe` 3
+        it "si ya lo supera, no hace falta ninguna" $
+          vecesHastaSuperar 100 conLeche lagrima `shouldBe` 0
+        it "duplicando, el espresso pasa las 1000 calorías a la sexta" $
+          vecesHastaSuperar 1000 conChocolate espresso `shouldBe` 6
+        it "con un agregado nuevo, definido en la prueba" $
+          vecesHastaSuperar 200 (modificarCalorias (+ 25)) lagrima `shouldBe` 4
+      describe "primerosCincoQueSuperan100" $ do
+        it "a la lágrima, cualquier agregado la deja en más de 100" $
+          map (calorias . ($ lagrima)) (primerosCincoQueSuperan100 lagrima (cycle [conLeche, conCrema, conChocolate]))
+            `shouldBe` [160, 210, 240, 160, 210]
+        it "al espresso solo le sirve la crema: saltea los que no sirven" $
+          map (calorias . ($ espresso)) (primerosCincoQueSuperan100 espresso (cycle [conLeche, conChocolate, conCrema]))
+            `shouldBe` [120, 120, 120, 120, 120]
+        it "devuelve los agregados, que se pueden seguir aplicando" $
+          map (precio . ($ espresso)) (primerosCincoQueSuperan100 espresso (cycle [conLeche, conCrema]))
+            `shouldBe` [1150, 1150, 1150, 1150, 1150]
+        it "con infinitos agregados nuevos: el n-ésimo suma n calorías" $
+          map (calorias . ($ espresso)) (primerosCincoQueSuperan100 espresso (map (\n -> modificarCalorias (+ n)) [1 ..]))
+            `shouldBe` [101, 102, 103, 104, 105]
+        it "siempre devuelve cinco" $
+          length (primerosCincoQueSuperan100 lagrima (repeat conLeche)) `shouldBe` 5
+      describe "aplicarLosPrimeros" $ do
+        it "aplica los primeros en orden: primero el chocolate, después la leche" $
+          calorias (aplicarLosPrimeros 2 (cycle [conChocolate, conLeche]) espresso) `shouldBe` 100
+        it "tres veces leche, de una lista infinita" $
+          aplicarLosPrimeros 3 (repeat conLeche) espresso `shouldBe` Cafe "espresso" "chico" 150 1200
+        it "con cero agregados, el café queda igual" $
+          aplicarLosPrimeros 0 (repeat conCrema) lagrima `shouldBe` lagrima
+        it "si hay menos agregados que la cantidad, aplica los que hay" $
+          aplicarLosPrimeros 5 [conLeche, conCrema] espresso `shouldBe` Cafe "espresso" "chico" 160 1250
+        it "con agregados nuevos, definidos en la prueba" $
+          calorias (aplicarLosPrimeros 3 (map (\n -> modificarCalorias (* n)) [2 ..]) espresso) `shouldBe` 720
+    solution: |
+      recargas :: Agregado -> Cafe -> [Cafe]
+      recargas agregado cafe = iterate agregado cafe
+
+      vecesHastaSuperar :: Int -> Agregado -> Cafe -> Int
+      vecesHastaSuperar limite agregado =
+        length . takeWhile ((<= limite) . calorias) . recargas agregado
+
+      primerosCincoQueSuperan100 :: Cafe -> [Agregado] -> [Agregado]
+      primerosCincoQueSuperan100 cafe = take 5 . filter (dejaConMasDe 100 cafe)
+
+      dejaConMasDe :: Int -> Cafe -> Agregado -> Bool
+      dejaConMasDe limite cafe agregado = (calorias . agregado) cafe > limite
+
+      aplicarLosPrimeros :: Int -> [Agregado] -> Cafe -> Cafe
+      aplicarLosPrimeros 0 _ cafe = cafe
+      aplicarLosPrimeros _ [] cafe = cafe
+      aplicarLosPrimeros cantidad (agregado : resto) cafe =
+        aplicarLosPrimeros (cantidad - 1) resto (agregado cafe)
+    explanation: |
+      **`recargas` es `iterate`.** `iterate agregado cafe` arma
+      `[cafe, agregado cafe, agregado (agregado cafe), ...]`. También sale con recursividad sin caso
+      base, como la del Prelude:
+
+      ```haskell
+      recargas agregado cafe = cafe : recargas agregado (agregado cafe)
+      ```
+
+      Es correcta porque entrega el café **antes** de la llamada recursiva. Un error común es
+      empezar por `agregado cafe`: se pierde la recarga cero y todo queda corrido en uno.
+
+      **`vecesHastaSuperar`: `takeWhile`, no `filter`.** `takeWhile ((<= limite) . calorias)` se
+      queda con las recargas que todavía no superan el límite y corta en la primera que lo supera;
+      cuántas son es cuántas veces hubo que aplicar el agregado. Con `filter` en su lugar, `length`
+      no termina: después de la última recarga que no supera el límite, `filter` busca otra para
+      siempre. Ojo con el borde: llegar justo al límite no es superarlo (por eso `<=`). Y si el café
+      arranca por debajo del límite y el agregado no sube las calorías, como `aumentarPrecio 50`, no
+      termina ni con `takeWhile`: nunca aparece una recarga donde cortar (si ya arranca por encima,
+      da `0` enseguida). Por eso el enunciado pide suponerlo. La versión recursiva:
+
+      ```haskell
+      vecesHastaSuperar limite agregado cafe
+        | calorias cafe > limite = 0
+        | otherwise = 1 + vecesHastaSuperar limite agregado (agregado cafe)
+      ```
+
+      **`primerosCincoQueSuperan100`: primero `filter`, después `take`.** Es lo que el final pide
+      justificar: `filter` entrega de a uno los agregados que sirven, y `take` deja de pedir cuando
+      tiene cinco. Por evaluación diferida, el resto de la lista infinita nunca se mira. Al revés,
+      `filter ... . take 5` termina pero responde otra cosa: filtra solo entre los cinco primeros de
+      la lista. Con `takeWhile`, corta en el primer agregado que no sirve. Y la respuesta completa
+      dice cuándo **no** termina: si en una lista infinita sirven solo tres, `take` recibe esos tres
+      y se queda esperando el cuarto, que `filter` busca para siempre. Pedir los tres primeros de
+      ese resultado termina; pedir su `length`, no.
+
+      **`aplicarLosPrimeros`: dos casos base**, como `take` en el apunte: no quedan agregados por
+      aplicar (`0`) o se terminó la lista (`[]`). Sin el segundo, `aplicarLosPrimeros 5` sobre una
+      lista de dos falla con un patrón no contemplado. El caso recursivo aplica el primero y sigue
+      con el resto sobre el café ya modificado. El orden importa: duplicar y después sumar no da lo
+      mismo que sumar y después duplicar. Si escribís
+      `agregado (aplicarLosPrimeros (cantidad - 1) resto cafe)`, el primero de la lista se aplica
+      último.
+
+      Sin recursividad explícita: `foldl (flip ($)) cafe (take cantidad agregados)`. Con
+      `foldr ($) cafe`, el orden queda invertido. Y sin el `take`, aplicar con un `fold` estos
+      agregados sobre una lista infinita no termina. `foldl` tiene que llegar al final de la lista
+      antes de devolver algo, sea cual sea la función. Con `foldr` depende de la función
+      (`foldr (&&) False (repeat False)` da `False`, porque `&&` no mira el resto si el primero es
+      `False`), pero cada agregado de acá necesita el café que recibe para cambiarle el precio o
+      las calorías, y ese café sale de aplicar el resto de la lista, que no se acaba. Es la pregunta
+      del 27/09/2023 B3, cómo queda el café después de **todos** los agregados de una lista
+      infinita: no se puede saber.
+  - name: "Lazy: el mejor medicamento para la varicela"
+    level: final
+    source: "Final 27/07/2024 · A3"
+    legacy: [4202]
+    description: |
+      *(Final 27/07/2024 · Parte A, punto 3)*
+
+      Se cuenta con la siguiente información:
+
+      ```haskell
+      -- Para cada medicamento:
+      amoxicilina = cura "infección"
+      bicarbonato = cura "picazón"
+      ibuprofeno = cura "dolor" . cura "hinchazón"
+      todosLosMedicamentos = [amoxicilina, bicarbonato, ibuprofeno]
+
+      cura sintoma = filter (/= sintoma)
+
+      -- Para cada enfermedad / conjunto de síntomas:
+      malMovimiento = ["dolor"]
+      varicela = repeat "picazón"     -- repeat x = x : repeat x
+
+      -- Asumimos que existe al menos un medicamento capaz de curar cada enfermedad:
+      mejorMedicamentoPara sintomas = find (curaTodosLos sintomas) todosLosMedicamentos
+      curaTodosLos sintomas medicamento = medicamento sintomas == []
+
+      find condicion = head . filter condicion   -- nota al pie del enunciado
+      ```
+
+      (El `find` es el de la nota al pie: devuelve el elemento, no un `Maybe`.)
+
+      El final preguntaba: **¿qué responde esta consulta?** Justificar conceptualmente y, en caso de
+      errores o comportamientos inesperados, indicar cuáles son y dónde ocurren.
+
+      ```
+      > mejorMedicamentoPara varicela
+      ```
+
+      Y después: **si se reemplaza `todosLosMedicamentos` por lo de abajo, ¿qué respondería la
+      consulta anterior?**
+
+      ```haskell
+      sugestion sintomas = []
+      todosLosMedicamentos = [sugestion, amoxicilina, bicarbonato, ibuprofeno]
+      ```
+
+      Suponé la consola con el Prelude estándar, sin `import Text.Show.Functions`. Marcá **todas**
+      las afirmaciones correctas.
+    choices:
+      - option: "Tal como está escrita, la consulta da un error antes de evaluar nada: find devuelve un medicamento, que es una función, y la consola no sabe mostrar funciones (No instance for Show)."
+        why: |
+          Hay que marcarla. `mejorMedicamentoPara varicela` devuelve uno de los elementos de
+          `todosLosMedicamentos`, y todos son funciones `[String] -> [String]`. Para mostrar el
+          resultado, la consola necesita que ese tipo sea instancia de `Show`, y las funciones no lo
+          son. El chequeo de tipos ocurre antes de ejecutar, así que la consulta se rechaza sin
+          llegar a evaluar `find`: *No instance for (Show ([[Char]] -> [[Char]]))*. Es el error que
+          la consigna pide señalar.
+      - option: "Si se usa el medicamento que devuelve (por ejemplo, mejorMedicamentoPara varicela malMovimiento), la evaluación no termina: find descarta la amoxicilina enseguida y se cuelga en el bicarbonato."
+        why: |
+          Hay que marcarla. `find` es `head . filter`: prueba los medicamentos en orden hasta
+          encontrar uno que cumpla. Con la amoxicilina, `filter (/= "infección")` sobre infinitos
+          `"picazón"` deja pasar el primero, y a `== []` le alcanza con ver que hay un primer
+          elemento: da `False` enseguida. Con el bicarbonato, `filter (/= "picazón")` descarta todos
+          los elementos de la lista, para siempre: nunca entrega uno ni llega al final, así que
+          `== []` nunca puede responder. El ibuprofeno ni se llega a probar.
+      - option: "Si se usa el resultado, no termina por culpa de la amoxicilina: filter tiene que recorrer toda la lista infinita antes de que la comparación con [] pueda responder."
+        why: |
+          Es lo que dice la resolución que circula de este final, y valdría con evaluación ansiosa,
+          donde `filter` arma la lista entera antes de pasársela a `==`. Con evaluación diferida,
+          `filter` entrega los elementos de a uno, y `== []` solo necesita saber si hay un primero.
+          `amoxicilina varicela` empieza con `"picazón"`, que no es la infección: la comparación da
+          `False` de inmediato y `find` pasa al siguiente. El que se cuelga es el bicarbonato.
+      - option: "Devuelve el bicarbonato, que es el medicamento que cura la picazón."
+        why: |
+          Pensado desde el dominio es la respuesta obvia, pero `find` no sabe qué medicamento
+          «corresponde»: tiene que comprobar que `bicarbonato varicela == []`. Para eso,
+          `filter (/= "picazón")` tendría que llegar al final de una lista infinita en la que descarta
+          todo, y nunca llega. Además, aunque `find` lo devolviera, la consola no sabría mostrar una
+          función.
+      - option: "Da un error de tipos porque no se puede comparar una lista infinita con []."
+        why: |
+          Mezcla un problema de ejecución con uno de tipos. `repeat "picazón"` es una `[String]`
+          como cualquier otra (el tipo no dice si una lista es infinita), y `[String]` es instancia
+          de `Eq`, así que `medicamento sintomas == []` tipa. El error de tipos que sí hay está en
+          otro lado: en mostrar el resultado, que es una función.
+      - option: "Con sugestion al principio, si se usa el resultado, termina: find devuelve sugestion sin evaluar amoxicilina, bicarbonato ni ibuprofeno. La consulta tal como está escrita sigue sin poder mostrarse."
+        why: |
+          Hay que marcarla. `curaTodosLos varicela sugestion` es `sugestion varicela == []`, o sea
+          `[] == []`: `True`. Como `filter` entrega de a uno y `head` solo pide el primero, `find`
+          devuelve `sugestion` sin probar los otros tres: el bicarbonato, que antes colgaba todo,
+          nunca se evalúa. `mejorMedicamentoPara varicela malMovimiento` da `[]`. Pero el resultado
+          de la consulta sigue siendo un medicamento, una función, y escrita tal cual da el mismo
+          error de `Show`.
+      - option: "Con sugestion al principio, la consulta muestra [], porque sugestion devuelve la lista vacía."
+        why: |
+          Confunde el medicamento con lo que devuelve al aplicarlo. `find` devuelve un **elemento**
+          de `todosLosMedicamentos`, es decir, la función `sugestion`, no el resultado de
+          aplicársela a los síntomas. El `[]` aparece adentro de `curaTodosLos`, al comprobar la
+          condición. Para ver un `[]` habría que aplicar el resultado:
+          `mejorMedicamentoPara varicela malMovimiento`.
+      - option: "Con sugestion al principio tampoco termina: el bicarbonato sigue en la lista y find tiene que revisar todos los medicamentos."
+        why: |
+          Eso pasaría si `filter` tuviera que terminar de recorrer la lista antes de que `head` tome
+          el primero, como con evaluación ansiosa. Con evaluación diferida, `head . filter` corta en
+          el primer medicamento que cumple: `sugestion` está primero y cumple, así que el
+          bicarbonato nunca se prueba. Que esté en la lista no molesta; lo que cuelga es evaluarlo.
+    answers:
+      - "Tal como está escrita, la consulta da un error antes de evaluar nada: find devuelve un medicamento, que es una función, y la consola no sabe mostrar funciones (No instance for Show)."
+      - "Si se usa el medicamento que devuelve (por ejemplo, mejorMedicamentoPara varicela malMovimiento), la evaluación no termina: find descarta la amoxicilina enseguida y se cuelga en el bicarbonato."
+      - "Con sugestion al principio, si se usa el resultado, termina: find devuelve sugestion sin evaluar amoxicilina, bicarbonato ni ibuprofeno. La consulta tal como está escrita sigue sin poder mostrarse."
+    explanation: |
+      **La primera consulta** tiene las dos cosas que la consigna pide señalar:
+
+      - **El error: no se puede mostrar.** `find` devuelve un elemento de `todosLosMedicamentos`, y
+        los medicamentos son funciones `[String] -> [String]`. La consola rechaza la consulta con
+        *No instance for Show* antes de evaluar nada.
+      - **El comportamiento inesperado: no termina.** Si se usa ese medicamento (por ejemplo,
+        aplicándolo a `malMovimiento`), hay que evaluar
+        `find (curaTodosLos varicela) todosLosMedicamentos`, que prueba en orden:
+        1. Amoxicilina: `filter (/= "infección") varicela` entrega `"picazón"` enseguida; `== []` ve
+           que hay un primer elemento y da `False`.
+        2. Bicarbonato: `filter (/= "picazón") varicela` descarta todo y nunca entrega nada ni llega
+           al final; `== []` nunca responde. Se cuelga acá.
+        3. Ibuprofeno: nunca se prueba.
+
+      **La segunda consulta.** `sugestion` cumple la condición (`[] == []`) y está primera: por
+      evaluación diferida, `head . filter` la devuelve sin mirar el resto, y el bicarbonato ya no
+      molesta. Usar el resultado termina (`mejorMedicamentoPara varicela malMovimiento` da `[]`);
+      la consulta tal cual sigue con el error de `Show`.
+
+      La resolución que circula de este final culpa a la amoxicilina y no menciona que el resultado
+      es una función. Por eso el enunciado fija la consola sin `import Text.Show.Functions`: con ese
+      import (como en los TP), no hay error de `Show`, y la consola muestra `<function>` al instante,
+      sin colgarse, porque ese `show` ni siquiera mira la función y `find` nunca se evalúa. Lo que no
+      termina, en los dos casos, es **usar** el medicamento.

@@ -1,0 +1,599 @@
+id: 63
+chapter: 2
+paradigm: logico
+name: "Orden superior: not, forall, findall, generadores y máximos/agregados por grupo"
+description: |
+  Los predicados que reciben consultas: `not/1` (no existe), `forall/2` (para todo) y `findall/3`
+  (juntar soluciones). Qué variables se ligan antes de cada uno y cuáles quedan libres, la vacuidad,
+  y cómo calcular máximos y agregados por grupo (totales y promedios) sin tropezar con el grupo vacío.
+modules: "Módulo 4"
+frequency: "13/13 finales"
+frequency_note: "forall, not o findall aparecen en los 13 finales de 2023 a 2025, casi siempre junto con generadores e inversibilidad. El máximo y el promedio por grupo los pide 06/12/2025."
+theory: |
+  ## La idea: predicados que reciben consultas
+
+  Hasta acá, cada predicado relacionaba individuos: `entrega(ana, pizza, 20)`. Los predicados de
+  **orden superior** reciben consultas como argumento: `not/1` recibe una, `forall/2` recibe dos y
+  `findall/3` recibe una plantilla, una consulta y una lista. Con ellos se dicen cosas que una
+  conjunción de hechos no puede decir: «ninguno», «todos» y «cuántos».
+
+  | Predicado | Qué dice | Qué liga hacia afuera |
+  | --- | --- | --- |
+  | `not(P)` | P no tiene ninguna solución | nada |
+  | `forall(P, Q)` | toda solución de P cumple Q | nada |
+  | `findall(T, P, L)` | L es la lista con una T por cada solución de P | solo L |
+
+  La columna de la derecha es la mitad del tema: lo de adentro se prueba y se descarta, así que una
+  variable que tenía que salir de ahí hay que generarla **antes**. La otra mitad es qué variables
+  llegan ligadas a cada uno, porque eso cambia **qué pregunta** se hace.
+
+  Los ejemplos usan una app de repartos:
+
+  ```prolog
+  repartidor(ana).
+  repartidor(beto).
+  repartidor(caro).
+  repartidor(dani).
+
+  % entrega(Repartidor, Pedido, Minutos)
+  entrega(ana, pizza, 20).
+  entrega(ana, sushi, 35).
+  entrega(beto, pizza, 25).
+  entrega(caro, empanadas, 15).
+  entrega(caro, helado, 15).
+
+  % local(Pedido, Barrio)
+  local(pizza, almagro).
+  local(sushi, palermo).
+  local(empanadas, almagro).
+  local(helado, almagro).
+  ```
+
+  ## `not/1`: no existe ninguno
+
+  `not` es verdadero cuando su consulta no tiene ninguna solución: dice «no existe ninguno». Por
+  universo cerrado, lo que no está en la base es falso, así que `not` responde por lo que la base
+  no dice.
+
+  ```prolog
+  sinEntregas(Repartidor) :- repartidor(Repartidor), not(entrega(Repartidor, _, _)).
+  % ?- sinEntregas(Quien).   Quien = dani.
+  ```
+
+  `Repartidor` llega ligado por el generador, y el `_` de adentro queda libre a propósito: es
+  parte de la pregunta («ninguna entrega, de ningún pedido»). Qué pasa sin el generador se ve en
+  *Inversibilidad a fondo*. Como `not` tiene aridad 1, para negar una conjunción van dobles
+  paréntesis, `not((p(X), q(X)))`; sin ellos es una llamada a `not/2`, que no existe, y da error.
+
+  ## `forall/2`: todos los que cumplen esto, cumplen aquello
+
+  `forall(Antecedente, Consecuente)` es la implicación universal ∀x p(x) ⇒ q(x): para cada solución
+  del antecedente, el consecuente tiene que cumplirse.
+
+  ```prolog
+  % Puntual: todas sus entregas tardaron 25 minutos o menos.
+  puntual(Repartidor) :-
+      repartidor(Repartidor),
+      forall(entrega(Repartidor, _, Minutos), Minutos =< 25).
+  % ?- puntual(Quien).   Quien = beto ; Quien = caro ; Quien = dani.
+  ```
+
+  ### Tres papeles para las variables
+
+  Antes de escribir un `forall`, decidí qué papel cumple cada variable:
+
+  1. **De quién hablamos** (`Repartidor`): se liga **antes**, con un generador. Si llega libre, el
+     `forall` revisa las entregas de todos los repartidores a la vez, y la respuesta, `true` o
+     `false`, nunca dice quién.
+  2. **Lo que se recorre** (las entregas, `Minutos`): aparece en el antecedente y queda **libre a
+     propósito**. Si la ligás antes, el `forall` revisa un solo caso y se vuelve un existencial:
+     con `entrega(Repartidor, _, Minutos)` antes del `forall`, ana sería puntual por la pizza de
+     20 minutos, aunque el sushi tardó 35.
+  3. **Lo que tiene que ser igual para todos**: si aparece en el consecuente y llega libre, **se
+     liga de nuevo en cada prueba**. Cada caso elige su propio valor, y el «todos con el mismo» se
+     convierte en «cada uno con alguno».
+
+  El tercero es el más traicionero. «Un repartidor es de barrio si todas sus entregas salieron de
+  locales del mismo barrio»:
+
+  ```prolog
+  deBarrio(Repartidor) :-
+      entrega(Repartidor, _, _),
+      forall(entrega(Repartidor, Pedido, _), local(Pedido, Barrio)).
+  % ?- deBarrio(ana).   true   (¡la pizza es de almagro y el sushi, de palermo!)
+  ```
+
+  `Barrio` no está ligado al entrar al `forall`: para la pizza vale almagro y para el sushi,
+  palermo. La regla solo pide que cada pedido tenga *algún* local. Con un barrio fijo, el problema
+  no aparece, porque una constante es la misma en cada prueba:
+
+  ```prolog
+  deAlmagro(Repartidor) :-
+      entrega(Repartidor, _, _),
+      forall(entrega(Repartidor, Pedido, _), local(Pedido, almagro)).
+  % ?- deAlmagro(Quien).   Quien = beto ; Quien = caro ; Quien = caro.
+  ```
+
+  (caro sale dos veces, una por cada entrega que encuentra el generador: son respuestas repetidas,
+  no incorrectas.) Pero «del mismo barrio» no dice cuál: el barrio es una incógnita, y para ser el
+  mismo en todas las pruebas tiene que llegar **ligado** al `forall`. ¿De dónde lo sacarías?
+  Pensalo antes de seguir: es la decisión que pide cada «el mismo», y la practicás en el Final.
+
+  ### Vacuidad
+
+  Si el antecedente no tiene soluciones, el `forall` es verdadero: p ⇒ q equivale a ¬p ∨ q, y con p
+  falso alcanza. Por eso dani, que no entregó nada, es `puntual`: no tiene ninguna entrega que
+  contradiga la regla. Si eso es lo que pide el enunciado, lo decide el generador (se ve en
+  *Inversibilidad a fondo*).
+
+  ### Del forall al not
+
+  «Todos cumplen q» es lo mismo que «no existe uno que no cumpla q»: ∀x p(x) ⇒ q(x) equivale a
+  ∄x p(x) ∧ ¬q(x).
+
+  ```prolog
+  forall(entrega(Repartidor, _, Minutos), Minutos =< 25)
+  not((entrega(Repartidor, _, Minutos), not(Minutos =< 25)))   % dice lo mismo
+  ```
+
+  Las variables se comportan igual en las dos formas: lo que tenía que llegar ligado al `forall`
+  tiene que llegar ligado al `not`. La versión con `forall` es más expresiva (un `not` adentro de
+  otro se lee peor), pero el final a veces pide la otra.
+
+  ## `findall/3`: juntar las soluciones
+
+  `findall(Plantilla, Consulta, Lista)` liga `Lista` con una plantilla por cada solución de la
+  consulta, en orden y con repetidos. La plantilla puede ser un functor:
+  `findall(Pedido-Minutos, entrega(ana, Pedido, Minutos), L)` da `[pizza-20, sushi-35]`. Con la
+  lista se cuenta (`length/2`), se suma (`sum_list/2`, o `sumlist/2`) o se busca el mayor
+  (`max_member/2`).
+
+  ```prolog
+  cantidadDeEntregas(Repartidor, Cantidad) :-
+      repartidor(Repartidor),
+      findall(Pedido, entrega(Repartidor, Pedido, _), Pedidos),
+      length(Pedidos, Cantidad).
+  % ?- cantidadDeEntregas(Quien, N).   ana 2, beto 1, caro 2, dani 0
+  ```
+
+  De lo que pasa adentro, solo sale la lista: ni `Pedido` ni nada de la consulta queda ligado
+  después del `findall`. Por eso el grupo (`Repartidor`) se liga afuera, antes; sin generador, o
+  con otro, la respuesta cambia (se ve en *Inversibilidad a fondo*).
+
+  `findall` es para cuando hace falta la lista: contar, sumar, promediar. Para preguntar si hay o
+  no hay, no: «ninguno» es un `not`, «alguno» es la consulta misma y «todos» es un `forall`.
+
+  ## Máximos sin listas
+
+  El mayor es aquel al que nadie supera. No hace falta juntar nada: se genera un candidato y se
+  pregunta si todos los demás quedan por debajo.
+
+  ```prolog
+  entregaMasLenta(Pedido) :-
+      entrega(_, Pedido, Minutos),
+      forall(entrega(_, _, Otros), Minutos >= Otros).
+  % ?- entregaMasLenta(P).   P = sushi.
+
+  % Lo mismo con not: no hay ninguna entrega que tarde más.
+  entregaMasLenta(Pedido) :-
+      entrega(_, Pedido, Minutos),
+      not((entrega(_, _, Otros), Otros > Minutos)).
+  ```
+
+  - El candidato se genera **antes** del `forall`, y `Otros` queda libre para que el `forall`
+    recorra todas las entregas, incluida la del candidato.
+  - Por eso va `>=` y no `>`: con `>`, el candidato tendría que superarse a sí mismo y nadie sería
+    el máximo. Con `>=`, si dos empatan en el máximo, salen los dos.
+  - Con `findall` + `max_member/2` también sale, pero es más largo y menos declarativo.
+
+  ### El máximo de cada grupo
+
+  Si lo que se pide es el mayor **dentro de cada grupo**, el grupo tiene que aparecer en el
+  candidato y también en el antecedente del `forall`:
+
+  ```prolog
+  % La entrega más lenta de cada repartidor.
+  suEntregaMasLenta(Repartidor, Pedido) :-
+      entrega(Repartidor, Pedido, Minutos),
+      forall(entrega(Repartidor, _, Otros), Minutos >= Otros).
+  % ?- suEntregaMasLenta(Quien, P).   ana sushi ; beto pizza ; caro empanadas ; caro helado
+  ```
+
+  El generador del candidato liga `Repartidor`, así que el `forall` compara solo contra las
+  entregas de ese repartidor. Con `entrega(_, _, Otros)` en el antecedente, volvería a ser el
+  máximo general y solo respondería ana con el sushi. caro tiene dos respuestas porque sus dos
+  entregas empatan en 15 minutos, y dani ninguna: sin entregas, no hay candidato.
+
+  ## Agregados por grupo
+
+  Algunos finales trabajan con un número por grupo: la cantidad de artesanías de cada artesano
+  (13/02/2016), la deuda de cada usuario (16/12/2017) o el promedio de peso de los pollos de cada
+  salud (06/12/2025), que además pide comparar esos promedios. Para escribirlo bien, el esquema es
+  siempre el mismo: **un generador del grupo, el `findall` con el grupo ya ligado y la cuenta**.
+
+  ```prolog
+  minutosTotales(Repartidor, Total) :-
+      repartidor(Repartidor),
+      findall(Minutos, entrega(Repartidor, _, Minutos), ListaDeMinutos),
+      sum_list(ListaDeMinutos, Total).
+  % ana 55, beto 25, caro 30, dani 0
+  ```
+
+  Si solo cuentan algunos elementos del grupo, la condición va **adentro** de la consulta del
+  `findall`, entre paréntesis porque es una conjunción:
+
+  ```prolog
+  entregasLentas(Repartidor, Cantidad) :-
+      repartidor(Repartidor),
+      findall(Pedido, (entrega(Repartidor, Pedido, Minutos), Minutos > 20), Lentas),
+      length(Lentas, Cantidad).
+  % ana 1, beto 1, caro 0, dani 0
+  ```
+
+  Escrita después del `findall`, la comparación daría error: `Minutos` no sale ligado de ahí.
+
+  ### El grupo vacío
+
+  Con el generador del grupo aparecen los grupos sin elementos, como dani. Para un total o una
+  cantidad, 0 tiene sentido. Para un promedio, no: sumás, contás con `length/2` y dividís, y para
+  dani eso es `0 / 0`, que en SWI-Prolog es un **error** de división por cero (no `false`): una
+  consulta existencial que llegue a dani termina en error. Hay que decidir qué responde el grupo
+  vacío y escribirlo; lo más habitual es que no tenga promedio, y entonces la regla tiene que fallar
+  antes de dividir. Ojo también con `//`, que es la división entera: el promedio de 20 y 35 es
+  27.5, no 27.
+
+  ### Comparar agregados
+
+  Para encontrar el mayor agregado, se aplica el máximo de antes sobre el predicado que calcula el
+  agregado:
+
+  ```prolog
+  masMinutos(Repartidor) :-
+      minutosTotales(Repartidor, Total),
+      forall(minutosTotales(_, Otro), Total >= Otro).
+  % ?- masMinutos(Quien).   Quien = ana.
+  ```
+
+  El antecedente recorre los agregados **que existen**. Si en cambio recorre el generador del grupo
+  y calcula el agregado en el consecuente, un grupo que no tiene agregado (un promedio sin
+  elementos) hace fallar el consecuente, y nadie resulta el máximo.
+
+  ## Errores comunes
+
+  - Esperar que `not`, `forall` o `findall` liguen algo hacia afuera (solo la lista del `findall`).
+  - Dejar libre, en el consecuente del `forall`, la variable que tenía que ser la misma para todos.
+  - Ligar antes del `forall` lo que había que recorrer: el universal se vuelve existencial.
+  - Olvidar la vacuidad: un `forall` sobre nada es verdadero, también para individuos que no
+    existen.
+  - Escribir `not(p(X), q(X))`, sin el doble paréntesis.
+  - Usar `findall` + `length` para preguntar si hay o no hay.
+  - Buscar el máximo con `>` contra todos, incluido el propio candidato.
+  - Para el máximo de cada grupo, dejar el grupo afuera del antecedente del `forall`: compara
+    contra todos.
+  - Filtrar un agregado después del `findall`, en lugar de poner la condición adentro.
+  - Dividir por la cantidad de un grupo vacío, o con `//` cuando el promedio puede tener decimales.
+
+  ## Cómo lo pregunta el final
+
+  `forall`, `not` o `findall` aparecen en los 13 finales de 2023 a 2025. Los formatos más comunes:
+
+  - **¿Para quiénes es cierto?** 27/09/2023 A1 da un `foo/1` con un `forall` para ponerle un nombre
+    expresivo y decir para quiénes vale (lo practicás en el Fácil); A2 pide su inversibilidad.
+  - **¿Qué problema tiene cada versión?** 18/10/2024 B2 (`marcaPopu`, una con la marca libre
+    adentro del `forall` y otra con el cliente ligado antes), 21/12/2024 C1 (un `forall` que
+    recorre todas las obras de la base) y 22/02/2025 B1 (tres versiones de `quisquillosa`: es el
+    Final de este tema). 22/02/2025 B2 pide además la versión con `not/1` en lugar de `forall/2`.
+  - **Existencial en vez de universal.** 14/12/2024 A1 y A3: una regla que exige haber participado
+    en *una* competencia previa cuando el enunciado pide *todas*; hay que corregirla con `forall`.
+  - **¿Qué responde y qué significa?** 27/07/2024 B1 (`aptaParaAmargos` y `seDivierte`, con
+    `findall` + `length`), 03/08/2024 B1 (`rockera`, con `length(Temas, 0)`) y 19/07/2025 A1
+    (`laPasoMal`, con `C is 0`): qué responden con la variable libre y por qué el `findall` sobra.
+  - **Escribilo con orden superior.** 07/12/2024, Lógico 2 y 3: `preferidoDelComite/1` (lo
+    prefieren todos los jugadores) y `ovejaNegra/1` (no lo prefiere ninguno).
+  - **Máximos y agregados.** 06/12/2025 5a-5b: el promedio de peso de los pollos de cada salud y
+    la salud con el mayor promedio (es el Parcial de este tema). Más atrás, 27/02/2016 B2 da un
+    `goleador/1` con `findall` + `member` + `forall` y pregunta si sale sin listas y sin orden
+    superior (ojo: `not/1` también es de orden superior); 13/02/2016 C1 compara tres versiones de
+    `cuantos/2` con y sin generador antes del `findall`; y 16/12/2017 B1 pide una consulta
+    individual y una existencial de una deuda que suma con `findall` sin generador.
+exercises:
+  - name: "Parque: ¿para quiénes vale el forall?"
+    level: facil
+    source: "Final 27/09/2023 · A1"
+    description: |
+      *(Final 27/09/2023 · Parte A, punto 1)*
+
+      Esta base de conocimiento modela las visitas de la gente a las atracciones de un parque de
+      diversiones, y si las disfrutaron:
+
+      ```prolog
+      subioA(prudencio, montaniaRusa(hulk)).
+      subioA(prudencio, autosChocadores).
+      subioA(hermenegildo, montaniaRusa(rockit)).
+      subioA(hermenegildo, simulador(minions)).
+      subioA(hermenegildo, autosChocadores).
+      subioA(rigoberta, simulador(ikran)).
+      subioA(brunilda, simulador(simpsons)).
+
+      disfruto(prudencio, montaniaRusa(hulk)).
+      disfruto(prudencio, autosChocadores).
+      disfruto(hermenegildo, simulador(minions)).
+      disfruto(rigoberta, simulador(ikran)).
+
+      foo(Persona) :- forall(subioA(Persona, Atraccion), disfruto(Persona, Atraccion)).
+      ```
+
+      El final pedía explicar el objetivo de `foo/1`, elegirle un nombre más expresivo y decir para
+      qué personas es cierto. Pensalo con consultas individuales: ¿para qué `X` responde `true`
+      la consulta `foo(X)`, si `X` puede ser cualquier átomo, esté o no en la base?
+    choices:
+      - "Para prudencio y rigoberta, que disfrutaron todo aquello a lo que se subieron, y también para cualquiera que no se subió a nada: foo(pepe) da true por vacuidad."
+      - option: "Para prudencio y rigoberta, y para nadie más: con cualquier otro átomo, foo(X) da false."
+        why: |
+          prudencio y rigoberta son las personas de la base que cumplen lo que el predicado
+          *quiere* decir, pero el «nadie más» no se sostiene. `forall` es una implicación: si
+          `subioA(pepe, Atraccion)` no tiene ninguna solución, no hay nada que contradiga el
+          consecuente y el `forall` es verdadero. `foo(pepe)` da `true`, y lo mismo cualquier
+          átomo que no se haya subido a nada.
+      - option: "Para prudencio, hermenegildo y rigoberta: los tres disfrutaron alguna atracción a la que se subieron."
+        why: |
+          Es la lectura existencial. `forall` pide que **todas** las atracciones a las que se subió
+          la persona las haya disfrutado: a hermenegildo le alcanza con la montaña rusa rockit (o los
+          autos chocadores) para dar `false`. Esa respuesta sería la de una regla que liga
+          `Atraccion` antes del `forall`, con `subioA(Persona, Atraccion)` adelante: ahí el `forall`
+          revisa una sola atracción, la que ya eligió.
+      - option: "Para nadie: Atraccion no está ligada al llegar al forall, así que cualquier consulta da error."
+        why: |
+          `Atraccion` es justamente lo que el `forall` recorre: tiene que llegar libre, y el `forall`
+          la liga con cada solución del antecedente. Las variables libres no dan error en un
+          `forall`; el error de instanciación es de `is` y de las comparaciones. `foo(prudencio)` da
+          `true`.
+    answer: "Para prudencio y rigoberta, que disfrutaron todo aquello a lo que se subieron, y también para cualquiera que no se subió a nada: foo(pepe) da true por vacuidad."
+    hint: "¿Qué vale una implicación cuando el antecedente no tiene ningún caso?"
+    explanation: |
+      `foo/1` dice «disfrutó todo aquello a lo que se subió»: un nombre expresivo es
+      `disfrutoTodoLoQueSubio/1`. Dada la base, vale para prudencio (la montaña rusa hulk y los
+      autos chocadores, los dos disfrutados) y para rigoberta (el simulador ikran); no para
+      hermenegildo ni para brunilda, que se subieron a algo que no disfrutaron.
+
+      Y el `forall` es ∀x p(x) ⇒ q(x): cuando p no tiene ninguna solución, la implicación es
+      verdadera. Por eso `foo(pepe)` da `true`, para alguien que ni siquiera fue al parque. Lo
+      mismo explica el punto 2 del final: con `Persona` libre, el `forall` revisa las visitas de
+      todos a la vez, y como hermenegildo no disfrutó la rockit, `foo(Persona)` da `false` sin
+      responder a nadie. Con un generador adelante, `subioA(Persona, _)`, responde prudencio (dos
+      veces) y rigoberta, y `foo(pepe)` pasa a dar `false`. Si en cambio se generara con un
+      `persona/1` que incluyera a alguien que no se subió a nada, ese alguien entraría por
+      vacuidad: qué generador va depende de lo que pida el enunciado.
+  - name: "Criadero: promedio de peso por salud y el mayor promedio"
+    level: parcial
+    source: "Final 06/12/2025 · 5a-5b"
+    description: |
+      *(Final 06/12/2025 · Lógico, puntos 5a y 5b)*
+
+      En un criadero de pollos, la salud de cada pollo no es booleana: puede ser `saludable`,
+      `debil`, `maso` (más o menos) o `indefinido`. La base (en «Código ya cargado») tiene un hecho
+      `pollo(Descripcion, Peso, Salud)` por cada pollo y un hecho `saludPosible(Salud)` por cada
+      estado de salud; los dos son completamente inversibles.
+
+      Definí:
+
+      1. `pesoPromedio(Salud, Promedio)`: el promedio de peso de todos los pollos de esa salud. Una
+         salud sin pollos no tiene promedio: para ella, `pesoPromedio` no responde nada (ni 0 ni un
+         error).
+      2. `mayorPesoPromedio(Salud)`: el promedio de peso de esa salud es mayor o igual que el de
+         cualquiera de las demás saludes que tienen pollos en el criadero. Si dos saludes empatan con
+         el mayor promedio, las dos lo cumplen.
+
+      Los dos tienen que ser **inversibles para `Salud`**: las pruebas consultan, por ejemplo,
+      `pesoPromedio(Salud, _)` y `mayorPesoPromedio(Salud)`. Las respuestas repetidas no importan:
+      las pruebas no las cuentan.
+    extra: |
+      % saludPosible(Salud)
+      saludPosible(saludable).
+      saludPosible(debil).
+      saludPosible(maso).
+      saludPosible(indefinido).
+
+      % pollo(Descripcion, Peso, Salud)
+      pollo(turuleca, 120, saludable).
+      pollo(gallinita, 90, saludable).
+      pollo(coco, 90, saludable).
+      pollo(plumita, 60, debil).
+      pollo(batata, 75, debil).
+      pollo(copete, 110, maso).
+      pollo(pipo, 90, maso).
+    initial: |
+      % pesoPromedio(Salud, Promedio)
+      % El promedio de peso de los pollos de esa salud. Una salud sin pollos no tiene promedio.
+
+
+      % mayorPesoPromedio(Salud)
+      % Su promedio es mayor o igual que el de todas las saludes que tienen pollos.
+
+    test: |
+      test(promedio_de_los_saludables) :- pesoPromedio(saludable, Promedio), Promedio =:= 100.
+      test(promedio_de_los_maso) :- pesoPromedio(maso, Promedio), Promedio =:= 100.
+      test(promedio_de_los_debiles_sin_redondear) :- pesoPromedio(debil, Promedio), Promedio =:= 67.5.
+      test(salud_sin_pollos_no_tiene_promedio, fail) :- pesoPromedio(indefinido, _).
+      test(saludes_con_promedio, set(Salud == [debil, maso, saludable])) :- pesoPromedio(Salud, _).
+
+      test(maso_tiene_el_mayor_promedio) :- mayorPesoPromedio(maso).
+      test(saludable_empata_el_mayor_promedio) :- mayorPesoPromedio(saludable).
+      test(debil_no_tiene_el_mayor_promedio, fail) :- mayorPesoPromedio(debil).
+      test(salud_sin_pollos_no_tiene_el_mayor_promedio, fail) :- mayorPesoPromedio(indefinido).
+      test(saludes_con_el_mayor_promedio, set(Salud == [maso, saludable])) :- mayorPesoPromedio(Salud).
+    solution: |
+      pesoPromedio(Salud, Promedio) :-
+        saludPosible(Salud),
+        findall(Peso, pollo(_, Peso, Salud), Pesos),
+        length(Pesos, Cantidad),
+        Cantidad > 0,
+        sum_list(Pesos, Total),
+        Promedio is Total / Cantidad.
+
+      mayorPesoPromedio(Salud) :-
+        pesoPromedio(Salud, Promedio),
+        forall(pesoPromedio(_, OtroPromedio), Promedio >= OtroPromedio).
+    explanation: |
+      **`pesoPromedio/2`** es un agregado por grupo: generador del grupo, `findall` con el grupo ya
+      ligado y la cuenta.
+
+      - Sin `saludPosible(Salud)` adelante, el `findall` junta los pesos de **todos** los pollos y
+        `pesoPromedio(Salud, P)` responde una sola vez, con `Salud` sin ligar y el promedio general
+        (unos 90.7). Generar con `pollo(_, _, Salud)` también sirve, y evita el grupo vacío, pero
+        repite cada salud una vez por pollo.
+      - El grupo vacío: `indefinido` no tiene pollos, y sin `Cantidad > 0` (o `Pesos \= []`) la
+        cuenta es `0 / 0`, un error de división por cero. El error no se queda en `indefinido`:
+        corta toda consulta que llegue hasta ahí, como `pesoPromedio(Salud, _)`.
+      - `/` y no `//`: el promedio de los débiles es 67.5. Con `//` daría 67.
+
+      **`mayorPesoPromedio/1`** es el máximo sin listas aplicado al agregado: se genera el candidato
+      con su promedio y el `forall` recorre **los promedios que existen**, con `OtroPromedio` libre.
+      Detalles que las pruebas miran:
+
+      - `>=` y no `>`: el candidato también aparece en el antecedente, y con `>` nadie sería el
+        máximo. Además, maso y saludable empatan con 100, y el enunciado dice «mayor o igual».
+      - Recorrer `saludPosible(Otra)` y calcular su promedio en el consecuente falla para todos,
+        porque `indefinido` no tiene promedio: el enunciado habla de las saludes «de las que haya
+        pollos».
+      - No es la salud del pollo más pesado (turuleca, saludable) ni la de mayor peso total
+        (saludable, 300): maso tiene solo dos pollos y empata en promedio.
+
+      Con `not` dice lo mismo: `not((pesoPromedio(_, OtroPromedio), OtroPromedio > Promedio))`.
+
+      El punto 5c del final pedía la inversibilidad. `pesoPromedio/2` es inversible para `Salud`
+      (la liga `saludPosible/1` antes del `findall`). `Promedio` sale del `is`: con él ligado, el
+      `is` compara por unificación, así que `pesoPromedio(Salud, 100)` responde saludable y maso,
+      pero `pesoPromedio(Salud, 100.0)` no responde nada (100 no unifica con 100.0).
+      `mayorPesoPromedio/1` es inversible porque `pesoPromedio/2` genera la salud antes del `forall`.
+  - name: "Quisquillosos: la variable libre en el forall"
+    level: final
+    source: "Final 22/02/2025 · B1"
+    legacy: [4205]
+    description: |
+      *(Final 22/02/2025 · Parte B, punto 1. El enunciado presentaba el código, por error, como «un
+      sistema de compras de supermercado».)*
+
+      Se tiene el siguiente código Prolog con los ingredientes de cada comida y lo que come cada
+      persona:
+
+      ```prolog
+      ingrediente(panqueque, huevo).
+      ingrediente(panqueque, harina).
+      ingrediente(flan, huevo).
+      ingrediente(flan, leche).
+      ingrediente(churrasco, carne).
+
+      come(jony, panqueque).
+      come(jony, flan).
+      come(moro, tortilla).
+      come(moro, churrasco).
+      come(ivo, flan).
+      ```
+
+      Se desea conocer qué personas son quisquillosas, lo que ocurre cuando **solo comen comidas
+      con un mismo ingrediente**. En el ejemplo, jony es quisquilloso porque solo come cosas con
+      huevo; ivo también, porque solo come cosas con leche; pero moro no es quisquilloso.
+
+      Se tienen estas soluciones con problemas:
+
+      ```prolog
+      % a)
+      quisquillosa(Persona) :- come(Persona, _),
+          forall(come(Persona, Comida), ingrediente(Comida, Ingrediente)).
+
+      % b)
+      quisquillosa(Persona) :- ingrediente(_, Ingrediente),
+          forall(come(Persona, Comida), ingrediente(Comida, Ingrediente)).
+
+      % c)
+      quisquillosa(Persona) :- come(_, Comida),
+          forall(come(Persona, Comida), ingrediente(Comida, Ingrediente)).
+      ```
+
+      El final pedía justificar conceptualmente, para cada caso, por qué tiene problemas.
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "En a), Ingrediente llega libre al forall: se liga de nuevo para cada comida, así que la regla solo pide que cada comida que come la persona tenga algún ingrediente, no que sea el mismo."
+        why: |
+          Hay que marcarla. `forall` prueba el consecuente una vez por cada solución del
+          antecedente, y una variable del consecuente que no estaba ligada antes se liga en cada
+          prueba por separado. Para jony, el panqueque cumple con huevo y el flan, con huevo o con
+          leche: nada obliga a que sea el mismo ingrediente en las dos pruebas.
+      - option: "a) es correcta: con esta base responde jony e ivo, que son justo los quisquillosos."
+        why: |
+          Acierta de casualidad. moro queda afuera solo porque la tortilla no tiene ningún
+          ingrediente cargado (para ella, `ingrediente(tortilla, Ingrediente)` falla), no porque sus
+          comidas no compartan un ingrediente. Si se agrega `ingrediente(tortilla, huevo)`, moro
+          come algo con huevo y algo con carne, y a) responde que es quisquillosa. Una solución se
+          juzga por lo que dice, no por cómo le va con una base en particular.
+      - option: "En b), el error es ligar Ingrediente antes del forall: tendría que quedar libre para que el forall lo recorra."
+        why: |
+          Es al revés. El ingrediente es lo que tiene que ser **el mismo** para todas las comidas,
+          así que ligarlo antes es justamente lo que le falta a a). Lo que el `forall` recorre son
+          las comidas, y en b) `Comida` llega libre, como corresponde. El problema de b) es otra
+          variable: `Persona`.
+      - option: "En b), nadie liga Persona antes del forall: quisquillosa(Persona) da false, y para alguien que no come nada, como quisquillosa(pepe), da true por vacuidad."
+        why: |
+          Hay que marcarla. Con `Persona` libre, el `forall` revisa las comidas de todos a la vez, y
+          ningún ingrediente está en todas: la consulta existencial da `false` sin responder a
+          nadie. Con pepe, `come(pepe, Comida)` no tiene soluciones y el `forall` vale por vacuidad
+          (cinco veces, una por cada hecho de `ingrediente/2`). Para jony, ivo y moro, b) responde
+          bien: lo que le falta es un generador de personas, como `come(Persona, _)`.
+      - option: "c) es inversible para Persona, porque come(_, Comida) se prueba antes del forall."
+        why: |
+          `come(_, Comida)` tiene un `_` en el lugar de la persona: genera comidas, no personas.
+          `Persona` llega libre al `forall`, y `quisquillosa(Persona)` responde `true` cuatro veces
+          sin ligar a nadie (una por cada hecho de `come/2` salvo el de la tortilla, que no tiene
+          ingredientes).
+      - option: "En c), Comida se liga afuera del forall: el forall revisa una sola comida, y si la persona no la come, vale por vacuidad. Por eso quisquillosa(moro) da true."
+        why: |
+          Hay que marcarla. `come(_, Comida)` elige una comida que come alguien, y el `forall` queda
+          en «si la persona come **esta** comida, tiene algún ingrediente». Con `Comida = panqueque`,
+          `come(moro, panqueque)` no tiene soluciones y el `forall` vale por vacuidad: moro resulta
+          quisquillosa, y lo mismo pepe. Además, `Ingrediente` sigue libre, como en a).
+      - option: "Las tres se arreglan agregando come(Persona, _) al principio de la regla."
+        why: |
+          Eso genera a la persona, y alcanza para b), que solo tenía ese problema. Pero a) ya lo
+          tiene y sigue dejando libre `Ingrediente`; y en c), aun con moro generado, `Comida =
+          panqueque` sigue haciendo valer el `forall` por vacuidad, así que `quisquillosa(moro)`
+          sigue dando `true`.
+      - option: "Una versión correcta liga antes del forall a la persona y un ingrediente de alguna de sus comidas, y deja libre solo Comida: come(Persona, UnaComida), ingrediente(UnaComida, Ingrediente), forall(come(Persona, Comida), ingrediente(Comida, Ingrediente))."
+        why: |
+          Hay que marcarla. Cada variable cumple su papel: `Persona` (de quién hablamos) e
+          `Ingrediente` (lo que tiene que ser el mismo) llegan ligados, y `Comida` (lo que se
+          recorre) queda libre. Responde jony e ivo, dos veces cada uno, una por cada comida e
+          ingrediente candidato que sirve: jony, por el huevo que toma del panqueque y del flan;
+          ivo, por el huevo y por la leche del flan. No responde moro aunque se agregue
+          `ingrediente(tortilla, huevo)`, y `quisquillosa(pepe)` da `false`.
+    answers:
+      - "En a), Ingrediente llega libre al forall: se liga de nuevo para cada comida, así que la regla solo pide que cada comida que come la persona tenga algún ingrediente, no que sea el mismo."
+      - "En b), nadie liga Persona antes del forall: quisquillosa(Persona) da false, y para alguien que no come nada, como quisquillosa(pepe), da true por vacuidad."
+      - "En c), Comida se liga afuera del forall: el forall revisa una sola comida, y si la persona no la come, vale por vacuidad. Por eso quisquillosa(moro) da true."
+      - "Una versión correcta liga antes del forall a la persona y un ingrediente de alguna de sus comidas, y deja libre solo Comida: come(Persona, UnaComida), ingrediente(UnaComida, Ingrediente), forall(come(Persona, Comida), ingrediente(Comida, Ingrediente))."
+    hint: "Para cada versión, fijate qué variables llegan ligadas al forall: la persona (de quién hablamos), la comida (lo que se recorre) y el ingrediente (lo que tiene que ser el mismo)."
+    explanation: |
+      Las tres versiones fallan en el papel de alguna variable:
+
+      | Versión | Qué hace mal | Consulta que lo muestra |
+      | --- | --- | --- |
+      | a) | `Ingrediente` libre en el consecuente: «cada comida tiene algún ingrediente» | con `ingrediente(tortilla, huevo)`, `quisquillosa(moro)` da `true` |
+      | b) | `Persona` sin generar | `quisquillosa(Persona)` da `false`; `quisquillosa(pepe)`, `true` |
+      | c) | `Comida` ligada afuera, y además `Ingrediente` libre y `Persona` sin generar | `quisquillosa(moro)` da `true`; `quisquillosa(Persona)`, `true` sin ligar |
+
+      La versión correcta liga la persona y el ingrediente común (tomado de una de sus comidas) y
+      deja que el `forall` recorra las comidas. El punto 2 del final pedía la misma idea con
+      `not/1`: «no come ninguna comida que no tenga ese ingrediente».
+
+      ```prolog
+      quisquillosa(Persona) :-
+          come(Persona, UnaComida),
+          ingrediente(UnaComida, Ingrediente),
+          not((come(Persona, Comida), not(ingrediente(Comida, Ingrediente)))).
+      % ?- quisquillosa(Persona).   jony, jony, ivo, ivo
+      ```
+
+      El mismo esqueleto aparece en 21/12/2024 C (un autor que escribe un único género) y en
+      18/10/2024 B2 (una marca que compraron todos los clientes): primero se decide de quién se
+      habla, qué tiene que ser igual para todos y qué se recorre; recién después se escribe el
+      `forall`.

@@ -105,7 +105,7 @@ async function keyboard() {
 
 const states = [
   ['library','.hero .next'], ['book','.hero h2 button','.book'],
-  ['chapter','[data-chapter="301"]','.topic.active'], ['reading','.topic-name','.article .final-heading'],
+  ['chapter','[data-chapter="301"]','.topic.active'], ['reading','.topic-name[data-ex="5701"]','.article .final-heading'],
   ['choice','.article [data-action=read]','.option input'], ['failed','.option input','#submit','#result h2.fail'],
   ['passed','input[value="cura :: Eq a => a -> [a] -> [a]"]','#submit','#result h2.pass'],
   ['code','[data-action=next]','.given-code .CodeMirror'], ['console','[data-tab=console-tab]','#query'],

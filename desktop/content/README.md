@@ -109,7 +109,7 @@ libros incluidos: solo cuentan las `expectations` declaradas, así que no hace f
 
 - La estructura de un tema (guía con `paradigm`): `theory` más tres ejercicios, `facil`, `parcial` y
   `final`, en ese orden. Su `paradigm` es el de su capítulo, y en un capítulo con paradigma toda guía
-  es un tema (solo el banco anterior vive en un capítulo sin paradigma).
+  es un tema.
 - Todo ejercicio `final` tiene `source`, salvo en los temas 64, 74 y 78, cuyo Final es «estilo final»
   (sin fecha, dicho en el enunciado).
 - Las opciones de un ejercicio no se repiten; `answer` (opción simple) o `answers` (multiselección)
@@ -119,8 +119,8 @@ libros incluidos: solo cuentan las `expectations` declaradas, así que no hace f
 - Ningún ejercicio de práctica cita las fechas reservadas para los simulacros (16/12/2023, 17/02/2024,
   14/12/2019, 10/02/2018 y 23/02/2019) ni usa la consigna `podrianAyudar` (22/02/2025 C).
 - `legacy`: solo en `final/`, solo con los 23 ejercicios retirados del banco anterior (4101 a 4111 y
-  4201 a 4212), y cada uno en un solo ejercicio. Cuando se quita del libro una guía del banco (41 o
-  42), cada uno de sus ejercicios tiene que tener destino.
+  4201 a 4212), y cada uno exactamente en un ejercicio: las guías 41 y 42 ya no están en el libro, así
+  que todos tienen destino.
 - Solo se leen archivos `.yml` (un `.yaml` es un error); se ignoran los ocultos, como `.DS_Store`.
 
 ## Progreso y migración
@@ -129,10 +129,9 @@ No cambies el orden de los ejercicios de una guía ya usada: el progreso guardad
 posición. En una multiselección, la respuesta guardada son las posiciones de las opciones marcadas:
 reordenar sus opciones invalida las respuestas guardadas.
 
-Cuando un ejercicio del banco anterior se mueve a un tema, el nuevo lleva `legacy: [id viejo]`. Una
-vez que el banco sale del libro (mientras las guías 41 y 42 sigan cargadas, sus ejercicios todavía
-pueden cambiar), al abrir la app el progreso del id viejo se copia al nuevo si el nuevo todavía no
-tiene progreso, una sola vez y con copia de seguridad previa en `respaldos/`. Las filas viejas no se
+Los ejercicios del banco anterior (guías 41 y 42, ya retiradas) viven en sus temas, y cada uno lleva
+`legacy: [id viejo]`. Al abrir la app, el progreso del id viejo se copia al nuevo si el nuevo todavía
+no tiene progreso, una sola vez y con copia de seguridad previa en `respaldos/`. Las filas viejas no se
 borran, así que una versión anterior de la app las sigue viendo. Si el id viejo era el último
 ejercicio abierto, «Continuar» pasa al nuevo.
 
@@ -146,3 +145,11 @@ cargo test --locked --manifest-path desktop/Cargo.toml --lib -- --include-ignore
 Las pruebas comunes verifican la carga completa, las reglas de arriba, que cada opción incorrecta
 tenga su `why` y que en las multiselecciones todas las opciones lo tengan. `live_builtin` corre cada
 `solution` (tiene que pasar) y cada `initial` (tiene que fallar) en los evaluadores locales de Docker.
+
+Para validar un solo archivo mientras se escribe (las mismas reglas de carga, sin exigir que los 23
+ejercicios retirados tengan destino, porque eso depende del libro entero):
+
+```sh
+MIYUKI_CHECK_GUIDE="$PWD/desktop/content/final/51-funciones.yml" \
+  cargo test --locked --manifest-path desktop/Cargo.toml --lib check_guide_file -- --ignored --nocapture
+```

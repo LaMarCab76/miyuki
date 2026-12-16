@@ -1,0 +1,694 @@
+id: 86
+chapter: 4
+paradigm: entre
+name: "Identificar conceptos: dónde y para qué"
+description: |
+  Cómo contestar «indicá dónde y para qué se usaron estos conceptos»: qué conceptos cuentan en cada
+  paradigma, cómo señalar el lugar exacto del código y cómo decir qué le aporta a esa solución, sin
+  definiciones de memoria ni conceptos triviales.
+frequency: "8/13 finales"
+frequency_note: |
+  Se pidió en 8 de los 13 finales de 2023 a 2025, y ningún otro tema lo practica. Sin conceptos
+  triviales: el 07/12/2024 lo aclara para objetos («objeto», «mensaje», «referencia»), y lo mismo
+  vale para «uso funciones» o «uso variables».
+theory: |
+  ## La idea
+
+  Muchas partes del final terminan igual: después de escribir (o leer) una solución, te piden
+  «indicá **dónde** y **para qué** se utilizaron los siguientes conceptos». A veces la consigna
+  nombra los conceptos y a veces los elegís vos («justificá los principales conceptos aplicados»).
+  No te piden definiciones: te piden **leer tu código** y mostrar que sabés qué hace cada parte y
+  por qué la escribiste así.
+
+  Por cada concepto, una respuesta que suma tiene tres partes:
+
+  1. **Qué**: el concepto, con el nombre que usa la cátedra.
+  2. **Dónde**: el lugar exacto. No «en la solución» ni «en la función», sino qué función, predicado
+     o método, y qué expresión dentro de él.
+  3. **Para qué**: qué le aporta **a esta solución**: qué no tuviste que escribir, qué puede cambiar
+     sin tocar el código o qué parte del enunciado resuelve.
+
+  Con una o dos oraciones por concepto alcanza. Lo que no suma es recitar la definición («el orden
+  superior es cuando una función recibe a otra por parámetro») ni un beneficio que valdría para
+  cualquier programa («queda más declarativo»). El recuadro de casi todos los finales lo avisa:
+  *«Respuestas en exceso generales son tan malas como respuestas incompletas»*.
+
+  ## Qué conceptos cuentan
+
+  Cuentan los conceptos que **se destacan** en esa solución: sin ellos, habría que escribirla de
+  otra manera. No cuentan los que aparecen en cualquier programa del paradigma. El final del 07/12/2024 lo puso en una nota al pie: *«no
+  incluir cosas triviales como por ejemplo "objeto", "mensaje" o "referencia". Esos están siempre en
+  cualquier solución»*. Lo mismo vale para «uso funciones», «uso variables», «uso parámetros»,
+  «hechos y reglas» o «hago consultas».
+
+  Dónde buscar cada uno:
+
+  **Funcional**
+
+  | Concepto | Dónde lo señalás | Para qué suele servir |
+  | --- | --- | --- |
+  | Orden superior | la función que recibe a otra y la usa sin conocerla: `filter`, `map`, `all`, `any`, `find`, `foldr` o una tuya que recibe un criterio | el recorrido se escribe una sola vez y el criterio cambia sin tocarlo |
+  | Aplicación parcial | la expresión a la que le faltan argumentos: `(> 10)`, `elem genero`, `take 3` | obtener justo la función que otra espera, o variantes de una misma función con distintos valores |
+  | Composición | el `.`, como en `even . length` | armar una función nueva con funciones que ya existen, sin una auxiliar |
+  | Evaluación diferida | la lista infinita y la función que no la necesita entera (`head`, `take`, `any`, `find`) | que la expresión termine sin evaluar lo que no se usa |
+  | Expresiones lambda | el `\x -> ...` | una función de un solo uso que la aplicación parcial no alcanza a armar |
+
+  **Lógico**
+
+  | Concepto | Dónde lo señalás | Para qué suele servir |
+  | --- | --- | --- |
+  | Orden superior | `forall/2`, `not/1` y `findall/3`, que reciben consultas | decir «todos», «ninguno» o juntar soluciones, sin recursión |
+  | Inversibilidad | cada argumento y el predicado que lo liga antes de usarlo (el generador) | que respondan las consultas existenciales |
+  | Universo cerrado | lo que no está en la base | no escribir hechos negativos: lo desconocido es falso |
+  | Polimorfismo con functores | el predicado que tiene una cláusula por functor | tratar igual a individuos distintos; un tipo nuevo es una cláusula más |
+
+  **Objetos**
+
+  | Concepto | Dónde lo señalás | Para qué suele servir |
+  | --- | --- | --- |
+  | Polimorfismo | el observador, el mensaje y los objetos que lo entienden | que el observador no pregunte el tipo; un objeto nuevo entra sin tocarlo |
+  | Delegación | el envío con el que un objeto le pide algo a otro | que decida el que tiene la información |
+  | Encapsulamiento | los atributos que nadie de afuera lee ni cambia | cambiar cómo está hecho sin romper a quien lo usa |
+  | Composición | la referencia a un objeto que se puede reemplazar (una estrategia) | cambiar el comportamiento en ejecución sin perder la identidad ni el estado |
+  | Herencia y `super` | qué se hereda, qué se redefine y dónde se llama a `super` | no repetir la lógica común |
+  | Excepciones | dónde se valida y se lanza el error | cortar antes del efecto y que el error no pase desapercibido |
+
+  Pattern matching, recursividad, bloques o inmutabilidad también pueden ser la respuesta, si se
+  destacan en esa solución. Y en las preguntas de marcar, la cátedra mezcla conceptos que no
+  aparecen (una lambda o una lista por comprensión donde no hay ninguna, como en el 20/02/2016 A1):
+  marcar uno que no está es tan error como olvidarse uno que está.
+
+  ## Dónde: el lugar exacto
+
+  Señalar es nombrar la pieza de código **y el rol que cumple**. Las confusiones más comunes:
+
+  - **El que recibe contra lo que se recibe.** En `filter even numeros`, el de orden superior es
+    `filter`; `even` es una función común, de primer orden, que se pasa como argumento. Lo mismo en
+    Prolog: en `not(aprobo(Alumno, Materia))`, el de orden superior es `not/1`, no `aprobo/2`.
+  - **Anidar no es componer.** En `map (* 2) (filter even numeros)` hay orden superior y aplicación
+    parcial, pero no composición: `map` se aplica a lo que devuelve `filter`. Hay composición cuando
+    aparece el `.`, como en `map (* 2) . filter even`.
+  - **Inversibilidad, argumento por argumento.** «Es inversible» no alcanza: decí para qué
+    argumento y qué predicado lo liga antes de que lo use un `not`, un `forall` o un `is`.
+  - **Polimorfismo, con sus tres datos.** Quién manda el mensaje, qué mensaje y qué objetos lo
+    entienden. «Hay polimorfismo entre los socios» no dice nada.
+  - **Todos los lugares.** Si aparece en dos funciones, van las dos (el 20/02/2016 lo pedía así:
+    «indicar todos los lugares donde se están aplicando»).
+
+  ## Para qué: lo que gana esta solución
+
+  El para qué se escribe mirando el enunciado. Tres preguntas ayudan:
+
+  - **¿Qué no tuve que escribir?** Un recorrido con caso base, un `if` por cada tipo, una función
+    por cada valor posible.
+  - **¿Qué puede cambiar sin tocar lo que hice?** Casi siempre el enunciado lo anticipa: «podría
+    haber más jugadores similares a Juan y Pedro» (07/12/2024), «es importante que el diseño de la
+    solución permita agregar y quitar medicamentos de forma flexible» (06/12/2025), «todas las
+    cuentas deben poder cambiar de tipo en cualquier momento» (21/12/2024). Esa frase es tu para qué.
+  - **¿Qué pedido resuelve?** Por ejemplo, que la consulta con la variable libre responda.
+
+  «Más declarativo», «más expresivo», «reutilizable», «más mantenible» o «buenas prácticas» no son
+  para qué: son etiquetas. Si las usás, completalas con lo concreto: qué se reutiliza, dónde, y qué
+  cambia sin tocar qué.
+
+  ## Un ejemplo resuelto
+
+  El final del 20/02/2016 (A1) daba esta función y preguntaba cuáles de estos conceptos se
+  observan, dónde y qué aportan: composición, expresiones lambda, listas por comprensión,
+  aplicación parcial y orden superior.
+
+  ```haskell
+  negate x = (-1) * x
+  f e lista = map (negate . (e+)) (filter (5 <) lista)
+  ```
+
+  Un detalle: así, tal cual, no compila en GHC, porque `negate` ya existe en el Prelude
+  (*Ambiguous occurrence ‘negate’*). Para probarla, llamala `opuesto`. Para identificar conceptos
+  da igual.
+
+  - **Composición, sí**: `negate . (e+)`. Arma lo que se le hace a cada número, «sumarle `e` y
+    cambiarle el signo», encadenando dos funciones que ya existen, sin definir una auxiliar.
+  - **Aplicación parcial, sí, en dos lugares**: `(e+)` y `(5 <)` son operadores a los que les falta
+    un operando. `(e+)` queda como una función de un número, que es lo que se puede componer con
+    `negate`; `(5 <)` queda como el criterio que espera `filter`. Ojo al leerla: `(5 <)` es «5 es
+    menor que el número», así que se queda con los mayores a 5.
+  - **Orden superior, sí**: `filter` recibe `(5 <)` y `map` recibe `negate . (e+)`. `f` no recorre
+    la lista: dice qué números quedan y qué se le hace a cada uno, y el recorrido lo ponen `filter`
+    y `map`.
+  - **Expresiones lambda, no**: no hay ningún `\`. **Listas por comprensión, no**: no hay ninguna
+    `[... | ...]`.
+
+  Con la función renombrada, `f 1 [1 .. 10]` da `[-7, -8, -9, -10, -11]`. Compará con esta
+  respuesta, que no suma: «Se usa orden superior, que es cuando una función recibe otra como
+  parámetro, para que el código sea más declarativo». No dice qué función recibe a cuál ni qué gana `f`: se podría pegar debajo de
+  cualquier ejercicio.
+
+  ## En lógico y en objetos, lo mismo
+
+  ```prolog
+  % viaja(Persona, Medio)
+  viaja(ana, colectivo(152)).
+  viaja(beto, auto(fiat, 2010)).
+  viaja(carla, bici).
+
+  contamina(colectivo(_)).
+  contamina(auto(_, Anio)) :- Anio < 2015.
+
+  pasajeroContaminante(Persona) :- viaja(Persona, Medio), contamina(Medio).
+  ```
+
+  - **Polimorfismo con functores**, en `contamina/1`, una cláusula por cada clase de medio que
+    contamina: `pasajeroContaminante/1` trata igual a todos, y un medio nuevo, como `tren(Linea)`,
+    es una cláusula más sin tocarlo.
+  - **Universo cerrado**: no hay cláusula de `contamina/1` para `bici`, y eso alcanza para que carla
+    no sea contaminante, sin escribir que la bici no contamina.
+  - **Inversibilidad**, para `Persona`: la liga `viaja/2` antes de `contamina/1`, y por eso
+    `pasajeroContaminante(Quien)` responde ana y beto.
+
+  ```wollok
+  object biblioteca {
+    const socios = []
+
+    method agregar(socio) { socios.add(socio) }
+    method morosos() = socios.filter({ socio => socio.debe() })
+  }
+
+  class Estudiante {
+    const prestamos = []
+
+    method debe() = prestamos.any({ prestamo => prestamo.vencido() })
+  }
+
+  class Docente {
+    var multas = 0
+
+    method multar(monto) { multas = multas + monto }
+    method debe() = multas > 0
+  }
+  ```
+
+  - **Polimorfismo**: `biblioteca` (el observador) le manda `debe()` a cada socio, y `Estudiante` y
+    `Docente` lo entienden cada uno a su manera. Un tipo de socio nuevo es otra clase que entienda
+    `debe()`, sin tocar `morosos()`.
+  - **Delegación y encapsulamiento**: la biblioteca no mira los préstamos ni las multas; le pregunta
+    al socio, que tiene esa información y la guarda a su manera.
+
+  ## Errores comunes
+
+  - **Recitar la definición** en lugar de señalar el código.
+  - **Nombrar lo trivial**: funciones, variables, hechos, reglas, objetos, mensajes.
+  - **El concepto sin el lugar** («usé orden superior») o **el lugar sin el concepto** («en el
+    `filter`»).
+  - **Confundir el que recibe con lo recibido**, o **llamar composición a cualquier anidamiento**.
+  - **Un para qué genérico**, que no dice qué gana esta solución.
+  - **Marcar por las dudas conceptos que no están**.
+  - **Inversibilidad o polimorfismo a secas**, sin argumento, observador ni mensaje.
+
+  ## Cómo lo pregunta el final
+
+  Pedir varios conceptos con su dónde y su para qué aparece en 8 de los 13 finales de 2023 a 2025,
+  en los tres paradigmas; además, varios piden un solo concepto. Tres formatos:
+
+  1. **Con los conceptos dados.** *14/12/2024 B4*: «Indicar dónde y para qué se utilizaron los
+     siguientes conceptos: composición, aplicación parcial, orden superior», sobre tu propia
+     solución (es el Final de este tema); la misma consigna estaba en el *16/02/2019 A4*, con un
+     firewall. *21/12/2024 C3*: «Indicar en qué partes de su solución aparecen los conceptos de
+     orden superior e inversibilidad» (es el Fácil). Y el *20/02/2016 A1* de arriba, con
+     distractores. En objetos, el *18/07/2015 A1*: mejorar una solución «en términos de
+     polimorfismo, delegación y encapsulamiento, indicando en qué lugar se usó cada uno» (es el
+     Parcial).
+  2. **Con los conceptos a elección.** *07/12/2024 Objetos 3*: «Indicar qué conceptos del paradigma
+     se aplicaron [...] y dónde se los ve/cómo se los aplica», con la nota al pie sobre lo trivial.
+     *06/12/2025*, puntos 2 (funcional) y 4 (objetos): «Justificar los principales conceptos
+     aplicados en la solución [...], señalando dónde fueron utilizados y explicando qué ventajas
+     tienen». *27/09/2023 C3b*: «Explicar qué conceptos del paradigma se aplicaron para resolverlo y
+     qué beneficios aportan». *27/07/2024 A2*, con la cantidad fija: «¿Cuáles son los dos conceptos
+     funcionales más importantes aplicados en `mejorMedicamentoPara` y de qué sirvieron?».
+  3. **Un solo concepto, con su utilidad.** *07/12/2024 Funcional 2*: «Justificar la utilidad del
+     concepto de orden superior en la solución planteada (no valen respuestas genéricas, no se pide
+     la definición)». Y la variante de reescribir con un
+     parámetro nuevo y decir qué concepto se aprovecha «que no se usaba en la definición anterior»
+     (*03/08/2024 A1b*, *21/12/2024 B2b*; en *18/10/2024 A1b*, «qué concepto está relacionado»):
+     casi siempre, aplicación parcial.
+
+  Para practicar: después de cada ejercicio de código de los otros temas, escribí en dos renglones
+  el dónde y el para qué de los conceptos que usaste.
+exercises:
+  - name: "Autores de un solo género: ¿qué respuesta suma?"
+    level: facil
+    source: "Final 21/12/2024 · C3"
+    description: |
+      *(Final 21/12/2024 · Parte C, punto 3)*
+
+      ```prolog
+      % esAutorDe(Autor, Obra).
+      esAutorDe(tolkien, elSeniorDeLosAnillos).
+      esAutorDe(tolkien, elHobbit).
+      esAutorDe(rowling, harryPotterYLaCamaraSecreta).
+      esAutorDe(rowling, unaVacanteImprevista).
+      esAutorDe(miguelCervantes, donQuijote).
+      esAutorDe(borges, elAleph).
+
+      % genero(Obra, Genero).
+      genero(elSeniorDeLosAnillos, fantasia).
+      genero(elHobbit, fantasia).
+      genero(harryPotterYLaCamaraSecreta, fantasia).
+      genero(unaVacanteImprevista, novela).
+      genero(donQuijote, novela).
+      genero(elAleph, cuento).
+      ```
+
+      Queremos identificar si un autor se dedica exclusivamente a un único género literario. Por
+      ejemplo, tolkien escribe únicamente fantasía, mientras que rowling no, porque escribió fantasía
+      y novela. El punto 2 pedía una solución que respondiera `autorEspecifico(tolkien)` y
+      `autorEspecifico(Quien)`, es decir, inversible. Esta es una:
+
+      ```prolog
+      autorEspecifico(Autor) :-
+          esAutorDe(Autor, Obra),
+          genero(Obra, Genero),
+          forall(esAutorDe(Autor, OtraObra), genero(OtraObra, Genero)).
+      ```
+
+      El punto 3 pedía: «Indicar en qué partes de su solución aparecen los conceptos de orden
+      superior e inversibilidad». ¿Cuál de estas respuestas suma los puntos?
+    choices:
+      - &facil_ok "Orden superior: el forall/2, que recibe dos consultas y exige que todas las obras del autor sean del género, sin listas ni recursión. Inversibilidad: esAutorDe(Autor, Obra) y genero(Obra, Genero) ligan Autor y Genero antes del forall; por eso responde autorEspecifico(Quien)."
+      - option: "Orden superior: en Prolog un predicado puede recibir otros predicados como argumento, y eso hace la solución más declarativa y expresiva. Inversibilidad: en lógico no hay entradas ni salidas, así que autorEspecifico/1 se puede consultar con o sin variables, como pedía el punto 2."
+        why: |
+          Son definiciones, no la respuesta: no dicen **dónde** está cada concepto en
+          `autorEspecifico/1`, y «más declarativa» serviría para cualquier programa. Además, la frase
+          de la inversibilidad es falsa como regla: un predicado es inversible para un argumento solo
+          si algo lo liga antes de usarlo. Sin `esAutorDe(Autor, Obra)` adelante, una regla que fuera
+          solo `forall(esAutorDe(Autor, OtraObra), genero(OtraObra, fantasia))` recorrería, con
+          `Autor` libre, las obras de todos los autores; como hay obras que no son de fantasía,
+          daría `false` y no respondería a nadie, aunque tolkien cumple.
+      - option: "Orden superior: en esAutorDe/2, que relaciona a cada autor con todas sus obras y así permite recorrerlas. Inversibilidad: Autor es inversible porque aparece en la cabeza de autorEspecifico/1, y por eso se lo puede consultar con Quien."
+        why: |
+          `esAutorDe/2` es un hecho: sus argumentos son individuos (un autor, una obra), no
+          consultas, así que es de primer orden. Y estar en la cabeza no hace inversible a un
+          argumento: hay que mirar qué predicado del cuerpo lo liga primero. Acá es
+          `esAutorDe(Autor, Obra)`. Si el cuerpo fuera solo el `forall`, `Autor` seguiría en la
+          cabeza, pero `autorEspecifico(Quien)` no ligaría `Quien` a ningún autor: el `forall` no
+          liga nada hacia afuera.
+      - option: "Orden superior: en genero(OtraObra, Genero), porque el forall lo recibe como argumento y lo prueba para cada obra. Inversibilidad: el forall recorre todas las obras del autor y así liga Autor, que después sale en la respuesta."
+        why: |
+          Confunde al que recibe con lo que se recibe. El de orden superior es `forall/2`, porque
+          recibe consultas; `genero/2` es un hecho común que se le pasa, como `even` en
+          `filter even numeros`. Y el `forall` no liga nada hacia afuera: solo dice si todas las
+          combinaciones cumplen. A `Autor` lo liga `esAutorDe(Autor, Obra)`, antes del `forall`.
+      - option: "Se usan hechos, reglas, variables y consultas: autorEspecifico/1 es una regla que consulta los hechos esAutorDe/2 y genero/2 con las variables Autor, Obra y Genero, y así responde tanto la consulta individual como la existencial."
+        why: |
+          Son conceptos triviales: hay hechos, reglas, variables y consultas en cualquier programa
+          en Prolog. La cátedra pide los conceptos que se destacan en esta solución, y la consigna
+          además los nombra: orden superior e inversibilidad. Que responda la consulta existencial
+          es justamente la inversibilidad, pero la respuesta no dice qué la hace posible (qué
+          predicado liga `Autor` antes del `forall`), y del orden superior no dice nada.
+    answer: *facil_ok
+    hint: "Para cada concepto, buscá la construcción exacta: qué predicado recibe consultas y qué predicado liga cada variable antes de usarla."
+    explanation: |
+      Suma porque, para cada concepto, nombra **el lugar exacto** y **lo que le aporta a esta
+      solución**:
+
+      - **Orden superior**: el `forall/2` y las dos consultas que recibe, `esAutorDe(Autor, OtraObra)`
+        y `genero(OtraObra, Genero)`. Para qué: expresa «todas
+        las obras del autor son de ese género» sin juntar las obras en una lista ni recorrerlas con
+        recursión.
+      - **Inversibilidad**: `Autor` lo liga `esAutorDe(Autor, Obra)` y `Genero`, `genero(Obra, Genero)`,
+        los dos antes del `forall`. Para qué: que funcione `autorEspecifico(Quien)`, justo lo que
+        pedía el punto 2.
+
+      Ligar `Genero` antes del `forall` no es un detalle. Si quedara libre adentro, como en
+      `forall(esAutorDe(Autor, OtraObra), genero(OtraObra, _))`, cada obra podría tener su propio
+      género y rowling también sería «específica». Y tolkien sale dos veces en la consulta
+      existencial, una por cada obra que genera `esAutorDe(Autor, Obra)`: las repetidas no cambian
+      qué autores cumplen.
+  - name: "Clima: polimorfismo, delegación y encapsulamiento, cada uno en su lugar"
+    level: parcial
+    source: "Final 18/07/2015 · A1 y A4"
+    language: wollok
+    description: |
+      *(Final 18/07/2015 · Ejercicio A, puntos 1 y 4. El original estaba en Smalltalk: acá está
+      pasado a Wollok.)*
+
+      Se quiere calcular el promedio de las temperaturas de un mes a partir de información
+      climática. Cada día tiene una temperatura que sale de una «extraña aunque precisa fórmula»,
+      `(tRef * 1.15 + √tMod) / tInf`, y un clima que la modifica:
+
+      - **normal**: la temperatura efectiva es la de la fórmula;
+      - **con nubes**: se multiplica por la cantidad de nubes;
+      - **con niebla**: se le resta la cantidad de niebla.
+
+      La solución que daba el final está en el editor. En Smalltalk,
+      `tot + d temperatura * d cantNubes` se evalúa de izquierda a derecha, o sea
+      `(tot + temperatura) * nubes`; al pasarlo a Wollok usamos lo que evidentemente quería decir:
+      la temperatura por las nubes. Así calcula bien, pero el mes pregunta de qué tipo es cada día y
+      lee sus datos. El punto 1 pedía: «Proponer una nueva solución, de modo que
+      se mejore (por lo menos) en términos de polimorfismo, delegación y encapsulamiento, indicando
+      en qué lugar se usó cada uno». Y el punto 4, que un día pueda cambiar, por ejemplo, de normal
+      a nublado.
+
+      Rehacela con esta interfaz, que usan las pruebas:
+
+      ```wollok
+      const dia = new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal)
+      dia.temperatura()                        // la fórmula, sin el clima: 27
+      dia.temperaturaEfectiva()                // con el clima
+      dia.clima(new ConNubes(cantNubes = 2))   // el mismo día pasa a estar nublado
+      new ConNiebla(cantNiebla = 3)
+      new Mes(dias = [dia, otroDia]).temperaturaPromedio()
+      ```
+
+      Cada clima entiende `ajustar(temperatura)`: recibe la temperatura de la fórmula y devuelve la
+      efectiva. Las pruebas también usan un clima y un día que tu código no conoce (objetos
+      anónimos definidos en el test): el clima solo entiende `ajustar(temperatura)`, y el día, solo
+      `temperaturaEfectiva()`.
+
+      Antes de escribir, ubicá cada concepto, como pedía el final: ¿quién es el observador de cada
+      polimorfismo, y con qué mensaje? ¿Quién delega en quién? ¿Qué datos deja de conocer el mes?
+    hint: |
+      Hay dos observadores: el mes, que a cada día solo le pide su temperatura efectiva, y el día,
+      que le pide a su clima que ajuste la temperatura. Que el clima sea un objeto aparte, y no una
+      subclase de `Dia`, es lo que permite cambiarlo.
+    initial: |
+      class Mes {
+        const dias = []
+
+        method temperaturaPromedio() {
+          var total = 0
+          var cantidad = 0
+          dias.forEach({ dia =>
+            cantidad = cantidad + 1
+            if (dia.conNubes()) total = total + dia.temperatura() * dia.cantNubes()
+            if (dia.conNiebla()) total = total + dia.temperatura() - dia.cantNiebla()
+            if (dia.esNormal()) total = total + dia.temperatura()
+          })
+          return total / cantidad
+        }
+      }
+
+      class Dia {
+        const tRef
+        const tMod
+        const tInf
+        const property tipo = "normal"
+        const property cantNubes = 0
+        const property cantNiebla = 0
+
+        // extraña aunque precisa fórmula
+        method temperatura() = (tRef * 1.15 + tMod.squareRoot()) / tInf
+        method conNubes() = tipo == "con nubes"
+        method conNiebla() = tipo == "con niebla"
+        method esNormal() = !self.conNubes() && !self.conNiebla()
+      }
+    test: |
+      describe "Temperaturas del mes" {
+        test "La temperatura de un día sale de la fórmula, sin el clima" {
+          assert.equals(27, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal).temperatura())
+          assert.equals(24, new Dia(tRef = 40, tMod = 4, tInf = 2, clima = normal).temperatura())
+        }
+        test "En un día normal, la temperatura efectiva es la de la fórmula" {
+          assert.equals(27, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal).temperaturaEfectiva())
+        }
+        test "Con nubes, se multiplica por la cantidad de nubes de ese día" {
+          assert.equals(54, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = new ConNubes(cantNubes = 2)).temperaturaEfectiva())
+          assert.equals(81, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = new ConNubes(cantNubes = 3)).temperaturaEfectiva())
+        }
+        test "Con niebla, se le resta la cantidad de niebla" {
+          assert.equals(21, new Dia(tRef = 40, tMod = 4, tInf = 2, clima = new ConNiebla(cantNiebla = 3)).temperaturaEfectiva())
+        }
+        test "Todos los climas entienden ajustar(temperatura), también normal" {
+          assert.equals([27, 54, 24], [normal, new ConNubes(cantNubes = 2), new ConNiebla(cantNiebla = 3)].map({ clima => clima.ajustar(27) }))
+        }
+        test "El promedio del mes usa la temperatura efectiva de cada día" {
+          const mes = new Mes(dias = [
+            new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal),
+            new Dia(tRef = 20, tMod = 16, tInf = 1, clima = new ConNubes(cantNubes = 2)),
+            new Dia(tRef = 40, tMod = 4, tInf = 2, clima = new ConNiebla(cantNiebla = 3))
+          ])
+          assert.equals(34, mes.temperaturaPromedio())
+        }
+        test "Un día normal puede pasar a nublado: es el mismo día y el mes lo ve" {
+          const dia = new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal)
+          const mes = new Mes(dias = [dia])
+          assert.equals(27, mes.temperaturaPromedio())
+          dia.clima(new ConNubes(cantNubes = 2))
+          assert.equals(54, mes.temperaturaPromedio())
+          assert.equals(27, dia.temperatura())
+        }
+        test "Un clima nuevo funciona sin tocar Dia" {
+          const ventoso = object {
+            method ajustar(temperatura) = temperatura - 5
+          }
+          assert.equals(22, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = ventoso).temperaturaEfectiva())
+        }
+        test "Un día que el mes no conoce funciona sin tocar Mes" {
+          const diaDeOtraEstacion = object {
+            method temperaturaEfectiva() = 30
+          }
+          const mes = new Mes(dias = [diaDeOtraEstacion, new Dia(tRef = 20, tMod = 16, tInf = 1, clima = normal)])
+          assert.equals(28.5, mes.temperaturaPromedio())
+        }
+      }
+    solution: |
+      class Mes {
+        const dias = []
+
+        method temperaturaPromedio() =
+          dias.sum({ dia => dia.temperaturaEfectiva() }) / dias.size()
+      }
+
+      class Dia {
+        const tRef
+        const tMod
+        const tInf
+        var property clima
+
+        // extraña aunque precisa fórmula
+        method temperatura() = (tRef * 1.15 + tMod.squareRoot()) / tInf
+        method temperaturaEfectiva() = clima.ajustar(self.temperatura())
+      }
+
+      object normal {
+        method ajustar(temperatura) = temperatura
+      }
+
+      class ConNubes {
+        const cantNubes
+
+        method ajustar(temperatura) = temperatura * cantNubes
+      }
+
+      class ConNiebla {
+        const cantNiebla
+
+        method ajustar(temperatura) = temperatura - cantNiebla
+      }
+    explanation: |
+      El punto 1 pedía, además del código, **indicar en qué lugar se usó cada concepto**. Con esta
+      solución:
+
+      - **Polimorfismo, dos veces.** En `Mes.temperaturaPromedio()`, el mes (observador) les manda
+        `temperaturaEfectiva()` a sus días; lo entienden los `Dia` y el día anónimo de la prueba. En
+        `Dia.temperaturaEfectiva()`, el día (observador) le manda `ajustar(temperatura)` a su clima;
+        lo entienden `normal`, los `ConNubes`, los `ConNiebla` y el `ventoso` de la prueba, cada uno
+        a su manera. Para qué: ni el mes ni el día preguntan el tipo, y un clima nuevo es un objeto
+        más que entiende `ajustar(temperatura)`, sin tocar `Dia` ni `Mes`.
+      - **Delegación.** El mes le delega a cada día el cálculo de su temperatura efectiva, y el día le
+        delega a su clima cuánto la modifica. Para qué: decide el que tiene la información; la
+        cantidad de nubes está en el clima, no en el mes.
+      - **Encapsulamiento.** `cantNubes` y `cantNiebla` quedan adentro de cada clima, y `tRef`,
+        `tMod` y `tInf`, adentro del día: nadie de afuera los lee. En el original, el mes leía
+        `dia.cantNubes()` y `dia.cantNiebla()` y elegía la fórmula. Para qué: se puede cambiar cómo
+        calcula un clima sin tocar el mes.
+      - **Composición** (el punto 4). El clima es una referencia del día (`var property clima`), y
+        `dia.clima(new ConNubes(cantNubes = 2))` cambia el comportamiento del mismo día, que sigue en
+        la lista del mes con su fórmula y sus datos. Con una subclase por clima (`DiaConNubes`), pasar
+        de normal a nublado obligaría a crear otro objeto y reemplazarlo en el mes.
+
+      **Qué no hace falta.** Herencia (el punto 2 del final preguntaba si era útil): `normal`,
+      `ConNubes` y `ConNiebla` no comparten código, así que una superclase no aporta nada, y el
+      polimorfismo no la necesita. Los `if` sobre `tipo` desaparecen: cada clima ya sabe qué hacer.
+
+      **Qué controlan las pruebas.** El día anónimo solo entiende `temperaturaEfectiva()`: si el mes
+      le pide `temperatura()` o `clima()`, falla. El clima anónimo solo entiende
+      `ajustar(temperatura)`, y recibe un número, no el día. `normal` también tiene que entender
+      `ajustar(temperatura)`: un `Dia` que pregunte `clima == normal` para tratarlo aparte no pasa. Y
+      el mismo día cambia de clima con el mes ya armado. El comportamiento no cambió: el código del
+      editor también da 34 para el mes de tres días de la prueba.
+  - name: "Admisión a competencias: dónde y para qué"
+    level: final
+    source: "Final 14/12/2024 · B3-B4"
+    description: |
+      *(Final 14/12/2024 · Parte B, puntos 3 y 4)*
+
+      Se desea modelar en el paradigma funcional un sistema de admisión para competencias
+      deportivas. Existen atletas que desean participar en una competencia que tiene una serie de
+      requisitos, de manera que no se permite la inscripción de aquellos que incumplan alguno de
+      ellos. Puede haber diversos requisitos, como por ejemplo que solo se inscriban atletas de una
+      cierta nacionalidad, que no se permita la inscripción de quienes tengan menos de cierta edad,
+      o que no puedan participar atletas con ciertos tipos de equipamiento no permitido. Puede haber
+      competencias con más requisitos que otras, sin requisitos, o con requisitos similares, como
+      restringir la participación por nacionalidad, pero con diferentes criterios específicos. Por
+      lo tanto, de los atletas se debe conocer la edad, la nacionalidad y el equipamiento que llevan
+      consigo.
+
+      Los puntos 1 y 2 (los tipos y una competencia de ejemplo) son el Final del tema *Modelado de
+      información*. Acá partimos de esta resolución, que funciona, con el punto 3 ya resuelto:
+
+      ```haskell
+      type Requisito = Atleta -> Bool
+
+      data Atleta = Atleta {
+        edad :: Int,
+        nacionalidad :: String,
+        equipamiento :: [String]
+      }
+
+      data Competencia = Competencia {
+        nombre :: String,
+        requisitos :: [Requisito]
+      }
+
+      soloDe :: String -> Requisito
+      soloDe pais = (== pais) . nacionalidad
+
+      edadMinima :: Int -> Requisito
+      edadMinima minima = (>= minima) . edad
+
+      sinEquipamiento :: String -> Requisito
+      sinEquipamiento prohibido = not . elem prohibido . equipamiento
+
+      maraton :: Competencia
+      maraton = Competencia "Maratón de Buenos Aires"
+        [soloDe "Argentina", edadMinima 18, sinEquipamiento "auriculares"]
+
+      cumpleRequisitos :: Competencia -> Atleta -> Bool
+      cumpleRequisitos competencia atleta = all ($ atleta) (requisitos competencia)
+
+      controlDeInscripcion :: Competencia -> [Atleta] -> [Atleta]
+      controlDeInscripcion competencia = filter (cumpleRequisitos competencia)
+      ```
+
+      El final pedía: (3) desarrollar la función `controlDeInscripcion`, que permita saber qué
+      atletas de una lista de espera cumplen los requisitos para participar en la competencia, y (4)
+      «indicar dónde y para qué se utilizaron los siguientes conceptos: composición, aplicación
+      parcial, orden superior».
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: &final_vacia "Para una competencia sin requisitos, controlDeInscripcion devuelve toda la lista de espera: all de una lista vacía da True, porque nadie incumple ningún requisito. No hace falta un caso aparte."
+        why: |
+          Hay que marcarla. Si `requisitos competencia` es `[]`, `all ($ atleta) []` da `True` para
+          cualquier atleta: «se cumplen todos los requisitos» es verdadero por vacuidad, igual que un
+          `forall` sin nada que recorrer en lógico. Por eso
+          `controlDeInscripcion (Competencia "Libre" []) atletas` devuelve `atletas` entera, que es
+          lo que pide el enunciado: si no hay requisitos, nadie queda afuera.
+      - option: "Para una competencia sin requisitos hay que agregar un caso aparte, controlDeInscripcion (Competencia _ []) atletas = atletas: sin él, all de una lista vacía da False, porque no hay ningún requisito que se cumpla, y no pasa nadie."
+        why: |
+          Confunde `all` con «hay al menos uno que se cumple», que es `any`: `any` de una lista
+          vacía sí da `False`. `all` de una lista vacía da `True`, porque no hay ningún requisito que
+          falle, así que el caso aparte sobra: la definición general ya deja pasar a todos. Y tal
+          como está escrito, ni siquiera compila junto a la de arriba: tiene dos parámetros y la
+          general, uno, y todas las ecuaciones de una función tienen que tener la misma cantidad
+          (*Equations for ‘controlDeInscripcion’ have different numbers of arguments*).
+      - option: &final_os "Orden superior, dónde: filter recibe cumpleRequisitos competencia en controlDeInscripcion, y all recibe ($ atleta) en cumpleRequisitos. Para qué: all aplica requisitos que no conoce, así que uno nuevo (una edad máxima) es una función más, sin tocar el resto."
+        why: |
+          Hay que marcarla. Nombra las dos funciones que reciben funciones y dónde están, y el para
+          qué sale del enunciado («puede haber diversos requisitos»): como los requisitos son
+          funciones que `all` usa sin conocer, sumar uno de otra clase no cambia ni
+          `cumpleRequisitos` ni `controlDeInscripcion`. Además, nadie escribe el recorrido de las
+          listas. Es lo que pide el 07/12/2024
+          cuando dice «justificar la utilidad del concepto de orden superior en la solución
+          planteada».
+      - option: &final_ap "Aplicación parcial, dónde (entre otros lugares): soloDe \"Argentina\", edadMinima 18 y sinEquipamiento \"auriculares\" en maraton, y cumpleRequisitos competencia en controlDeInscripcion. Para qué: la misma soloDe sirve con otro país, y filter recibe el Atleta -> Bool que necesita."
+        why: |
+          Hay que marcarla: no nombra todos los lugares, pero lo que dice es cierto. Cada expresión
+          está señalada con su lugar, y el para qué es concreto: el enunciado pide «requisitos
+          similares [...] con diferentes criterios específicos», y eso es aplicar parcialmente la
+          misma función con otro país, para cada competencia que restringe por nacionalidad. En el
+          otro lugar, la aplicación parcial deja la función del tipo exacto que `filter` espera. En
+          tu respuesta al punto 4 van todos: también son aplicación parcial `(== pais)`,
+          `(>= minima)` y `elem prohibido` en los requisitos, `($ atleta)` en `cumpleRequisitos` y
+          el propio `filter (cumpleRequisitos competencia)`, al que le falta la lista.
+      - option: &final_comp "Composición, dónde: en soloDe, edadMinima y sinEquipamiento, por ejemplo (== pais) . nacionalidad. Para qué: cada requisito encadena funciones que ya existen (el campo y la comparación), sin una auxiliar que nombre al atleta."
+        why: |
+          Hay que marcarla. Los tres requisitos están escritos con `.`, y el para qué es lo que gana
+          esta solución: `soloDe pais` es «tomar la nacionalidad y compararla con `pais`», armada con
+          el campo `nacionalidad` y la sección `(== pais)`, sin una definición que reciba al atleta.
+      - option: "Composición, dónde: en controlDeInscripcion, porque filter (cumpleRequisitos competencia) compone filter con cumpleRequisitos. Para qué: encadenar el armado del criterio de cada competencia con el filtrado de la lista de espera, sin una auxiliar que reciba la lista."
+        why: |
+          Ahí no hay ningún `.`: `cumpleRequisitos competencia` se le pasa a `filter` como argumento.
+          Eso es orden superior (`filter` recibe una función) y aplicación parcial (a las dos les
+          falta un argumento), no composición. Componer es encadenar: que lo que devuelve una función
+          sea lo que recibe la otra, como en `(== pais) . nacionalidad`. El para qué describe una
+          composición que, escrita así, no está.
+      - option: &final_pf "controlDeInscripcion = filter . cumpleRequisitos también es correcta, y en esa versión sí hay composición en controlDeInscripcion: lo que devuelve cumpleRequisitos al recibir la competencia, un Atleta -> Bool, es lo que recibe filter."
+        why: |
+          Hay que marcarla. `cumpleRequisitos :: Competencia -> (Atleta -> Bool)` y
+          `filter :: (Atleta -> Bool) -> [Atleta] -> [Atleta]`: la imagen de la primera coincide con
+          el dominio de la segunda, así que `filter . cumpleRequisitos` es
+          `Competencia -> [Atleta] -> [Atleta]`, la misma firma, y da los mismos resultados. Si
+          escribís esta versión, en el punto 4 la composición también va en `controlDeInscripcion`.
+      - option: "Orden superior, dónde: también en edad, nacionalidad y equipamiento, que son de orden superior porque se usan dentro de una composición. Para qué: que cada requisito lea del atleta solo el dato que necesita, y que uno sobre otro dato sea un campo más."
+        why: |
+          Que una función se pase como argumento no la vuelve de orden superior.
+          `edad :: Atleta -> Int` recibe un atleta y devuelve un número: es de primer orden, como
+          `even` cuando se la pasás a `filter` (el de orden superior es `filter`). La cátedra lo
+          distingue así: componer dos funciones de primer orden, como `palindromo . nombre`, arma
+          otra función de primer orden. Y el para qué tampoco suma: leer un dato del atleta es lo
+          que hace cualquier campo de un `data`.
+      - option: "Una respuesta completa al punto 4 es: «Orden superior: una función que recibe otra por parámetro. Aplicación parcial: pasarle a una función menos argumentos de los que necesita. Composición: (f . g) x = f (g x). Los tres hacen la solución más declarativa y reutilizable»."
+        why: |
+          Son las tres definiciones y un beneficio que vale para cualquier programa: no dice
+          **dónde** está cada concepto ni **qué gana** esta solución. El 07/12/2024 lo aclara en la
+          consigna: «no valen respuestas genéricas, no se pide la definición». Compará con las
+          opciones que nombran la función, la expresión y lo que permite el enunciado.
+      - option: "Expresiones lambda, dónde: en cumpleRequisitos, ($ atleta) es una lambda que recibe cada requisito y lo aplica al atleta. Para qué: probar todos los requisitos de la competencia sobre el mismo atleta sin definir una auxiliar con nombre."
+        why: |
+          En esta solución no hay ningún `\`. `($ atleta)` es una sección: el operador `$` con su
+          segundo operando ya puesto, o sea, aplicación parcial. Hace lo mismo que la lambda
+          `\requisito -> requisito atleta` (la que usa la resolución que circula de este final), pero
+          no es una lambda. Nombrar un concepto que no está es un error tan visible como olvidarse uno
+          que está; en las preguntas de marcar (como la del 20/02/2016 A1) la cátedra mezcla
+          conceptos que no aparecen.
+    answers:
+      - *final_vacia
+      - *final_os
+      - *final_ap
+      - *final_comp
+      - *final_pf
+    hint: |
+      Para cada concepto buscá la expresión exacta: ¿hay un `.`? ¿A quién le faltan argumentos?
+      ¿Quién recibe una función? Para el punto 3, probá con una competencia sin requisitos.
+    explanation: |
+      **Una respuesta para el punto 4**, con el formato que se pide:
+
+      - **Orden superior**: `filter` recibe `cumpleRequisitos competencia` en `controlDeInscripcion`,
+        y `all` recibe `($ atleta)` en `cumpleRequisitos`. Para qué: los requisitos son funciones que
+        `all` aplica sin conocer, así que uno de otra clase es una función más y no se toca ni
+        `cumpleRequisitos` ni `controlDeInscripcion`; y nadie escribe el recorrido de las listas.
+      - **Aplicación parcial**: `soloDe "Argentina"`, `edadMinima 18` y
+        `sinEquipamiento "auriculares"` en `maraton`, y `cumpleRequisitos competencia` en
+        `controlDeInscripcion` (y `filter` con ese único argumento, al que le falta la lista); y,
+        dentro de los requisitos, las secciones `(== pais)` y `(>= minima)`, `elem prohibido` en
+        `sinEquipamiento` y `($ atleta)` en `cumpleRequisitos`. Para qué: una misma `soloDe` sirve
+        para cada competencia que restringe por nacionalidad, con su país;
+        `cumpleRequisitos competencia` es el criterio `Atleta -> Bool` que `filter` necesita; y
+        cada sección y `elem prohibido` dejan la función de un argumento que necesitan la
+        composición o `all`.
+      - **Composición**: en los tres requisitos, como `(== pais) . nacionalidad`. Para qué: cada uno
+        se arma con funciones que ya existen, sin una auxiliar que reciba al atleta. Si escribís
+        `controlDeInscripcion = filter . cumpleRequisitos`, también hay composición ahí.
+
+      **El punto 3.** `all` de una lista vacía es `True`: con una competencia sin requisitos pasan
+      todos, que es lo correcto, sin un caso aparte.
+
+      **Lo que resta**: llamar composición a pasarle un argumento a `filter`, decir que `edad` es de
+      orden superior porque está en una composición, contestar con las definiciones y llamar lambda
+      a la sección `($ atleta)`.
+
+      La resolución que circula de este final no responde el punto 4 y no usa composición en ningún
+      lado: su `controlDeInscripcion` recibe directamente la lista de requisitos y filtra con una
+      auxiliar que hace `all (\requisito -> requisito atleta) requisitos`, que funciona igual. El
+      mismo pedido, con un firewall en lugar de competencias, estaba en el 16/02/2019 A4.

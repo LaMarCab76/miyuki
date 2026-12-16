@@ -1,0 +1,580 @@
+id: 73
+chapter: 3
+paradigm: objetos
+name: "Objetos básicos, bloques y colecciones"
+description: |
+  Números, strings, booleanos y fechas son objetos inmutables; un bloque es código que se guarda,
+  se pasa por parámetro y se evalúa con `apply`; una colección conoce a muchos objetos y entiende
+  mensajes como `filter`, `map`, `sum`, `any` y `all`, que suben la declaratividad sin efecto.
+modules: "Módulo 04 (y los bloques del Módulo 12)"
+frequency: "Alta"
+frequency_note: |
+  Como eje de una pregunta aparece en pocos finales (22/02/2025 A1, 19/07/2025 C1 y, antes,
+  18/07/2015, 13/02/2016, 27/02/2016 y 16/12/2017), pero la mayoría de las soluciones superadoras
+  de objetos se escriben con `filter`, `all`, `any` o `sum`, y el final corrige si usaste `forEach`
+  para consultar.
+theory: |
+  ## La idea
+
+  Wollok trae de fábrica tres familias de objetos que aparecen en cualquier solución: los
+  **objetos básicos** (números, booleanos, strings y fechas), los **bloques** (código que es un
+  objeto) y las **colecciones** (un objeto que conoce a muchos). Con ellos no cambia la regla del
+  paradigma: todo es un objeto y todo se hace mandando mensajes. Lo que el final te pide mirar son
+  dos cosas:
+
+  - ¿Este mensaje **devuelve un objeto nuevo** o **modifica** uno que ya existía? Eso es el efecto.
+  - ¿Le estoy **pidiendo** el resultado a la colección o lo estoy **armando a mano**? Eso es la
+    declaratividad.
+
+  ## Objetos básicos: inmutables
+
+  Los números, los booleanos, los strings y las fechas son **inmutables**: ningún mensaje les
+  cambia el estado. Las operaciones devuelven otro objeto.
+
+  ```wollok
+  const precio = 1500
+  precio + 300                  // un número nuevo (1800): precio sigue siendo 1500
+  "hola" + " mundo"             // un string nuevo
+  5.between(2, 7)               // true
+  (3.1416).truncate(2)          // 3.14
+
+  const inicio = new Date(day = 5, month = 4, year = 2025)
+  inicio.plusDays(30)           // otra fecha, el 5 de mayo
+  inicio                        // sigue siendo el 5 de abril
+  inicio.minusDays(1) < inicio  // true; restar dos fechas da la diferencia en días
+  ```
+
+  Los booleanos se combinan con `and`, `or` y `not` (o `&&`, `||` y `!`), y los números se
+  redondean a 5 decimales. Dos cosas que se confunden seguido:
+
+  - `var total = 0` y después `total = total + 5` no modifica al 0: hace que la referencia `total`
+    apunte a otro número. Cambia la **referencia**, no el número.
+  - `const` no quiere decir inmutable. `const socios = []` impide reasignar `socios`, pero la lista
+    se puede modificar con `add` y `remove`. La referencia es fija; la colección a la que apunta, no.
+
+  ## Bloques: código que es un objeto
+
+  Un **bloque** es un objeto que representa un pedazo de código. Se escribe entre llaves, con los
+  parámetros antes de la flecha, y se evalúa mandándole `apply` con tantos argumentos como
+  parámetros tenga:
+
+  ```wollok
+  const doble = { numero => numero * 2 }
+  doble.apply(21)                     // 42
+  { a, b => a.max(b) }.apply(4, 2)    // 4
+  const saludo = { "hola" }           // sin parámetros
+  saludo.apply()                      // "hola"
+  ```
+
+  Sin `apply` tenés el bloque, no su resultado: `saludo` es un bloque y `saludo.apply()` es
+  `"hola"`. Como es un objeto, un bloque se guarda en una referencia, se pasa por parámetro y se
+  evalúa después, cuando haga falta. Su uso principal es ese: pasarle a una colección el criterio
+  para filtrar, transformar o sumar.
+
+  **El bloque conoce el contexto donde se definió.** Además de sus parámetros, ve las referencias
+  que había alrededor, y las ve **como están cuando se evalúa**, no como estaban cuando se creó:
+
+  ```wollok
+  var destinatario = "mundo"
+  const saludar = { "hola " + destinatario }
+  destinatario = "Sofi"
+  saludar.apply()                     // "hola Sofi"
+  ```
+
+  También puede reasignar esas referencias o mandar mensajes de acción: un bloque puede tener
+  efecto.
+
+  **Bloques y lambdas.** `{ a, b => a + b }` en Wollok y `\a b -> a + b` en Haskell son
+  comportamiento sin nombre que se pasa por parámetro: describís el criterio y otro pone el
+  algoritmo. La diferencia es que una lambda de Haskell solo calcula un valor, y un bloque de
+  Wollok además puede **producir efecto**, como `{ socio => socio.cobrarCuota(500) }`.
+
+  ## Colecciones: un objeto que conoce a muchos
+
+  Una colección modela una relación de uno a muchos: un club tiene socios; un equipo, jugadores.
+  Pensala como un **conjunto de referencias**: los socios no están adentro de la colección, la
+  colección los conoce, y el mismo socio puede estar en varias colecciones a la vez. Hay dos
+  tipos, y se elige según el dominio:
+
+  - **Lista** `[]`: tiene orden y admite repetidos. `[1, 2] == [2, 1]` da `false`.
+  - **Conjunto** `#{}`: no tiene orden ni repetidos. `#{1, 2} == #{2, 1}` da `true`, y `#{1, 2, 2}`
+    tiene dos elementos.
+
+  Una lista y un conjunto nunca son iguales, aunque tengan los mismos elementos. Para pasar de uno
+  a otro están `asSet()` y `asList()`. El ejemplo que usamos en el resto de la lectura:
+
+  ```wollok
+  class Socio {
+    const property nombre
+    const property edad
+    var deuda = 0
+
+    method deuda() = deuda
+    method estaAlDia() = deuda == 0
+    method cobrarCuota(monto) { deuda = deuda + monto }
+  }
+
+  object club {
+    const socios = []
+
+    method asociar(socio) { socios.add(socio) }
+    method morosos() = socios.filter({ socio => !socio.estaAlDia() })
+    method nombres() = socios.map({ socio => socio.nombre() })
+    method deudaTotal() = socios.sum({ socio => socio.deuda() })
+    method hayMenoresDe(edad) = socios.any({ socio => socio.edad() < edad })
+    method estanTodosAlDia() = socios.all({ socio => socio.estaAlDia() })
+    method elQueMasDebe() = socios.max({ socio => socio.deuda() })
+    method cobrarCuota(monto) { socios.forEach({ socio => socio.cobrarCuota(monto) }) }
+  }
+  ```
+
+  El `club` delega en cada socio: no sabe cómo calcula su deuda ni cuándo está al día. Si mañana
+  hay socios vitalicios, alcanza con que entiendan los mismos mensajes. Fijate también en
+  `hayMenoresDe(edad)`: el bloque usa `edad`, que no es parámetro suyo sino del método. Es el
+  contexto del bloque.
+
+  ## Los mensajes de colección
+
+  | Querés… | Mensaje | Devuelve |
+  | --- | --- | --- |
+  | cuántos hay | `size()` | un número |
+  | los que cumplen algo | `filter(bloque)` | una colección nueva, del mismo tipo |
+  | transformar cada uno | `map(bloque)` | una **lista** nueva |
+  | sumar algo de cada uno | `sum(bloque)` | un número |
+  | si alguno cumple | `any(bloque)` | un booleano |
+  | si todos cumplen | `all(bloque)` | un booleano |
+  | cuántos cumplen | `count(bloque)` | un número |
+  | el primero que cumple | `find(bloque)` | el elemento; si no hay ninguno, error |
+  | el mayor o el menor según algo | `max(bloque)`, `min(bloque)` | el elemento; si está vacía, error |
+  | si está un objeto | `contains(objeto)` | un booleano |
+  | una copia ordenada | `sortedBy({ a, b => ... })` | una lista nueva |
+  | reducir a un valor | `fold(inicial, { acumulado, e => ... })` | el valor final |
+  | hacer algo con cada uno | `forEach(bloque)` | nada |
+  | agregar o sacar | `add(objeto)`, `remove(objeto)` | nada |
+
+  Dos detalles que el final aprovecha:
+
+  - `map` devuelve siempre una lista, aunque la colección original sea un conjunto (el apunte del
+    Módulo 04 muestra otra cosa, pero el Wollok de Miyuki devuelve una lista). Si querés un
+    conjunto, pedí `asSet()` al final.
+  - Con la colección vacía, `sum` da 0, `any` da `false` y `all` da `true` (nadie incumple),
+    mientras que `find`, `max` y `min` fallan. Pensá siempre el caso vacío.
+
+  ## Declaratividad: pedir en vez de recorrer
+
+  ```wollok
+  // Recorriendo a mano
+  method deudaTotal() {
+    var total = 0
+    socios.forEach({ socio => total = total + socio.deuda() })
+    return total
+  }
+  ```
+
+  ```wollok
+  // Pidiéndoselo a la colección
+  method deudaTotal() = socios.sum({ socio => socio.deuda() })
+  ```
+
+  Las dos dan lo mismo. La primera dice **cómo**: arrancá en 0, recorré, acumulá, devolvé. La
+  segunda dice **qué** se quiere y deja el algoritmo en la colección: es más declarativa, más corta
+  y no tiene un estado auxiliar que se pueda inicializar mal. Que haya un bloque no alcanza:
+  `forEach` también recibe uno, y la primera versión no es declarativa. Lo que sube la
+  declaratividad es usar el mensaje que dice lo que querés.
+
+  La regla que da la cátedra: **`forEach` es para cuando querés efecto** sobre los elementos, como
+  en `cobrarCuota`. Si estás consultando y aparece un acumulador o una colección auxiliar, hay un
+  mensaje que lo dice mejor.
+
+  ## Efecto: ¿qué objeto cambió?
+
+  Un mensaje tiene **efecto** cuando, después de evaluarlo, quedó distinto algún objeto que ya
+  existía: se reasignó una referencia de su estado, o se agregaron o sacaron elementos de una
+  colección que conoce. Para decidirlo no alcanza con ver un `add` o un `=`: seguí **qué objeto**
+  cambió y quién lo puede ver después.
+
+  - `filter`, `map`, `sum`, `any`, `all`, `find`, `max` y `sortedBy` **no tienen efecto**: la
+    colección original queda igual y, si devuelven una colección, es nueva. Pedir `club.morosos()`
+    no le saca socios al club.
+  - `add`, `remove`, y `forEach` con un bloque que manda mensajes de acción, **sí**:
+    `club.cobrarCuota(500)` le cambia la deuda a cada socio.
+  - Hay pares que se parecen y no son lo mismo: `lista.sortedBy({ a, b => a < b })` devuelve una
+    lista nueva ordenada; `lista.sortBy({ a, b => a < b })` ordena la misma lista, y eso es efecto.
+
+  ## Errores comunes
+
+  - **Olvidar el `apply`.** Evaluar `saludo` te da el bloque; el resultado es `saludo.apply()`.
+  - **Creer que el bloque se guarda una copia del contexto.** Ve la referencia, no el valor que
+    tenía al crearse.
+  - **Esperar que `filter` o `map` modifiquen la colección.** Devuelven una colección nueva.
+  - **Recorrer con `forEach` para consultar.** Un acumulador o una lista auxiliar que se llena con
+    `add` son la señal de que hay un mensaje de colección que lo dice directo.
+  - **Pedirle las cosas a la colección con rodeos.** `filter(...).size() > 0`, `map(...).sum()` o
+    un `if` adentro de un `fold` suelen decirse con un solo mensaje.
+  - **Olvidar el caso vacío.** `max` y `find` fallan sin elementos; `all` da `true`.
+  - **Comparar una lista con un conjunto.** Nunca son iguales: `assert.equals(#{a, b}, [a, b])`
+    falla.
+  - **Creer que un bloque arregla la delegación.** Si adentro del bloque se pregunta de qué tipo
+    es cada elemento para decidir, la colección está bien usada pero la decisión sigue en el objeto
+    equivocado.
+
+  ## Cómo lo pregunta el final
+
+  1. **«Presenta detalles algorítmicos que pueden simplificarse».** *13/02/2016 B1c*, en
+     Smalltalk: la cantidad reservada de un producto se sumaba con `do:`, un `ifTrue:` y un
+     acumulador, y había que corregirlo «mencionando el concepto asociado». *27/02/2016 C2c*:
+     `Empresa>>sueldoTotal` arranca con `t := 0` y suma el sueldo de cada empleado con `do:`.
+     Se responde con el mensaje que lo dice (en Wollok, `sum` con un bloque; en 13/02/2016, con un
+     `filter` antes, porque el `ifTrue:` elegía las reservas del producto) y con el concepto:
+     **declaratividad**, porque recorrer y acumular queda a cargo de la colección. *18/07/2015 A3*
+     lo pide como comparación: `Mes>>temperaturaPromedio`, con dos acumuladores, contra tu
+     solución, «en términos de expresividad y declaratividad».
+  2. **Una condición sobre la colección dicha con rodeos.** *19/07/2025 C1*: el crítico «light»
+     pregunta `restaurant.platos().filter({ plato => plato.calorias() >= 300 }).size() == 0`
+     (el enunciado dice `calorios`). Leelo en castellano: «todos los platos tienen menos de 300
+     calorías». Es uno de los problemas que pide analizar ese punto, no el único.
+  3. **Escribir la consulta con un bloque adentro de otro.** *07/12/2024, Objetos 1b*:
+     `preferidosDelComite`, los videojuegos que cumplen con las preferencias de **todos** los
+     jugadores del comité. Es un filtro sobre los videojuegos cuyo criterio pregunta algo de todos
+     los jugadores: el bloque de adentro usa el videojuego del bloque de afuera.
+  4. **`forEach` cuando sí hay efecto.** *06/12/2025, Objetos 3*: «se le suministra de a un
+     medicamento por vez, pero a todos los pollos por igual». Suministrar cambia a cada pollo, así
+     que ahí `forEach` es el mensaje justo.
+
+  Como advierten los finales: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. No alcanza con «es más declarativo»: señalá el acumulador o el `forEach` y decí con
+  qué mensaje lo reemplazás.
+exercises:
+  - name: "Compliqueti101: la bandera que busca un 10"
+    level: facil
+    source: "Final 16/12/2017 · C1c"
+    description: |
+      *(Final 16/12/2017, C1c. La excepción está escrita con la sintaxis actual de Wollok.)*
+
+      Para aprobar Compliqueti101, alguna de las notas de la cursada tiene que haber sido 10. La
+      solución de la consultora lo resolvía así, dentro de la clase `Cursada`:
+
+      ```wollok
+      var bool = false
+      notas.forEach({ nota => if (nota == 10) bool = true })
+      if (bool) return bool
+      else throw new Exception(message = "No aprobó")
+      ```
+
+      El punto C1c pedía justificar los problemas de declaratividad. ¿Con qué expresión se
+      reemplaza a `bool`, y a las dos líneas que la calculan, sin cambiar el resultado?
+    choices:
+      - option: "notas.all({ nota => nota == 10 })"
+        why: |
+          Las dos preguntan algo de las notas con el mismo bloque, pero `all` pide que **todas**
+          cumplan. Con las notas `[10, 4]`, `bool` queda en `true` y `all` da `false`: una cursada
+          que tuvo un 10 no aprobaría. Tampoco coinciden sin notas: `all` da `true` (nadie
+          incumple) y `bool` se queda en `false`.
+      - option: "notas.find({ nota => nota == 10 })"
+        why: |
+          `find` sirve para obtener el elemento, no para preguntar si existe. Con un 10 devuelve
+          el número 10, no `true`, y el `if` falla porque espera un booleano. Sin ningún 10 es
+          peor: `find` no devuelve `false`, sino que falla porque no hay elemento que cumpla.
+      - "notas.any({ nota => nota == 10 })"
+      - option: "notas.filter({ nota => nota == 10 })"
+        why: |
+          `filter` devuelve una colección nueva con los 10, no un booleano: un `if` con una lista
+          falla. Se podría preguntar si esa colección está vacía, pero es dar una vuelta: arma una
+          colección que nadie usa para algo que un solo mensaje responde directo.
+      - option: "notas.forEach({ nota => nota == 10 })"
+        why: |
+          `forEach` evalúa el bloque por su efecto y no devuelve nada: cada comparación se calcula
+          y se descarta. Wollok ni siquiera deja usarlo como condición: el `if` falla porque
+          `forEach` no produce ningún valor. Y sin la asignación a `bool`, el bloque ya no tiene
+          efecto: no queda registro de que apareció un 10.
+    answer: "notas.any({ nota => nota == 10 })"
+    explanation: |
+      `any` es exactamente «¿alguna nota cumple?» y devuelve el booleano que el `if` necesita, sin
+      bandera ni recorrido a mano. Da lo mismo que la bandera para cualquier lista de notas,
+      también la vacía (las dos dan `false`), y queda `if (notas.any({ nota => nota == 10 }))`.
+
+      La versión original dice **cómo**: inicializa una bandera, recorre, la prende y la consulta.
+      La nueva dice **qué** se quiere y deja el recorrido a la colección: eso es la declaratividad
+      que pedía el punto. Además, `forEach` queda para lo que es, producir efecto.
+
+      El mismo método tenía otro recorrido a mano, el contador de notas aprobadas (`acum`, que se
+      incrementaba adentro de un `forEach`): es `notas.count({ nota => nota >= 6 })`. Y como acá
+      la condición es una igualdad, `notas.contains(10)` también sirve.
+  - name: "Vivero: consultas y riego sin recorrer a mano"
+    level: parcial
+    description: |
+      Un vivero tiene cactus y helechos. Las dos clases ya están cargadas y sus instancias
+      entienden los mismos mensajes: `altura()` (en cm), `especie()`, `estaSedienta()`,
+      `litrosPorRiego()`, `regar()` y `riegos()` (cuántas veces la regaron).
+
+      Completá la clase `Vivero`, que conoce sus plantas en `const plantas`. Resolvé cada mensaje
+      con mensajes de colección (casi todos reciben un bloque), **sin recorrer a mano**: sin
+      acumuladores ni listas auxiliares.
+
+      - `agregar(planta)` y `cantidadDePlantas()`.
+      - `sedientas()`: las plantas que están sedientas.
+      - `litrosParaRegar()`: los litros que hacen falta para regar una vez a cada sedienta.
+      - `especies()`: el **conjunto** de especies del vivero, sin repetidos.
+      - `laMasAlta()`: la planta más alta (la planta, no su altura).
+      - `hayAlgunaMasAltaQue(centimetros)`.
+      - `estanTodasRegadas()`: si ninguna está sedienta. Un vivero vacío está todo regado.
+      - `regarSedientas()`: riega una vez a cada planta sedienta, y a ninguna otra.
+
+      Las pruebas crean los objetos así:
+
+      ```wollok
+      new Vivero()
+      new Vivero(plantas = [cactus, helecho])
+      new Cactus(altura = 40, diasSinRiego = 30)   // sediento: más de 20 días sin riego
+      new Helecho(altura = 30, humedad = 20)       // sediento: menos de 40 de humedad
+      ```
+
+      También usan una planta que tu código no conoce (un objeto anónimo definido en el test):
+      tiene que funcionar sin tocar tu solución.
+    hint: |
+      Cada consulta es una línea: elegí el mensaje de colección que dice lo que pide el nombre del
+      método. `forEach` va solo donde hay que cambiar a las plantas.
+    extra: |
+      class Cactus {
+        const property altura
+        var diasSinRiego = 0
+        var riegos = 0
+
+        method especie() = "cactus"
+        method estaSedienta() = diasSinRiego > 20
+        method litrosPorRiego() = 1
+        method regar() {
+          diasSinRiego = 0
+          riegos = riegos + 1
+        }
+        method riegos() = riegos
+      }
+
+      class Helecho {
+        const property altura
+        var humedad = 100
+        var riegos = 0
+
+        method especie() = "helecho"
+        method estaSedienta() = humedad < 40
+        method litrosPorRiego() = altura / 10
+        method regar() {
+          humedad = 100
+          riegos = riegos + 1
+        }
+        method riegos() = riegos
+      }
+    initial: |
+      class Vivero {
+        const plantas = []
+      }
+    test: |
+      describe "Vivero" {
+        test "Agregar plantas las suma al vivero, aunque la colección sea const" {
+          const vivero = new Vivero()
+          vivero.agregar(new Cactus(altura = 10))
+          vivero.agregar(new Helecho(altura = 30))
+          assert.equals(2, vivero.cantidadDePlantas())
+        }
+        test "Las sedientas son las que necesitan agua" {
+          const cactusSeco = new Cactus(altura = 40, diasSinRiego = 30)
+          const cactusRegado = new Cactus(altura = 15, diasSinRiego = 5)
+          const helechoSeco = new Helecho(altura = 30, humedad = 20)
+          const vivero = new Vivero(plantas = [cactusSeco, cactusRegado, helechoSeco])
+          assert.equals(#{cactusSeco, helechoSeco}, vivero.sedientas().asSet())
+        }
+        test "Pedir las sedientas no saca plantas del vivero" {
+          const vivero = new Vivero(plantas = [
+            new Cactus(altura = 40, diasSinRiego = 30),
+            new Cactus(altura = 15),
+            new Helecho(altura = 30, humedad = 20)
+          ])
+          vivero.sedientas()
+          assert.equals(3, vivero.cantidadDePlantas())
+        }
+        test "Los litros alcanzan para regar una vez a cada sedienta, y solo a ellas" {
+          // Cactus seco: 1 litro. Helecho seco de 30 cm: 3 litros. Las otras dos no cuentan.
+          const vivero = new Vivero(plantas = [
+            new Cactus(altura = 40, diasSinRiego = 30),
+            new Cactus(altura = 15, diasSinRiego = 5),
+            new Helecho(altura = 30, humedad = 20),
+            new Helecho(altura = 50, humedad = 80)
+          ])
+          assert.equals(4, vivero.litrosParaRegar())
+        }
+        test "Sin sedientas no hace falta agua" {
+          assert.equals(0, new Vivero(plantas = [new Cactus(altura = 10)]).litrosParaRegar())
+        }
+        test "Las especies son un conjunto: no se repiten" {
+          const vivero = new Vivero(plantas = [
+            new Cactus(altura = 40),
+            new Cactus(altura = 15),
+            new Helecho(altura = 30)
+          ])
+          assert.equals(#{"cactus", "helecho"}, vivero.especies())
+        }
+        test "La más alta es la planta, no su altura" {
+          const helechoAlto = new Helecho(altura = 120)
+          const vivero = new Vivero(plantas = [new Cactus(altura = 40), helechoAlto, new Cactus(altura = 15)])
+          assert.equals(helechoAlto, vivero.laMasAlta())
+        }
+        test "Hay alguna más alta que una altura dada" {
+          const vivero = new Vivero(plantas = [new Cactus(altura = 40), new Helecho(altura = 30)])
+          assert.that(vivero.hayAlgunaMasAltaQue(39))
+          assert.notThat(vivero.hayAlgunaMasAltaQue(40))
+        }
+        test "Están todas regadas cuando ninguna está sedienta" {
+          assert.that(new Vivero(plantas = [new Cactus(altura = 10), new Helecho(altura = 30)]).estanTodasRegadas())
+          assert.notThat(new Vivero(plantas = [new Cactus(altura = 10), new Helecho(altura = 30, humedad = 10)]).estanTodasRegadas())
+        }
+        test "Un vivero vacío está todo regado" {
+          assert.that(new Vivero().estanTodasRegadas())
+        }
+        test "Regar las sedientas las deja regadas" {
+          const cactusSeco = new Cactus(altura = 40, diasSinRiego = 30)
+          const helechoSeco = new Helecho(altura = 30, humedad = 20)
+          const vivero = new Vivero(plantas = [cactusSeco, helechoSeco])
+          vivero.regarSedientas()
+          assert.that(vivero.estanTodasRegadas())
+          assert.equals(1, cactusSeco.riegos())
+          assert.equals(1, helechoSeco.riegos())
+        }
+        test "Regar las sedientas no riega a las demás" {
+          const cactusRegado = new Cactus(altura = 15, diasSinRiego = 5)
+          const helechoHumedo = new Helecho(altura = 50, humedad = 80)
+          const vivero = new Vivero(plantas = [new Cactus(altura = 40, diasSinRiego = 30), cactusRegado, helechoHumedo])
+          vivero.regarSedientas()
+          assert.equals(0, cactusRegado.riegos())
+          assert.equals(0, helechoHumedo.riegos())
+        }
+        test "Una planta que el vivero no conoce funciona sin tocar el código" {
+          const bonsai = object {
+            var regado = false
+            method altura() = 25
+            method especie() = "bonsái"
+            method estaSedienta() = !regado
+            method litrosPorRiego() = 0.5
+            method regar() { regado = true }
+          }
+          const vivero = new Vivero(plantas = [bonsai, new Cactus(altura = 10)])
+          assert.equals(0.5, vivero.litrosParaRegar())
+          assert.equals(#{"bonsái", "cactus"}, vivero.especies())
+          assert.equals(bonsai, vivero.laMasAlta())
+          vivero.regarSedientas()
+          assert.that(vivero.estanTodasRegadas())
+        }
+      }
+    solution: |
+      class Vivero {
+        const plantas = []
+
+        method agregar(planta) { plantas.add(planta) }
+        method cantidadDePlantas() = plantas.size()
+        method sedientas() = plantas.filter({ planta => planta.estaSedienta() })
+        method litrosParaRegar() = self.sedientas().sum({ planta => planta.litrosPorRiego() })
+        method especies() = plantas.map({ planta => planta.especie() }).asSet()
+        method laMasAlta() = plantas.max({ planta => planta.altura() })
+        method hayAlgunaMasAltaQue(centimetros) = plantas.any({ planta => planta.altura() > centimetros })
+        method estanTodasRegadas() = plantas.all({ planta => !planta.estaSedienta() })
+        method regarSedientas() { self.sedientas().forEach({ planta => planta.regar() }) }
+      }
+    explanation: |
+      - **Cada consulta es un mensaje de colección.** Ninguna tiene efecto: `sedientas()` devuelve
+        una colección nueva y el vivero conserva todas sus plantas, que es lo que verifica una de
+        las pruebas.
+      - **`litrosParaRegar()` reutiliza `sedientas()`.** Sumar sobre todas las plantas daría 10
+        litros en la prueba, no 4. Sin sedientas, `sum` de una colección vacía da 0.
+      - **`especies()` necesita `asSet()` al final.** `map` devuelve siempre una lista, con un
+        `"cactus"` por cada cactus; una lista nunca es igual a un conjunto. Pasar a conjunto antes
+        (`plantas.asSet().map(...)`) no alcanza: `map` sobre un conjunto también devuelve una lista,
+        aunque el apunte del Módulo 04 muestre un conjunto.
+      - **`laMasAlta()` con `max(bloque)`.** Devuelve el elemento que maximiza el bloque.
+        `plantas.map({ planta => planta.altura() }).max()` devolvería 120, no el helecho.
+      - **`hayAlgunaMasAltaQue(centimetros)`.** El bloque usa `centimetros`, que es parámetro del
+        método y no del bloque: el bloque ve el contexto donde se definió.
+      - **`estanTodasRegadas()`.** `all` con la condición negada; también sirven
+        `!plantas.any({ planta => planta.estaSedienta() })` o `self.sedientas().isEmpty()`. Con el
+        vivero vacío, `all` da `true`: nadie incumple.
+      - **`regarSedientas()` es el único que cambia a las plantas**, y por eso el único que usa
+        `forEach`. Regar a todas sería un error que la prueba detecta: las plantas que no estaban
+        sedientas tienen que seguir con 0 riegos.
+      - **`const plantas` no impide `agregar`.** `agregar` también tiene efecto, pero sobre la
+        colección del vivero: `const` fija la referencia, no el contenido de la colección.
+      - **Polimorfismo.** El vivero nunca pregunta la especie para decidir: le pide a cada planta
+        lo que sabe. Por eso el bonsái anónimo de la prueba, que no es de ninguna clase, entra sin
+        tocar `Vivero`.
+  - name: "Jugadores: ¿hay efecto?"
+    level: final
+    source: "Final 22/02/2025 · A1a"
+    legacy: [4108]
+    description: |
+      *(Final 22/02/2025, A1a. Las otras opciones salen de los puntos A1b, A1c y A1d del mismo
+      final.)*
+
+      Se quiere saber cuáles son los jugadores buenos de un equipo. Que un jugador sea bueno
+      depende de su posición, y todo buen mediocampista tiene que ser antes buen defensor. El
+      código funciona correctamente:
+
+      ```wollok
+      class Equipo {
+        var jugadores
+
+        method jugadoresBuenos() {
+          var buenos = []
+          jugadores.forEach({ jug =>
+            if (jug.esArquero() && jug.atajaPenales()) { buenos.add(jug) }
+            if (jug.esDefensor() && jug.marcaMucho()) { buenos.add(jug) }
+            if (jug.esMediocampista() && jug.marcaMucho() && jug.pasaBien()) { buenos.add(jug) }
+          })
+          return buenos
+        }
+      }
+
+      class Jugador {
+        var porcentajeBuenosPases
+        var penalesAtajados
+        var cantMarcas
+        var posicion
+
+        method esArquero() = posicion == "Arquero"
+        method esDefensor() = posicion == "Defensor"
+        method esMediocampista() = posicion == "Mediocampista"
+        method atajaPenales() = penalesAtajados > 2
+        method marcaMucho() = cantMarcas > 2
+        method pasaBien() = porcentajeBuenosPases > 0.75
+      }
+      ```
+
+      ¿Qué afirmación es correcta?
+    choices:
+      - "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
+      - option: "Produce efecto sobre el equipo porque usa add."
+        why: |
+          Ver un `add` hace pensar enseguida en efecto. Pero `add` modifica la lista `buenos`,
+          que es una variable local creada dentro del método. El equipo y su lista `jugadores`
+          quedan igual: desde afuera no hay efecto observable.
+      - option: "Es declarativo porque usa forEach, que es de orden superior."
+        why: |
+          Que un mensaje reciba un bloque no hace declarativo al código. Acá el `forEach` solo
+          recorre: el método arma el resultado paso a paso con `if` y `add` sobre una lista
+          acumuladora, que es un algoritmo. La versión declarativa dice *qué* se quiere:
+          `jugadores.filter({ j => j.esBueno() })`.
+      - option: "Para agregar delanteros alcanza con modificar Jugador."
+        why: |
+          Suena bien porque la información está en el jugador, pero la decisión de quién es bueno
+          está en `jugadoresBuenos`, con un `if` por posición (`esArquero()`, `esDefensor()`,
+          `esMediocampista()`). Para los delanteros hay que agregar otro `if` en este método.
+          Justamente es la responsabilidad mal asignada.
+    answer: "No modifica el estado del equipo (buenos es local), pero es poco declarativo y la responsabilidad de saber si un jugador es bueno está en el lugar equivocado."
+    explanation: |
+      `add` modifica una lista **local**, así que el equipo no cambia: no hay efecto observable.
+      Igual es una consulta escrita como un algoritmo. La versión superadora es
+      `jugadores.filter({ j => j.esBueno() })`, con `jugador.esBueno() = posicion.esBueno(self)`.
+      La posición es un objeto (composición, porque puede cambiar), y el mediocampista reutiliza
+      al defensor con `defensor.esBueno(j) && j.pasaBien()`.
+
+      En el final eran cuatro verdaderos o falsos: A1a («El método jugadoresBuenos() no produce
+      efecto en el estado interno del Equipo luego de ejecutarse») es verdadero; A1b («La solución
+      tiene problemas de declaratividad»), verdadero; A1c («Para agregar un nuevo tipo de jugador
+      (el delantero, por ejemplo) sólo debo modificar la clase Jugador»), falso; y A1d («La
+      responsabilidad de saber si un jugador es bueno está mal asignada»), verdadero.

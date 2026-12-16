@@ -1,0 +1,713 @@
+id: 85
+chapter: 4
+paradigm: entre
+name: "El mismo problema en los tres paradigmas"
+description: |
+  Cómo se resuelve un mismo requerimiento en Haskell, Prolog y Wollok: polimorfismo con funciones,
+  con functores y con mensajes; efecto contra inmutabilidad (`map` que devuelve valores nuevos,
+  `forEach` que cambia los mismos objetos, una base de hechos que no cambia), y bloques contra
+  lambdas. En el final aparece como un único dominio resuelto en los tres paradigmas.
+modules: "Funcional 5-6, Lógico 3-4, Objetos 03-04 y 12"
+frequency: "2/13 finales"
+frequency_note: |
+  Con un dominio único resuelto en los tres paradigmas: 07/12/2024 (videojuegos), 06/12/2025
+  (pollos) y, antes, 21/02/2015 (pelotero, con objetos en Smalltalk). Como pregunta puntual:
+  27/02/2016 B3 y 04/12/2018 A3.
+theory: |
+  ## La idea
+
+  En la mayoría de los finales, cada paradigma trae su propio dominio. Pero dos de los más
+  recientes (07/12/2024 y 06/12/2025), y antes el de 21/02/2015, dan **un solo enunciado** y lo
+  recorren con los tres paradigmas: Haskell, Wollok (Smalltalk en 2015) y Prolog. El dominio es el
+  mismo; lo que cambia es con qué herramientas lo pensás. Y lo que se evalúa, más que la sintaxis, es que cada parte esté resuelta
+  **con las ideas de su paradigma**: que la de funcional no tenga estado, que la de objetos delegue
+  en objetos polimórficos y que la de lógico relacione individuos en lugar de describir pasos.
+
+  Conviene hacerse tres preguntas en cada paradigma:
+
+  | | Funcional | Lógico | Objetos |
+  | --- | --- | --- | --- |
+  | ¿Cómo uso igual cosas distintas? | funciones del mismo tipo | functores, con una cláusula por cada uno | objetos que entienden el mismo mensaje |
+  | ¿Qué pasa cuando algo «cambia»? | se construye un valor nuevo | nada cambia: se deduce una relación | efecto: el mismo objeto cambia su estado |
+  | ¿Cómo paso comportamiento como argumento? | lambda, aplicación parcial o composición | una consulta adentro de `forall`, `findall` o `not` | un bloque |
+
+  El resto de la lectura recorre esa tabla con un ejemplo chico.
+
+  ## El ejemplo: canciones y oyentes
+
+  Una app de música conoce, de cada canción, su título, su artista, su duración en segundos y
+  cuántas veces se escuchó. Cada oyente tiene un gusto:
+
+  - a Lucía le gustan las canciones de Mora;
+  - a Tomás, las cortas (menos de 180 segundos);
+  - a Vera, las populares (más de 1000 reproducciones).
+
+  Se pide (1) qué canciones le gustan a un oyente y (2) escuchar una lista de canciones, que le suma
+  una reproducción a cada una. Las canciones de los ejemplos son «Luna» (de Mora, 150 segundos,
+  2000 reproducciones), «Tren» (de Mora, 240 segundos, 300 reproducciones) y «Vals» (de Bruno, 170
+  segundos, 900 reproducciones).
+
+  ## Polimorfismo con funciones
+
+  En Haskell, un gusto es una **función** de la canción a un booleano. Los tres oyentes son
+  funciones del mismo tipo, cada una con su propio comportamiento:
+
+  ```haskell
+  data Cancion = Cancion {
+    titulo :: String,
+    artista :: String,
+    duracion :: Int,
+    reproducciones :: Int
+  } deriving Show
+
+  type Gusto = Cancion -> Bool
+
+  deArtista :: String -> Gusto
+  deArtista alguien = (== alguien) . artista
+
+  cortas :: Gusto
+  cortas = (< 180) . duracion
+
+  populares :: Int -> Gusto
+  populares minimo = (> minimo) . reproducciones
+
+  lucia, tomas, vera :: Gusto
+  lucia = deArtista "Mora"
+  tomas = cortas
+  vera = populares 1000
+
+  queLeGusta :: Gusto -> [Cancion] -> [Cancion]
+  queLeGusta gusto = filter gusto
+  ```
+
+  `queLeGusta` recibe un gusto y se lo pasa a `filter`, que lo aplica a cada canción sin saber cuál
+  es: es **orden superior**. En funcional, eso es lo que hace de polimorfismo acá: funciones
+  distintas (`lucia`, `tomas`, `vera`), del mismo tipo, que el código usa de la misma forma sin
+  saber cuál le tocó. Un oyente nuevo es una función nueva, y `queLeGusta` no cambia. Con
+  aplicación parcial (`deArtista "Mora"`, `populares 1000`), un mismo criterio sirve para muchos
+  oyentes.
+
+  Las typeclasses son otro polimorfismo, el **ad-hoc** del tema *Tipos*: sirven para que una
+  operación, como `==`, acepte **tipos distintos** (números, strings, listas). Acá no hace falta
+  definir ninguna, porque todos los gustos son del mismo tipo, `Cancion -> Bool`.
+
+  ## Polimorfismo con functores
+
+  En Prolog, el gusto no puede ser una función: es un **individuo**. Cada clase de gusto es un
+  functor distinto, y un predicado tiene una cláusula por cada functor:
+
+  ```prolog
+  % cancion(Titulo, Artista, Duracion, Reproducciones)
+  cancion(luna, mora, 150, 2000).
+  cancion(tren, mora, 240, 300).
+  cancion(vals, bruno, 170, 900).
+
+  gusto(lucia, deArtista(mora)).
+  gusto(tomas, cortas(180)).
+  gusto(vera, populares(1000)).
+
+  cumple(deArtista(Artista), Titulo) :-
+    cancion(Titulo, Artista, _, _).
+  cumple(cortas(Maximo), Titulo) :-
+    cancion(Titulo, _, Duracion, _), Duracion < Maximo.
+  cumple(populares(Minimo), Titulo) :-
+    cancion(Titulo, _, _, Reproducciones), Reproducciones > Minimo.
+
+  leGusta(Oyente, Titulo) :- gusto(Oyente, Gusto), cumple(Gusto, Titulo).
+  ```
+
+  `leGusta/2` no pregunta qué gusto tiene cada oyente: se lo pasa a `cumple/2`, y el pattern
+  matching con el functor elige la cláusula. La cátedra lo describe como trabajar con individuos
+  **intercambiables o polimórficos**: para una clase de gusto nueva se agregan un functor y una
+  cláusula de `cumple/2`, y `leGusta/2` sigue igual. Además es inversible: `leGusta(Quien, luna)`
+  responde lucia, tomas y vera, porque `gusto/2` genera a los oyentes.
+
+  Fijate la diferencia con funcional. En Haskell, el comportamiento viaja **con** el gusto: el gusto
+  es la función. En Prolog, el gusto es un dato, y lo que hace cada clase de gusto vive en
+  `cumple/2`. Un functor no es un predicado: no es verdadero ni falso, solo agrupa información.
+
+  ## Polimorfismo con mensajes
+
+  En Wollok, cada gusto es un **objeto** que entiende `leGusta(cancion)`. Sus datos y su
+  comportamiento van juntos:
+
+  ```wollok
+  class DeArtista {
+    const artista
+    method leGusta(cancion) = cancion.artista() == artista
+  }
+
+  object cortas {
+    method leGusta(cancion) = cancion.duracion() < 180
+  }
+
+  class Populares {
+    const minimo
+    method leGusta(cancion) = cancion.reproducciones() > minimo
+  }
+
+  class Oyente {
+    var property gusto
+    method queLeGusta(canciones) =
+      canciones.filter({ cancion => gusto.leGusta(cancion) })
+  }
+
+  const lucia = new Oyente(gusto = new DeArtista(artista = "Mora"))
+  const tomas = new Oyente(gusto = cortas)
+  const vera = new Oyente(gusto = new Populares(minimo = 1000))
+  ```
+
+  Para el oyente, los gustos son polimórficos con `leGusta(cancion)`: un objeto bien conocido y las
+  instancias de dos clases que no tienen nada en común, sin herencia. Un gusto nuevo es un objeto
+  nuevo (hasta uno anónimo, armado en un test). Y aparece algo que los otros dos no tienen así: como
+  el gusto es una referencia del oyente, `lucia.gusto(cortas)` **cambia su comportamiento en tiempo
+  de ejecución**: Lucía, que empezó con el gusto por Mora, pasa a querer las cortas, y sigue siendo
+  el mismo oyente. En Haskell eso sería construir otro valor; en
+  Prolog, escribir otra base de hechos.
+
+  ## Efecto contra inmutabilidad
+
+  El segundo requerimiento, escuchar una lista, es donde los tres paradigmas más se separan.
+
+  En **funcional** no hay asignación: una función no modifica lo que recibe, construye otra cosa.
+
+  ```haskell
+  escuchar :: Cancion -> Cancion
+  escuchar cancion = cancion { reproducciones = reproducciones cancion + 1 }
+  ```
+
+  `escuchar` no toca la canción que recibe: devuelve **otra**, igual salvo por las reproducciones.
+  Para escuchar una lista, `map escuchar canciones` arma una lista **nueva** con esas canciones
+  nuevas. Las originales valen lo mismo que antes, y van a valer siempre eso: es la transparencia
+  referencial. Si el resultado te sirve, lo usás (se lo pasás a otra función); no hay forma de
+  «guardarlo» en la canción que ya tenías.
+
+  En **objetos**, escuchar es una **orden**: produce un efecto sobre las mismas canciones.
+
+  ```wollok
+  class Cancion {
+    const property titulo
+    const property artista
+    const property duracion
+    var property reproducciones = 0
+    method escuchar() { reproducciones += 1 }
+  }
+
+  object reproductor {
+    method escucharTodas(canciones) {
+      canciones.forEach({ cancion => cancion.escuchar() })
+    }
+  }
+  ```
+
+  Una colección guarda referencias: la lista no tiene copias de las canciones, conoce a **las
+  mismas**. Por eso el cambio de una canción lo ve cualquiera que la conozca. `forEach` existe para
+  esto, producir efecto sobre cada elemento, y no devuelve nada; `escucharTodas`, un método con
+  llaves y sin `return`, tampoco. `map` y `filter`, en cambio, no tienen efecto: devuelven una
+  colección nueva y la original queda igual. En objetos conviene distinguir las dos clases de
+  mensaje: las **órdenes**, que cambian el estado, y las **consultas**, que responden algo.
+
+  En **lógico** no hay nada que modificar: la base de conocimientos es un conjunto de hechos, y una
+  consulta solo pregunta qué se puede deducir de ellos. Si hace falta hablar del «después», se
+  escribe como una relación:
+
+  ```prolog
+  reproduccionesAlEscuchar(Titulo, Despues) :-
+    cancion(Titulo, _, _, Antes),
+    Despues is Antes + 1.
+  ```
+
+  Fijate que en 06/12/2025 la parte de lógico no pide suministrar medicamentos, sino deducir
+  promedios de peso por salud.
+
+  ## Bloques y lambdas
+
+  Pasar comportamiento como argumento se ve parecido en los tres, pero no es lo mismo:
+
+  ```haskell
+  filter (\cancion -> duracion cancion < 180) canciones
+  filter ((< 180) . duracion) canciones      -- sin lambda
+  ```
+
+  ```wollok
+  canciones.filter({ cancion => cancion.duracion() < 180 })
+  ```
+
+  ```prolog
+  findall(Titulo, leGusta(lucia, Titulo), Titulos)
+  ```
+
+  - La **lambda** de Haskell y el **bloque** de Wollok son comportamiento sin nombre, para usar en
+    un solo lugar. Los dos suben la declaratividad: decís qué filtrar, no cómo recorrer.
+  - Los dos acceden a las referencias del contexto donde se definieron:
+    `\cancion -> duracion cancion < limite` usa un `limite` de afuera. En Wollok, si esa variable
+    cambia, el bloque ve el valor nuevo.
+  - La lambda es una función: se aplica y solo devuelve un valor. El bloque es un **objeto**: se
+    evalúa mandándole `apply`, y puede tener efecto: `{ cancion => cancion.escuchar() }`.
+  - En Haskell, muchas lambdas se reemplazan con composición y aplicación parcial, y la cátedra lo
+    prefiere. En Wollok no hay aplicación parcial: se escribe el bloque.
+  - En la materia, Prolog no usa lambdas. El orden superior son predicados que reciben
+    **consultas**: `findall/3`, `forall/2` y `not/1`.
+
+  ## Errores comunes
+
+  - **Creer que el polimorfismo es solo de objetos.** Funcional usa de la misma forma funciones
+    distintas del mismo tipo gracias al orden superior, y lógico lo logra con functores.
+  - **Traducir de un paradigma a otro.** Un «`forEach`» en Haskell, un `map` en Wollok para producir
+    efecto o un hecho que «se modifica» en Prolog muestran que la parte se pensó con el paradigma
+    equivocado.
+  - **Decir que el `map` de Haskell modifica la lista o sus elementos.** Devuelve otra lista; la
+    original no cambia.
+  - **Confundir el pattern matching de los dos paradigmas.** Haskell usa la primera ecuación que
+    encaja; Prolog prueba todas las cláusulas que unifican. Si dos cláusulas de `cumple/2` sirven
+    para el mismo caso, la consulta responde dos veces.
+  - **Confundir el `_`.** En Prolog es una variable anónima, que unifica con cualquier cosa. En una
+    expresión de Haskell no es un valor: `elem (1, _) xs` no compila (GHC lo informa como un
+    *hole*).
+  - **Comparar con generalidades.** «Objetos es más extensible» no dice nada. Decí qué agregás en
+    cada paradigma para un caso nuevo y qué código no cambia.
+
+  ## Cómo lo pregunta el final
+
+  **Un dominio, tres partes.**
+
+  - *07/12/2024*: videojuegos y un comité de jugadores con distintas preferencias (Juan, María y
+    Pedro); se piden los juegos que prefieren **todos**. En Funcional: modelar a los jugadores (1a),
+    `preferidosDelComite` con aplicación parcial y lambdas, justificando cuándo conviene cada una
+    (1b), la utilidad del orden superior (2) y los tipos (3). En Objetos: los jugadores y sus formas
+    de evaluar (1a), `preferidosDelComite` (1b), quién es el receptor (1c), un jugador «flexible»
+    que acepta un juego con cualquiera de varias formas (1d), un comité «exigente» (2) y los
+    conceptos aplicados (3). En Lógico: «definir a los jugadores e implementar
+    **polimórficamente** sus formas de evaluar» (1), `preferidoDelComite/1` (2), `ovejaNegra/1` (3)
+    y la inversibilidad (4). El Final de este tema junta Funcional 1, Objetos 1d y Lógico 1-2.
+  - *06/12/2025*: un criadero de pollos con medicamentos (vacuna, antibiótico con su dosis y
+    pastillas de colores) que se suministran a todos los pollos, con un diseño que permita agregar y
+    quitar medicamentos. En Haskell (1a-1b, 2) se arman con `sanar`, `aumentarPeso` y
+    `agregarDescripcion`, «al menos una vez» con composición y aplicación parcial; en Wollok
+    (3a-3b, 4), con una clase `Pollo` dada; en Prolog (5a-5c), la salud deja de ser booleana y se
+    piden promedios de peso por salud. En las dos primeras partes, el punto b pide «ejemplos de
+    invocación y respuesta» (el Fácil de este tema); 3a es el Parcial. 5a-5b es el Parcial del
+    tema *Orden superior* de lógico.
+  - *21/02/2015*: el pelotero, un único problema que recorre los tres paradigmas, con objetos en
+    Smalltalk. Primero, el `puedenPasar` de Haskell con una función auxiliar, con una lambda y con
+    composición (1a-c); la misma solución en Smalltalk, «¿a cuál de las tres se asemeja más?» y
+    «al menos dos relaciones conceptuales entre ambos paradigmas» (1d-e); y los errores de una
+    versión en Prolog (1f). Después, peloteros cuya altura máxima se calcula de distinta manera:
+    en objetos (2b) y en lógico, con distintos functores, «relacionando ambos paradigmas» (2c).
+
+  **Comparaciones puntuales.** Otras veces, la comparación viene en una sola pregunta:
+
+  - *27/02/2016 B3*: `member(bar(1, _), Xs)` contra `elem (1, _) xs`: una de las dos es incorrecta
+    (la de Haskell, por el `_` de los errores comunes).
+  - *04/12/2018 A3c-d*: una función con `filter`, `map` y `sum` contra un `for` de JavaScript: ¿cuál
+    es más expresiva? ¿Y más declarativa?
+
+  Al responder, nombrá en cada paradigma el mecanismo concreto y dónde está en el código: «en
+  lógico, el polimorfismo está en `cumple/2`, con una cláusula por functor» suma; «los tres
+  paradigmas tienen polimorfismo» no.
+exercises:
+  - name: "Efecto contra inmutabilidad: invocación y respuesta"
+    level: facil
+    source: "Final 06/12/2025 · 1b y 3b"
+    legacy: [4210]
+    description: |
+      *(Final 06/12/2025 · puntos 1b y 3b)*
+
+      El criadero de pollos se resolvió en Haskell y en Wollok. Una vacuna sana al pollo y le suma
+      10 de peso. En los dos paradigmas, el punto b pedía «mostrar ejemplos de invocación y
+      respuesta» de suministrar una vacuna a todos los pollos.
+
+      En Haskell, con un `data` posicional como el que desarman las funciones del final
+      (`Pollo peso salud descripcion`), con `deriving Show`:
+
+      ```haskell
+      vacuna :: Pollo -> Pollo
+      vacuna = aumentarPeso 10 . sanar
+
+      suministrar :: (Pollo -> Pollo) -> [Pollo] -> [Pollo]
+      suministrar medicamento pollos = map medicamento pollos
+
+      pollos = [Pollo 100 False "pio"]
+      ```
+
+      ```
+      > suministrar vacuna pollos      -- (1)
+      > pollos                         -- (2)
+      ```
+
+      En Wollok, con la clase `Pollo` del final (100 de peso inicial, sin sanar; sus atributos son
+      `property` para poder consultarlos) y un criadero que conoce a un solo pollo.
+      `suministrar(medicamento)` es un método con llaves, sin `return`, que le aplica el
+      medicamento a cada pollo del criadero, y la vacuna le manda `sanar()` y `aumentarPeso(10)` a
+      cada uno:
+
+      ```wollok
+      > const pollito = new Pollo()
+      > const criadero = new Criadero(pollos = [pollito])
+      > criadero.suministrar(vacuna)    // (3)
+      > pollito.peso()                  // (4)
+      ```
+
+      ¿Qué responde cada una de las cuatro líneas marcadas?
+    choices:
+      - '(1) [Pollo 110 True "pio"] · (2) [Pollo 100 False "pio"] · (3) ningún valor: la consola solo muestra ✓ · (4) 110'
+      - option: '(1) [Pollo 110 True "pio"] · (2) [Pollo 110 True "pio"] · (3) ningún valor: la consola solo muestra ✓ · (4) 110'
+        why: |
+          Supone que `map` cambia los pollos de la lista, como el `forEach` de Wollok. En Haskell
+          no hay asignación: `vacuna` recibe un pollo y devuelve **otro**, y `map` arma una lista
+          nueva con esos resultados. `pollos` sigue siendo `[Pollo 100 False "pio"]`, y lo va a ser
+          siempre (transparencia referencial). Para usar los pollos vacunados, se usa el resultado
+          de `suministrar`.
+      - option: '(1) [Pollo 110 True "pio"] · (2) [Pollo 100 False "pio"] · (3) la lista con el pollo vacunado · (4) 110'
+        why: |
+          Trata a `suministrar` como en Haskell, donde la respuesta es la lista nueva. En Wollok,
+          suministrar es una **orden**, un método con llaves y sin `return`: tiene efecto sobre los
+          pollos y no devuelve nada (si intentás guardar el resultado en una variable, Wollok avisa
+          que *produces no value*).
+          La consola solo muestra ✓, y la «respuesta» se ve con otra consulta, como la (4).
+      - option: '(1) [Pollo 110 True "pio"] · (2) [Pollo 100 False "pio"] · (3) ningún valor: la consola solo muestra ✓ · (4) 100'
+        why: |
+          Lleva a Wollok la inmutabilidad de Haskell, como si el criadero trabajara con copias de
+          los pollos. Una colección de Wollok guarda **referencias**: la lista del criadero conoce
+          al mismo objeto que `pollito`. La vacuna le ordena a ese objeto que se sane y aumente su
+          peso, así que `pollito.peso()` responde 110.
+      - option: '(1) ningún valor: suministrar modifica la lista · (2) [Pollo 110 True "pio"] · (3) ningún valor: la consola solo muestra ✓ · (4) 110'
+        why: |
+          Piensa la función de Haskell como una orden de objetos. En funcional, aplicar una
+          función siempre da un valor, y no hay efecto: `suministrar vacuna pollos` **es** la lista
+          `[Pollo 110 True "pio"]`, y `pollos` no cambia.
+    answer: '(1) [Pollo 110 True "pio"] · (2) [Pollo 100 False "pio"] · (3) ningún valor: la consola solo muestra ✓ · (4) 110'
+    hint: "¿Cuál de los dos paradigmas tiene efecto? ¿Y qué guarda una colección de Wollok: los pollos o referencias a ellos?"
+    explanation: |
+      **En funcional no hay efecto.** `map vacuna pollos` construye una lista nueva con pollos
+      nuevos: `[Pollo 110 True "pio"]`. `pollos` sigue valiendo `[Pollo 100 False "pio"]`. La
+      respuesta de la invocación es el valor que devuelve.
+
+      **En objetos, suministrar es una orden.** Cambia el estado de los mismos pollos que conoce el
+      criadero, y no devuelve nada: la consola solo muestra ✓. El cambio lo ve cualquiera que
+      conozca a ese pollo, así que `pollito.peso()` responde 110. Por eso, en el punto 3b, la
+      «respuesta» se muestra con el envío del mensaje y, después, una consulta a los pollos.
+
+      Las dos soluciones permiten agregar medicamentos sin tocar `suministrar`, cada una con su
+      herramienta. En funcional, el **orden superior**: un medicamento es una función
+      `Pollo -> Pollo` que se pasa por parámetro, y `map` la aplica sin saber cuál es; así usa
+      funcional funciones distintas de la misma forma. En objetos, el **polimorfismo**: un
+      medicamento es un objeto que entiende el mismo mensaje que los demás.
+  - name: "Pollos: el mismo problema en objetos"
+    level: parcial
+    language: wollok
+    source: "Final 06/12/2025 · 3a"
+    legacy: [4111]
+    description: |
+      *(Final 06/12/2025 · Objetos, punto 3a: el mismo criadero que en funcional y en lógico)*
+
+      Se aplica un medicamento a todos los pollos del criadero, de a uno por vez:
+
+      - `vacuna`: sana al pollo y le suma 10 de peso.
+      - `new Antibiotico(dosis = 5)`: lo sana y le resta tanto peso como la dosis.
+      - `new Pastilla(color = "verde")`: es un placebo, no cambia el peso ni la salud, pero agrega el
+        color al principio de la descripción.
+
+      Tiene que ser fácil agregar y quitar medicamentos. La clase `Pollo` es la del final, con un
+      agregado: sus atributos son `property`, para que las pruebas puedan consultarlos. Está en
+      «Código ya cargado».
+
+      ```wollok
+      const criadero = new Criadero(pollos = [pollo1, pollo2])
+      criadero.suministrar(vacuna)
+      ```
+
+      El criadero le pide a cada medicamento `aplicar(pollo)`. Las pruebas son los ejemplos del
+      punto 3b (una vacuna, una pastilla verde y un antibiótico con dosis 5) y algunos más. Una de
+      ellas suma un medicamento que tu código no conoce (un objeto anónimo que entiende
+      `aplicar(pollo)`): el criadero se lo tiene que poder suministrar sin cambios.
+    extra: |
+      class Pollo {
+        var property peso = 100
+        var property estaSano = false
+        var property descripcion = "cocó"
+        method sanar() { estaSano = true }
+        method aumentarPeso(incremento) { peso += incremento }
+        method agregarDescripcion(agregado) { descripcion = agregado + descripcion }
+      }
+    initial: |
+      class Criadero {
+        const pollos = []
+      }
+    test: |
+      describe "Criadero" {
+        const pollito = new Pollo()
+        const gallina = new Pollo(peso = 300)
+        const criadero = new Criadero(pollos = [pollito, gallina])
+
+        test "La vacuna sana y engorda 10 a todos" {
+          criadero.suministrar(vacuna)
+          assert.that(pollito.estaSano())
+          assert.that(gallina.estaSano())
+          assert.equals(110, pollito.peso())
+          assert.equals(310, gallina.peso())
+        }
+        test "El antibiótico sana y resta la dosis" {
+          criadero.suministrar(new Antibiotico(dosis = 5))
+          assert.that(pollito.estaSano())
+          assert.equals(95, pollito.peso())
+        }
+        test "La pastilla agrega el color a la descripción" {
+          criadero.suministrar(new Pastilla(color = "verde"))
+          assert.equals("verdecocó", pollito.descripcion())
+          assert.notThat(pollito.estaSano())
+        }
+        test "Cada antibiótico resta su propia dosis, a todos los pollos" {
+          criadero.suministrar(new Antibiotico(dosis = 20))
+          assert.equals(80, pollito.peso())
+          assert.equals(280, gallina.peso())
+          assert.that(gallina.estaSano())
+        }
+        test "La pastilla no cambia el peso ni la salud, y llega a todos" {
+          criadero.suministrar(new Pastilla(color = "rojo"))
+          assert.equals(300, gallina.peso())
+          assert.notThat(gallina.estaSano())
+          assert.equals("rojococó", gallina.descripcion())
+        }
+        test "Los medicamentos se acumulan, de a uno por vez" {
+          criadero.suministrar(vacuna)
+          criadero.suministrar(new Antibiotico(dosis = 5))
+          criadero.suministrar(new Pastilla(color = "verde"))
+          criadero.suministrar(new Pastilla(color = "rojo"))
+          assert.equals(105, pollito.peso())
+          assert.that(pollito.estaSano())
+          assert.equals("rojoverdecocó", pollito.descripcion())
+        }
+        test "Un medicamento nuevo no obliga a tocar el criadero" {
+          const vitamina = object {
+            method aplicar(pollo) { pollo.aumentarPeso(1) }
+          }
+          criadero.suministrar(vitamina)
+          assert.equals(101, pollito.peso())
+          assert.equals(301, gallina.peso())
+          assert.notThat(pollito.estaSano())
+        }
+      }
+    solution: |
+      class Criadero {
+        const pollos = []
+        method suministrar(medicamento) {
+          pollos.forEach({ pollo => medicamento.aplicar(pollo) })
+        }
+      }
+      object vacuna {
+        method aplicar(pollo) {
+          pollo.sanar()
+          pollo.aumentarPeso(10)
+        }
+      }
+      class Antibiotico {
+        const dosis
+        method aplicar(pollo) {
+          pollo.sanar()
+          pollo.aumentarPeso(-dosis)
+        }
+      }
+      class Pastilla {
+        const color
+        method aplicar(pollo) { pollo.agregarDescripcion(color) }
+      }
+    explanation: |
+      **La comparación con la parte de funcional.** En funcional, un medicamento es una **función**
+      `Pollo -> Pollo` (`vacuna = aumentarPeso 10 . sanar`) y `map` devuelve pollos **nuevos**. En
+      objetos, es un **objeto polimórfico** que entiende `aplicar(pollo)` y le **ordena** cambiar al
+      pollo, y `forEach` se usa porque hay efecto. En los dos casos, agregar un medicamento no toca el
+      código existente: en funcional es una función más y en objetos, un objeto más (como la vitamina
+      de las pruebas). Quitarlo es borrar su función o su objeto.
+
+      **Por qué `forEach` y no `map`.** `suministrar` es una orden: no devuelve nada, y su resultado
+      se ve preguntándoles después a los pollos (por eso el punto 3b muestra el envío y, después, una
+      consulta). Con `pollos.map({ pollo => medicamento.aplicar(pollo) })`, Wollok corta con
+      *parameter #1 produces no value*: `aplicar` no devuelve nada, y `map` necesita un valor por
+      elemento para armar la lista nueva.
+
+      **Objetos bien conocidos y clases.** La vacuna es un objeto bien conocido porque no tiene datos
+      propios. El antibiótico y la pastilla son clases porque cada uno tiene su dosis o su color, y
+      puede haber varios.
+
+      **Quién decide.** El criadero no sabe qué hace cada medicamento ni pregunta cuál es: con un
+      `if (medicamento == vacuna)`, la vitamina de las pruebas no entraría. Y cada medicamento le
+      pide al pollo que se sane o que cambie su peso o su descripción con los mensajes de `Pollo`,
+      sin tocar sus atributos. Son los conceptos que conviene justificar en el punto 4 (el final no
+      los nombra): polimorfismo (el criadero con los medicamentos), delegación y encapsulamiento
+      (los medicamentos con el pollo) y efecto (los pollos cambian su estado).
+  - name: "Polimorfismo en los tres paradigmas: el comité y el jugador flexible"
+    level: final
+    source: "Final 07/12/2024 · Funcional 1, Objetos 1d y Lógico 1-2"
+    legacy: [4209]
+    description: |
+      *(Final 07/12/2024 · Funcional 1, Objetos 1d y Lógico 1-2)*
+
+      De cada videojuego se conoce su título, su desarrolladora, sus géneros y su año de
+      lanzamiento. Los jugadores de un comité los evalúan según su preferencia: Juan prefiere los
+      desarrollados por Nintendo **o** los de plataformas; María, los lanzados después de 2015;
+      Pedro, los desarrollados por Rockstar Games **o** los de mundo abierto. Podría haber más
+      jugadores como Juan y Pedro. Se quieren los videojuegos que prefieren **todos** los jugadores
+      del comité.
+
+      Estas tres soluciones funcionan. En Haskell, con el `data Videojuego` del final (un registro
+      con `titulo`, `desarrolladora`, `generos` y `lanzamiento`) y las tres funciones que daba:
+
+      ```haskell
+      esDesarrolladoPor dev = (== dev) . desarrolladora
+      perteneceAGenero genero videojuego = elem genero (generos videojuego)
+      esReciente videojuego = lanzamiento videojuego > 2015
+
+      type Preferencia = Videojuego -> Bool
+      type Jugador = [Preferencia]    -- acepta un juego si cumple alguna
+
+      juan, maria, pedro :: Jugador
+      juan  = [esDesarrolladoPor "Nintendo", perteneceAGenero "plataformas"]
+      maria = [esReciente]
+      pedro = [esDesarrolladoPor "Rockstar Games", perteneceAGenero "mundo abierto"]
+
+      preferidosDelComite :: [Jugador] -> [Videojuego] -> [Videojuego]
+      preferidosDelComite jugadores = filter (\juego -> all (any ($ juego)) jugadores)
+      ```
+
+      En Wollok (`Videojuego` ya tiene sus accessors):
+
+      ```wollok
+      class Comite {
+        const jugadores = []
+        method preferidosDelComite(juegos) =
+          juegos.filter({ juego => jugadores.all({ jugador => jugador.prefiere(juego) }) })
+      }
+      ```
+
+      `juan`, `maria` y `pedro` son los jugadores del punto 1a (cómo representarlos lo discute el
+      tema *Propiedades y clases*): cada uno entiende `prefiere(juego)` y, para responder, solo le
+      consulta al juego su desarrolladora, sus géneros o su lanzamiento.
+
+      En Prolog (el comité son todos los jugadores de la base, y se quiere solo el título):
+
+      ```prolog
+      % videojuego(Titulo, Desarrolladora, Generos, Lanzamiento)
+      videojuego(zelda, nintendo, [aventura, mundoAbierto], 2017).
+      videojuego(marioOdyssey, nintendo, [plataformas], 2017).
+      videojuego(gtaV, rockstarGames, [accion, mundoAbierto], 2013).
+      videojuego(redDead2, rockstarGames, [accion, mundoAbierto], 2018).
+
+      prefiere(juan, desarrolladora(nintendo)).
+      prefiere(juan, genero(plataformas)).
+      prefiere(maria, posteriorA(2015)).
+      prefiere(pedro, desarrolladora(rockstarGames)).
+      prefiere(pedro, genero(mundoAbierto)).
+
+      cumple(desarrolladora(Desarrolladora), Titulo) :-
+        videojuego(Titulo, Desarrolladora, _, _).
+      cumple(genero(Genero), Titulo) :-
+        videojuego(Titulo, _, Generos, _), member(Genero, Generos).
+      cumple(posteriorA(Anio), Titulo) :-
+        videojuego(Titulo, _, _, Lanzamiento), Lanzamiento > Anio.
+
+      leGusta(Jugador, Titulo) :- prefiere(Jugador, Preferencia), cumple(Preferencia, Titulo).
+
+      preferidoDelComite(Titulo) :-
+        videojuego(Titulo, _, _, _),
+        forall(prefiere(Jugador, _), leGusta(Jugador, Titulo)).
+      % ?- preferidoDelComite(T).   T = zelda.
+      ```
+
+      El punto 1d del final preguntaba, solo en objetos: «Si quisiéramos tener un jugador flexible,
+      que no tiene una sino múltiples formas de evaluar un videojuego y aceptarlo con cualquiera de
+      ellas, ¿sería posible incorporarlo sin cambiar lo anteriormente desarrollado?». Acá vale para
+      los tres paradigmas.
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "Las tres soluciones usan polimorfismo, cada una con su herramienta: funciones del mismo tipo que any ($ juego) aplica sin saber cuál es, functores que cumple/2 resuelve con una cláusula por cada uno, y objetos que entienden prefiere(juego)."
+        why: |
+          Hay que marcarla. En Haskell lo da el orden superior: `any ($ juego)` le aplica el juego
+          a cada preferencia sin saber si es `esReciente` o `esDesarrolladoPor "Nintendo"`, porque
+          todas son `Videojuego -> Bool`. En Prolog, `leGusta/2` le pasa la preferencia a `cumple/2` y el
+          pattern matching con el functor elige la cláusula. En Wollok, el bloque de `all` le manda
+          `prefiere(juego)` a cada jugador sin saber quién es.
+      - option: "En Haskell, para que juan, maria y pedro se puedan usar igual hace falta una typeclass con una instancia por jugador."
+        why: |
+          Viene de asociar polimorfismo solo con typeclasses. Las typeclasses dan el polimorfismo
+          ad-hoc: sirven para que una operación acepte **tipos distintos** (como `==` con números y
+          con strings). Acá todos los jugadores son del mismo tipo, `[Videojuego -> Bool]`, y cada
+          función hace algo distinto: con el orden superior alcanza. El código de arriba compila y
+          funciona sin definir ninguna typeclass ni instancia.
+      - option: "En Wollok, maria y los demás jugadores solo pueden estar juntos en el comité si heredan de una superclase Jugador."
+        why: |
+          Es la idea de los lenguajes con tipado estático. En Wollok hay **polimorfismo sin
+          herencia**: las listas aceptan cualquier objeto, y al comité solo le importa que cada
+          jugador entienda `prefiere(juego)`, sin importar de qué clase es ni si es un objeto bien
+          conocido. `new Comite(jugadores = [juan, maria, pedro])` funciona tal cual, y responde
+          solo a Zelda entre los cuatro juegos de la base de Prolog.
+      - option: "En Prolog no hay polimorfismo: cumple/2 pregunta de qué functor se trata, y eso es lo mismo que un if que pregunta el tipo."
+        why: |
+          El pattern matching elige la cláusula, como en objetos el method lookup elige el método,
+          pero quien **usa** las preferencias no pregunta nada: `leGusta/2` y
+          `preferidoDelComite/1` no nombran ningún functor. La cátedra lo llama trabajar con
+          individuos intercambiables o polimórficos. Para una forma de evaluar nueva, como
+          `antesDe(2015)`, se agregan el functor y una cláusula de `cumple/2`, y `leGusta/2` y
+          `preferidoDelComite/1` siguen iguales. Un `if` por tipo, en cambio, está adentro de la
+          regla que lo usa, y cada caso nuevo obliga a editarla.
+      - option: "El jugador flexible entra en los tres sin tocar lo que calcula el comité: en Haskell es una lista con más preferencias; en Prolog, varios hechos prefiere/2 para ese jugador; y en Wollok, un objeto nuevo que entiende prefiere(juego) y les pregunta a sus formas con any."
+        why: |
+          Hay que marcarla. En Haskell y en Prolog, cada jugador ya acepta con **cualquiera** de
+          sus preferencias: en Haskell, por el `any`; en Prolog, porque `leGusta/2` prueba los
+          hechos `prefiere/2` del jugador hasta encontrar uno que se cumpla. Así que el flexible es
+          un jugador más: `ana = [esReciente, perteneceAGenero "accion"]`, o dos hechos
+          `prefiere(ana, ...)`. En Wollok, cada jugador tiene una sola forma de evaluar, y el
+          flexible es una clase nueva, `Flexible`, con una lista de `formas` y
+          `method prefiere(juego) = formas.any({ forma => forma.prefiere(juego) })`. Sus formas
+          pueden ser cualquier jugador (`maria`, `juan`…), y `Comite` no se entera.
+      - option: "En Prolog, preferidoDelComite/1 daría lo mismo con forall(prefiere(_, Preferencia), cumple(Preferencia, Titulo)), sin pasar por leGusta/2."
+        why: |
+          Parece una simplificación, pero pierde la agrupación por jugador: ese `forall` pide que
+          el juego cumpla **todas** las preferencias de todos, y el «o» de Juan se vuelve un «y».
+          Zelda (Nintendo, aventura y mundo abierto, 2017) les gusta a los tres jugadores y la regla
+          original la responde, pero con este `forall` tendría que ser también de plataformas y de
+          Rockstar Games. Como cada juego tiene una sola desarrolladora, ninguno es de Nintendo y
+          de Rockstar Games a la vez: `preferidoDelComite(T)` daría `false`.
+      - option: "En Haskell, preferidosDelComite daría lo mismo filtrando con all ($ juego) (concat jugadores), sin el any."
+        why: |
+          Es el mismo error que aplanar el `forall` en Prolog. `concat jugadores` junta todas las
+          preferencias en una sola lista, y `all` pide que el juego las cumpla todas: el «o» de
+          Juan se vuelve un «y». Zelda queda afuera porque no es de plataformas ni de Rockstar
+          Games; y como cada juego tiene una sola desarrolladora, con estos tres jugadores el
+          resultado es siempre la lista vacía. La lista de listas
+          (`[Jugador]`, donde cada jugador es una lista) no estaba de más: `all` recorre a los
+          jugadores, y `any`, las preferencias de cada uno.
+      - option: "Tampoco la solución de Wollok tiene efecto: filter devuelve una lista nueva y all solo responde un booleano; ni la lista de juegos ni los jugadores cambian."
+        why: |
+          Hay que marcarla. Que Wollok permita el efecto no quiere decir que todo tenga efecto:
+          `preferidosDelComite(juegos)` es una consulta. `filter` devuelve una lista nueva y la
+          original queda con sus cuatro juegos; `all` y `prefiere(juego)` solo responden un
+          booleano. El efecto aparece cuando el requerimiento pide cambiar algo, como suministrarles
+          un medicamento a los pollos.
+    answers:
+      - "Las tres soluciones usan polimorfismo, cada una con su herramienta: funciones del mismo tipo que any ($ juego) aplica sin saber cuál es, functores que cumple/2 resuelve con una cláusula por cada uno, y objetos que entienden prefiere(juego)."
+      - "El jugador flexible entra en los tres sin tocar lo que calcula el comité: en Haskell es una lista con más preferencias; en Prolog, varios hechos prefiere/2 para ese jugador; y en Wollok, un objeto nuevo que entiende prefiere(juego) y les pregunta a sus formas con any."
+      - "Tampoco la solución de Wollok tiene efecto: filter devuelve una lista nueva y all solo responde un booleano; ni la lista de juegos ni los jugadores cambian."
+    hint: "Para cada afirmación, buscá en el código dónde se decide qué preferencia se aplica y qué habría que agregar para un caso nuevo. Para las que cambian el código, probá con Zelda."
+    explanation: |
+      Polimorfismo es que el código que usa algo lo trate igual aunque cada uno se comporte
+      distinto. Cada paradigma lo logra con su herramienta:
+
+      | | Funcional | Lógico | Objetos |
+      | --- | --- | --- | --- |
+      | Lo polimórfico | funciones `Videojuego -> Bool` | functores: `desarrolladora/1`, `genero/1`, `posteriorA/1` | objetos que entienden `prefiere(juego)` |
+      | Quién los usa sin distinguirlos | `any ($ juego)` | `leGusta/2`, a través de `cumple/2` | el bloque de `all` en `Comite` |
+      | Un jugador como Juan | otra lista | más hechos `prefiere/2` | un objeto más que entiende `prefiere(juego)` |
+      | Una forma de evaluar nueva | una función | un functor y una cláusula de `cumple/2` | un objeto o una clase |
+      | El jugador flexible | una lista con más preferencias | más hechos `prefiere/2` | `Flexible`, con `any` |
+
+      Ninguno necesita definir typeclasses ni usar herencia: en funcional alcanza con el orden
+      superior. Y en los tres importa lo mismo: un jugador acepta
+      con **alguna** de sus preferencias, y el comité, cuando aceptan **todos** los jugadores. Si se
+      aplanan las preferencias (`concat` en Haskell, `forall` sobre `prefiere(_, Preferencia)` en
+      Prolog), el «o» de cada jugador se vuelve un «y».
+
+      La pregunta 1d se contesta así, en cualquiera de los tres: sí, sin cambiar lo desarrollado,
+      porque el comité solo usa lo que tienen en común todos los jugadores. Para justificarlo,
+      nombrá qué agregás (una lista, dos hechos, la clase `Flexible`) y qué código no cambia.

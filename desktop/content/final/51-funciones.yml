@@ -1,0 +1,560 @@
+id: 51
+chapter: 1
+paradigm: funcional
+name: "Funciones, transparencia referencial y guardas"
+description: |
+  Qué quiere decir que un programa sea una función: unicidad, transparencia referencial, ausencia
+  de efecto y la variable como incógnita. Y las guardas, para definir funciones por partes. En el
+  final aparece como «¿qué vale el dato original después de "modificarlo"?» y en el contraste con
+  objetos.
+modules: "Módulo 1"
+frequency: "Baja"
+frequency_note: "Consigna directa: 16/12/2017 A1b. En finales recientes aparece de costado, en el contraste con objetos (06/12/2025; 22/02/2025 A1a). Las guardas aparecen dentro del código dado (24/05/2016, punto 2a)."
+theory: |
+  ## La idea: un programa es una función
+
+  En matemática, una función relaciona cada elemento de su dominio con **una sola** imagen: el
+  valor de `y` depende del de `x` (está «en función de» `x`). Esa condición se llama
+  **unicidad**: para el mismo `x` no puede haber dos `y` distintos.
+
+  El paradigma funcional se toma esa definición en serio. Un programa es una función: transforma
+  una entrada en una salida, y la salida depende **solamente** de la entrada. La metáfora de la
+  cátedra es la **calculadora**: le das una expresión, la reduce y te devuelve un valor. Entre una
+  cuenta y la siguiente no recuerda nada.
+
+  Programar, entonces, es escribir **definiciones de funciones**. Usar el programa es pedirle al
+  evaluador (el intérprete o el compilador) que reduzca una expresión hasta llegar a un valor.
+
+  ## Cuando una «función» no es una función
+
+  El apunte muestra un caso en pseudocódigo imperativo (`↑` es devolver y `←` es asignar):
+
+  ```
+  var flag: BOOLEAN          -- vale true al empezar
+
+  function f(n: INTEGER): INTEGER
+  begin
+    flag ← NOT flag
+    if flag then ↑ n else ↑ 2 * n
+  end
+  ```
+
+  Cada llamada a `f` da vuelta `flag` antes de decidir qué devolver. Si el programa principal
+  escribe estas expresiones, una después de la otra:
+
+  | Expresión | Escribe |
+  | --- | --- |
+  | `f(1)` | 2 |
+  | `f(1)` otra vez | 1 |
+  | `f(1) + f(2)` | 4 |
+  | `f(2) + f(1)` | 5 |
+
+  `f` no es una función en el sentido matemático: para el mismo argumento da resultados
+  distintos. Ni siquiera vale `f(1) = f(1)`, y la suma deja de ser conmutativa. El problema no es
+  la suma ni los tipos: es que `f` **modifica algo que está afuera de ella** (la variable `flag`) y
+  su resultado depende de ese contexto «recordado». Eso es un **efecto colateral**.
+
+  ## Transparencia referencial
+
+  Una expresión tiene **transparencia referencial** cuando se puede reemplazar por su valor en
+  cualquier lugar del programa sin cambiar el resultado, sin que importe el contexto en el que
+  aparece ni el orden en que se evalúa. Si en todos los lugares donde aparece `f(1)` pudieras
+  poner un único número, la solución tendría transparencia referencial. Con `flag`, ese número no
+  existe: a veces es 2 y a veces 1.
+
+  En Haskell, en cambio:
+
+  ```haskell
+  doble :: Int -> Int
+  doble x = 2 * x
+  ```
+
+  `doble 4` vale 8 siempre: en un test, en la consola, al principio o al final del programa. El
+  `=` de la definición es una igualdad matemática, y evaluar es reemplazar un lado por el otro:
+  `doble 4` → `2 * 4` → `8`.
+
+  Qué se gana:
+
+  - **Razonar y testear es más simple**: un test de `doble 4` vale para siempre, porque no hay un
+    estado previo que preparar ni que pueda cambiar el resultado.
+  - **Se puede calcular una vez y guardar el resultado**: si la expresión vale siempre lo mismo,
+    no hace falta recalcularla.
+  - **No importa cuándo se evalúa**: al principio, al final o recién cuando hace falta. En eso se
+    apoya la evaluación diferida de Haskell (tema 54).
+
+  ## Sin efecto: «modificar» es construir otro valor
+
+  En Haskell no hay asignación. Una función no cambia lo que recibe: **devuelve un valor nuevo**,
+  y el original sigue siendo el que era.
+
+  ```haskell
+  data Cuenta = Cuenta { titular :: String, saldo :: Int } deriving Show
+
+  cuentaDeAna = Cuenta "Ana" 1000
+
+  depositar :: Int -> Cuenta -> Cuenta
+  depositar monto (Cuenta t s) = Cuenta t (s + monto)
+  ```
+
+  ```
+  > depositar 500 cuentaDeAna
+  Cuenta {titular = "Ana", saldo = 1500}
+  > saldo cuentaDeAna
+  1000
+  ```
+
+  `depositar 500 cuentaDeAna` es una cuenta **distinta**, que la consola muestra; `cuentaDeAna` no
+  cambia. Lo que no existe es «la misma cuenta, ahora con más saldo».
+
+  Fijate el contraste con objetos. En Wollok, `cuenta.depositar(500)` sí cambia el estado del
+  objeto: hay efecto, y por eso tiene sentido preguntar si un método lo produce. En funcional, la
+  respuesta es siempre que no.
+
+  ## Variable: una incógnita, no un lugar en la memoria
+
+  En el paradigma imperativo, una variable es una posición de memoria con un valor que se puede
+  pisar: `edad = edad + 1` reemplaza el 25 por un 26. En funcional, una variable es lo que es en
+  matemática: una **incógnita**, un valor que todavía no se conoce.
+
+  ```haskell
+  aproboAlumno :: Int -> Bool
+  aproboAlumno nota = nota >= 6
+  ```
+
+  Al escribir la definición, `nota` no tiene valor: se resuelve cada vez que se aplica la función.
+  `aproboAlumno 8` y `aproboAlumno 3` son dos puntos distintos del dominio, no la misma `nota` que
+  cambia.
+
+  Por eso `x = x + 1` no tiene sentido como ecuación: no hay un número igual a su siguiente.
+  Haskell no lo toma como una asignación sino como una definición de `x` en términos de sí misma,
+  y pedir su valor **no termina**.
+
+  Un nombre sin parámetros, como `edadSeniorBurns = 120`, es una **variable asociada a un valor**,
+  no una función: no se puede aplicar. Hace más legible una expresión
+  (`puedeConducir edadSeniorBurns`) y, como todo en Haskell, denota siempre el mismo valor.
+
+  ## Aplicar funciones y consultar tipos
+
+  - **Aplicar** una función es pasarle sus parámetros: `aproboAlumno 8` se reduce hasta un valor
+    que Haskell ya no puede simplificar, `True`.
+  - Las funciones se escriben en notación **prefija** (`not True`, `length "Hola"`) y los
+    operadores, en **infija** (`2 + 3`). Entre paréntesis, un operador pasa a prefijo: `(+) 2 3`
+    da 5.
+  - `:t` consulta el tipo de una expresión: `:t aproboAlumno` da `Int -> Bool`, y
+    `:t aproboAlumno 8`, `Bool`.
+  - `"a"` es un `String`, que en Haskell es una lista de caracteres (`[Char]`); `'a'` es un
+    `Char`.
+
+  El compilador chequea los tipos **antes de ejecutar**: rechaza `doble x = "pepe" * x` (un
+  `String` no se multiplica), una firma `doble :: String -> Int` que contradice el cuerpo y la
+  consulta `doble "2"`. Que el chequeo sea estático es una característica de Haskell, no del
+  paradigma: hay lenguajes funcionales con tipado dinámico (el apunte nombra a Joy y a Factor). Los
+  tipos se desarrollan en el tema 57.
+
+  ## Guardas: funciones definidas por partes
+
+  En matemática, una función puede definirse por partes: un valor para ciertos elementos del
+  dominio y otro para el resto. En Haskell eso se escribe con **guardas**:
+
+  ```haskell
+  mayor :: Int -> Int -> Int
+  mayor x y
+    | x > y     = x
+    | otherwise = y
+  ```
+
+  Cada guarda es una condición booleana seguida del valor que se devuelve si se cumple. Cómo se
+  leen:
+
+  - **Se prueban en orden, de arriba hacia abajo, y gana la primera que da `True`.** Si las
+    condiciones se superponen, el orden cambia el resultado:
+
+    ```haskell
+    categoria :: Int -> String
+    categoria edad
+      | edad < 13 = "infantil"
+      | edad < 18 = "adolescente"
+      | otherwise = "adulto"
+    ```
+
+    Con `edad < 18` arriba, un chico de 10 caería en «adolescente», y la guarda de «infantil» no
+    le llegaría a nadie.
+  - **`otherwise` va última.** Es una constante del Prelude que vale `True`, así que siempre se
+    cumple. Puesta primero compila igual, pero las guardas de abajo no se evalúan nunca.
+  - **Si ninguna guarda se cumple** y no hay `otherwise` (ni otra ecuación), la función falla al
+    ejecutar con *Non-exhaustive patterns*.
+  - **Las guardas van con sangría.** Una guarda escrita en la columna 0 no se toma como parte de la
+    definición: *parse error on input '|'*.
+
+  Las guardas evalúan cualquier condición. El **pattern matching**, en cambio, elige la ecuación
+  según la forma del argumento, por ejemplo un valor literal: `saludo "es" = "hola"`. También se
+  prueba en orden, y un comodín `_` puesto primero tapa a todas las ecuaciones de abajo. Se
+  desarrolla en los temas 53 y 54.
+
+  ### El uso innecesario de guardas
+
+  ```haskell
+  puedoAvanzar :: String -> Bool
+  puedoAvanzar color
+    | color == "verde" = True
+    | otherwise        = False
+  ```
+
+  Funciona, pero sobran las guardas: `color == "verde"` **ya es** el booleano que hay que
+  devolver.
+
+  ```haskell
+  puedoAvanzar color = color == "verde"
+  ```
+
+  La regla de la cátedra: las guardas cumplen el papel del `if` y se usan solo cuando no alcanza
+  con devolver una expresión booleana. Si cada guarda devuelve `True` o `False`, no hacen falta.
+
+  ## Errores comunes
+
+  - **Pensar con efecto**: creer que aplicar una función a un valor lo modificó. La función
+    devolvió otro valor; el original sigue igual.
+  - **Tratar la variable como una posición de memoria** (`x = x + 1`).
+  - **Atribuirle al paradigma el tipado estático**, que es de Haskell.
+  - **Guardas que devuelven `True` o `False`**: devolvé la condición.
+  - **Guardas en mal orden**: una condición más amplia arriba de una más chica, u `otherwise` antes
+    que las demás.
+  - **Equivocar los bordes**: `<` y `<=` no son lo mismo; probá siempre el valor justo del límite.
+  - **Nombrar «efecto» entre los conceptos de una solución funcional**: no lo hay.
+
+  ## Cómo lo pregunta el final
+
+  El tema casi nunca es una consigna entera; aparece dentro de otras:
+
+  - **«¿Qué devuelve el dato original después de "modificarlo"?»** El 16/12/2017 (A1b), después
+    de una consulta que aplica dos materias a un alumno, se pide explicar conceptualmente qué da
+    consultar la dedicación del alumno original. Es el Final de este tema. «Explicar
+    conceptualmente» quiere decir nombrar el concepto, no solo dar el número.
+  - **Al identificar conceptos.** Si una consigna te pide marcar conceptos de una solución
+    Haskell, «efecto» nunca corresponde. En las consignas abiertas (14/12/2024 B4 pide indicar
+    dónde y para qué se usaron composición, aplicación parcial y orden superior) tampoco
+    corresponde decir que una función «modifica» la lista o el registro que recibe.
+  - **Contra objetos.** El 06/12/2025 resuelve el mismo criadero de pollos en Haskell y en Wollok,
+    y en los dos pide mostrar invocación y respuesta: en Haskell, suministrar un medicamento
+    devuelve pollos nuevos; en Wollok, cambia el estado de los pollos. El 22/02/2025 (A1a)
+    pregunta si un método Wollok produce efecto sobre el estado interno de un objeto: en objetos es
+    una pregunta con sentido, en funcional no.
+  - **Guardas dentro del código dado.** El 24/05/2016 (punto 2a) da
+    `f h m p lista | elem h lista = head (filter (m h) lista) | otherwise = fst p` y pregunta si
+    puede terminar con una lista infinita: hay que leer las guardas en orden, porque la segunda
+    solo se prueba si la primera da `False`. El 16/07/2016 (C1) pide el tipo de una función
+    recursiva con guardas (tema 57), y el 24/02/2024 (C2) compara una versión recursiva con
+    guardas contra una con composición (temas 56 y 57).
+
+  Al justificar, nombrá el concepto con el vocabulario de la cátedra («no hay efecto»,
+  «transparencia referencial», «la variable es una incógnita») y señalá la parte del código que lo
+  muestra.
+exercises:
+  - name: ¿Da lo mismo sumar dos veces que duplicar?
+    level: facil
+    description: |
+      Un kiosco calcula el precio de los alfajores con este pseudocódigo imperativo (`↑` es
+      devolver y `←` es asignar). Cuando se pasan las 100 unidades vendidas en el día, el alfajor
+      baja de $100 a $80:
+
+      ```
+      var vendidos: INTEGER
+
+      function precioAlfajores(cantidad: INTEGER): INTEGER
+      begin
+        vendidos ← vendidos + cantidad
+        if vendidos > 100 then ↑ cantidad * 80
+        else ↑ cantidad * 100
+      end
+      ```
+
+      ¿Es verdadera o falsa esta afirmación? Elegí la respuesta con su justificación.
+
+      > En cualquier lugar del programa, `precioAlfajores(2) + precioAlfajores(2)` y
+      > `2 * precioAlfajores(2)` dan el mismo resultado.
+    choices:
+      - option: "Verdadero: x + x es lo mismo que 2 * x, para cualquier x."
+        why: |
+          Esa igualdad vale entre **valores**, y supone que `precioAlfajores(2)` es uno solo. No lo
+          es: cada llamada le suma 2 a `vendidos` y puede cruzar el umbral. Con `vendidos` en 98, la
+          suma hace dos llamadas, 200 + 160 = 360, y el doble hace una, 2 * 200 = 400. Lo que
+          permitiría reemplazar una expresión por su valor es justamente la transparencia
+          referencial, y acá no la hay.
+      - option: "Verdadero, mientras vendidos no pase de 100 durante las llamadas: ahí las dos expresiones dan el mismo número."
+        why: |
+          Es cierto que lejos del umbral los números coinciden: con `vendidos` en 0, las dos dan
+          400. Pero la afirmación dice «en cualquier lugar del programa», y cerca del umbral falla.
+          Además, aunque el número coincida, las dos expresiones no son intercambiables: la suma
+          deja `vendidos` 4 unidades más arriba y el doble, 2, así que la próxima llamada puede dar
+          otra cosa. El efecto cambia el resto del programa.
+      - "Falso: cada llamada cambia vendidos y depende de su valor, así que precioAlfajores(2) no vale siempre lo mismo."
+      - option: "Falso, porque el pseudocódigo no chequea tipos: con tipado estático habría transparencia referencial y las dos darían lo mismo."
+        why: |
+          Los tipos no tienen nada que ver: `precioAlfajores` recibe y devuelve un `INTEGER` y tipa
+          perfectamente. Un lenguaje con tipado estático tiene exactamente el mismo problema si la
+          función modifica algo de afuera, como C con una variable global o Java con un atributo
+          `static`. La transparencia referencial la rompe el efecto colateral, no el sistema de
+          tipos.
+      - option: "Falso, porque la suma se evalúa de izquierda a derecha: si se evaluara al revés, las dos expresiones darían lo mismo."
+        why: |
+          El orden de evaluación importa solo porque hay efecto, y cambiarlo no arregla nada:
+          `2 * precioAlfajores(2)` llama una vez y la suma llama dos, en el orden que sea. Con
+          `vendidos` en 98, la suma da 360 de izquierda a derecha y también de derecha a izquierda
+          (las dos llamadas son iguales), contra 400 del doble. Sin efecto, en cambio, el orden no
+          importaría nunca.
+    answer: "Falso: cada llamada cambia vendidos y depende de su valor, así que precioAlfajores(2) no vale siempre lo mismo."
+    explanation: |
+      `precioAlfajores` no se comporta como una función matemática: su resultado depende de
+      `vendidos`, que no es un parámetro, y además lo modifica (efecto colateral). Entonces
+      `precioAlfajores(2)` no denota un único valor y no se puede reemplazar por él: la solución no
+      tiene transparencia referencial. Por eso `x + x = 2 * x`, que vale para valores, deja de
+      valer para estas expresiones. Con `vendidos` en 98, la suma da 360 y el doble, 400.
+
+      En Haskell esto no puede pasar: no hay una variable global que una función modifique. Para
+      que el precio dependa de lo vendido, lo vendido tiene que ser un parámetro
+      (`precioAlfajores vendidos cantidad`), y con los mismos argumentos el resultado es siempre el
+      mismo.
+  - name: "Scoring: velocidades, guardas y multas"
+    level: parcial
+    description: |
+      En la licencia por puntos, cada conductor arranca con 20 puntos y cada infracción le
+      descuenta algunos. Vamos a modelar una versión simplificada de las multas por velocidad. Las
+      zonas son strings, y los conductores ya están cargados (ver «Código ya cargado»).
+
+      1. `velocidadMaxima zona`: 130 en `"autopista"`, 110 en `"ruta"`, 60 en `"avenida"` y 40 en
+         cualquier otra zona (calles, pasajes…). Usá **pattern matching**.
+      2. `excedeLimite zona velocidad`: si la velocidad supera la máxima de la zona. Ir justo a la
+         máxima no es exceso. **Sin guardas**: alcanza con una expresión booleana.
+      3. `puntosADescontar zona velocidad`, con **guardas**, según cuántos km/h por encima de la
+         máxima iba:
+         - sin exceso, 0 puntos;
+         - hasta 10 km/h de exceso (inclusive), 2 puntos;
+         - hasta 30 km/h de exceso (inclusive), 5 puntos;
+         - más de 30 km/h de exceso, 10 puntos.
+      4. `multar zona velocidad conductor`: el conductor con los puntos de esa infracción ya
+         descontados. Los puntos nunca quedan negativos. Como en Haskell no hay efecto, `multar` no
+         cambia al conductor que recibe: devuelve otro, por ejemplo con
+         `Conductor (nombre conductor) puntosNuevos`.
+
+      Las firmas ya están en el editor.
+    extra: |
+      data Conductor = Conductor { nombre :: String, puntos :: Int } deriving (Show, Eq)
+
+      ana = Conductor "Ana" 20
+      beto = Conductor "Beto" 3
+    initial: |
+      velocidadMaxima :: String -> Int
+      velocidadMaxima zona = undefined
+
+      excedeLimite :: String -> Int -> Bool
+      excedeLimite zona velocidad = undefined
+
+      puntosADescontar :: String -> Int -> Int
+      puntosADescontar zona velocidad = undefined
+
+      multar :: String -> Int -> Conductor -> Conductor
+      multar zona velocidad conductor = undefined
+    test: |
+      describe "velocidadMaxima" $ do
+        it "en autopista es 130" $
+          velocidadMaxima "autopista" `shouldBe` 130
+        it "en ruta es 110" $
+          velocidadMaxima "ruta" `shouldBe` 110
+        it "en avenida es 60" $
+          velocidadMaxima "avenida" `shouldBe` 60
+        it "en una calle es 40" $
+          velocidadMaxima "calle" `shouldBe` 40
+        it "en cualquier otra zona también es 40" $
+          velocidadMaxima "pasaje" `shouldBe` 40
+      describe "excedeLimite" $ do
+        it "a 61 en avenida se excede" $
+          excedeLimite "avenida" 61 `shouldBe` True
+        it "justo a la máxima no se excede" $
+          excedeLimite "avenida" 60 `shouldBe` False
+        it "a 120 en autopista no se excede" $
+          excedeLimite "autopista" 120 `shouldBe` False
+        it "a 45 en un pasaje se excede" $
+          excedeLimite "pasaje" 45 `shouldBe` True
+      describe "puntosADescontar" $ do
+        it "sin exceso no descuenta nada" $
+          puntosADescontar "ruta" 90 `shouldBe` 0
+        it "justo a la máxima no descuenta nada" $
+          puntosADescontar "autopista" 130 `shouldBe` 0
+        it "con 5 km/h de exceso descuenta 2" $
+          puntosADescontar "calle" 45 `shouldBe` 2
+        it "con 10 km/h de exceso todavía descuenta 2" $
+          puntosADescontar "autopista" 140 `shouldBe` 2
+        it "con 11 km/h de exceso descuenta 5" $
+          puntosADescontar "avenida" 71 `shouldBe` 5
+        it "con 30 km/h de exceso todavía descuenta 5" $
+          puntosADescontar "ruta" 140 `shouldBe` 5
+        it "con 31 km/h de exceso descuenta 10" $
+          puntosADescontar "avenida" 91 `shouldBe` 10
+      describe "multar" $ do
+        it "descuenta los puntos de la infracción" $
+          multar "avenida" 75 ana `shouldBe` Conductor "Ana" 15
+        it "los puntos nunca quedan negativos" $
+          multar "calle" 100 beto `shouldBe` Conductor "Beto" 0
+        it "sin exceso, devuelve un conductor con los mismos datos" $
+          multar "ruta" 100 ana `shouldBe` ana
+        it "devuelve otro conductor: ana sigue con sus 20 puntos" $
+          (puntos (multar "avenida" 100 ana), puntos ana) `shouldBe` (10, 20)
+    solution: |
+      velocidadMaxima :: String -> Int
+      velocidadMaxima "autopista" = 130
+      velocidadMaxima "ruta" = 110
+      velocidadMaxima "avenida" = 60
+      velocidadMaxima _ = 40
+
+      excedeLimite :: String -> Int -> Bool
+      excedeLimite zona velocidad = velocidad > velocidadMaxima zona
+
+      exceso :: String -> Int -> Int
+      exceso zona velocidad = velocidad - velocidadMaxima zona
+
+      puntosADescontar :: String -> Int -> Int
+      puntosADescontar zona velocidad
+        | not (excedeLimite zona velocidad) = 0
+        | exceso zona velocidad <= 10 = 2
+        | exceso zona velocidad <= 30 = 5
+        | otherwise = 10
+
+      multar :: String -> Int -> Conductor -> Conductor
+      multar zona velocidad conductor =
+        Conductor (nombre conductor) (max 0 (puntos conductor - puntosADescontar zona velocidad))
+    explanation: |
+      **Pattern matching con un comodín.** Las ecuaciones de `velocidadMaxima` se prueban en
+      orden, como las guardas. El comodín `_` va último: si lo ponés primero, compila, pero tapa a
+      las demás y todo da 40. Y si en lugar del comodín escribís solo `"calle"`, un `"pasaje"` no
+      entra en ninguna ecuación y la función falla con *Non-exhaustive patterns*.
+
+      **Sin guardas donde no hacen falta.** `excedeLimite` es una comparación: devolverla
+      directamente es mejor que escribir `| velocidad > ... = True | otherwise = False`, que es el
+      uso innecesario de guardas del apunte. Las pruebas no lo pueden detectar, pero en un parcial
+      se marca. Ojo con el borde: con `>=`, ir justo a 60 en una avenida contaría como exceso.
+
+      **Guardas en orden.** En `puntosADescontar` las condiciones se superponen (un exceso de 5 es
+      `<= 10` y también `<= 30`), así que gana la primera. Con `<= 30` arriba de `<= 10`, un exceso
+      de 5 descontaría 5 puntos. La primera guarda también importa: sin ella, una velocidad por
+      debajo de la máxima da un exceso negativo, que es `<= 10`, y descontaría 2. Las pruebas en
+      los bordes (10, 11, 30 y 31 km/h de exceso) detectan un `<` donde va `<=`. Con la función
+      auxiliar `exceso`, cada guarda se lee como la consigna; con `where` (tema 56) también queda
+      bien.
+
+      **Sin efecto.** `multar` arma un conductor nuevo. Por eso, después de multar a `ana`, `ana`
+      sigue con 20 puntos: lo que tiene 10 es el valor que devolvió `multar`. Para no quedar en
+      negativo alcanza con `max 0`, que ya es una función por partes; escribir guardas para eso
+      sería repetir lo que `max` hace. Con la sintaxis de registros (tema 53),
+      `conductor { puntos = max 0 (...) }` devuelve lo mismo.
+  - name: Jon Snow después de cursar
+    level: final
+    source: "Final 16/12/2017 · A1b"
+    description: |
+      *(Final 16/12/2017 · Parte A, punto 1b)*
+
+      De un alumno se conocen su nombre, su dedicación (medida en horas) y los conceptos que
+      aprendió en la carrera. PdeP le enseña conceptos nuevos, y compliqueti101 le suma 100 horas de
+      dedicación por cada reentrega de TP.
+
+      ```haskell
+      data Alumno = Alumno { nombre :: String, dedicacion :: Int, conceptos :: [String] }
+        deriving Show
+
+      jonSnow = Alumno "Jon Snow" 800 ["nothing"]
+
+      pdep conceptosNuevos (Alumno n d cs) = Alumno n d (cs ++ conceptosNuevos)
+      compliqueti101 reentregas (Alumno n d cs) = Alumno n (d + reentregas * 100) cs
+      ```
+
+      *(Al `data` del enunciado le agregamos `deriving Show`, para que la consola pueda mostrar
+      alumnos.)*
+
+      El punto 1a pedía una única consulta que le enseñe a jonSnow «polimorfismo» e
+      «inversibilidad» y le sume 500 horas de dedicación. Una respuesta posible:
+
+      ```
+      > (compliqueti101 5 . pdep ["polimorfismo", "inversibilidad"]) jonSnow
+      Alumno {nombre = "Jon Snow", dedicacion = 1300, conceptos = ["nothing","polimorfismo","inversibilidad"]}
+      ```
+
+      El punto 1b pedía explicar conceptualmente cuál es el resultado de consultar, **luego de esa
+      consulta**:
+
+      ```
+      > dedicacion jonSnow
+      ```
+
+      Marcá **todas** las afirmaciones correctas.
+    choices:
+      - option: "dedicacion jonSnow da 1300: compliqueti101 le sumó las 500 horas a jonSnow."
+        why: |
+          Es pensar con efecto, como en objetos, donde un mensaje puede cambiar el estado del
+          receptor. `compliqueti101` no modifica el alumno que recibe: arma uno nuevo,
+          `Alumno n (d + reentregas * 100) cs`, y lo devuelve. `jonSnow` es una variable asociada a
+          un valor, no una posición de memoria: no hay ninguna asignación que lo pise.
+      - option: "dedicacion jonSnow da 800: la consulta del punto a construyó un alumno nuevo, con 1300 horas, que la consola mostró sin cambiar a jonSnow ni ninguna definición del archivo."
+        why: |
+          Hay que marcarla. `pdep` y `compliqueti101` devuelven alumnos nuevos; la consulta es una
+          expresión cuyo valor es otro alumno, distinto de `jonSnow`. Mostrarlo no lo deja asociado
+          a `jonSnow`. GHCi sí guarda el último resultado en `it` (`dedicacion it` da 1300), pero
+          `it` es otro nombre: `jonSnow` sigue siendo el alumno de 800 horas.
+      - option: "dedicacion jonSnow da 1300 si la consulta del punto a se hizo antes en la misma sesión de la consola, y 800 si se abre una consola nueva."
+        why: |
+          Supone que una consulta cambia lo definido, como una asignación a una variable global.
+          Cada consulta es una expresión que se evalúa y se muestra: no toca las definiciones del
+          archivo ni el valor de `jonSnow`. La consola sí recuerda algo entre consultas (GHCi deja
+          el último resultado en `it`), pero la consulta del punto a no redefine `jonSnow`. Por
+          transparencia referencial, `dedicacion jonSnow` vale lo mismo en cualquier momento y en
+          cualquier contexto.
+      - option: "dedicacion jonSnow da 800, pero solo porque la consulta todavía no se evaluó del todo: por evaluación diferida, las 500 horas se suman recién cuando alguien pide la dedicación."
+        why: |
+          Mezcla evaluación diferida con efecto. La consulta sí se evaluó entera: la consola la
+          mostró con `dedicacion = 1300`. La evaluación diferida decide *cuándo* se calcula una
+          expresión, no si `jonSnow` cambia, y no deja nada pendiente que se le vaya a aplicar a
+          `jonSnow` más tarde. Por más que se evalúe todo, `jonSnow` sigue siendo el mismo valor.
+      - option: 'Por transparencia referencial, jonSnow se puede reemplazar en cualquier lugar del programa por Alumno "Jon Snow" 800 ["nothing"] sin cambiar ningún resultado, antes o después de cualquier consulta.'
+        why: |
+          Hay que marcarla. Es la definición de transparencia referencial aplicada a `jonSnow`: el
+          nombre denota siempre el mismo valor, y ninguna función puede alterarlo. Por eso
+          `dedicacion jonSnow` es lo mismo que `dedicacion (Alumno "Jon Snow" 800 ["nothing"])`: 800.
+      - option: "Para que jonSnow quede con 1300 horas, alcanza con agregar al archivo la línea jonSnow = compliqueti101 5 jonSnow."
+        why: |
+          Es pensar a `jonSnow` como una posición de memoria, como en `x = x + 1`. Si la definición
+          original sigue en el archivo, no compila: *Multiple declarations of 'jonSnow'*. Si se la
+          reemplaza, `jonSnow` queda definido en términos de sí mismo: para conocer su dedicación
+          hay que conocer la de `jonSnow`, y la evaluación no termina. Al alumno que cursó se le da
+          un nombre nuevo.
+      - option: 'Para seguir trabajando con el alumno que cursó, se usa el valor que devuelve la consulta: dedicacion ((compliqueti101 5 . pdep ["polimorfismo", "inversibilidad"]) jonSnow) da 1300.'
+        why: |
+          Hay que marcarla. Sin efecto, el resultado de cursar es el valor que devuelven las
+          funciones: se le aplica `dedicacion` a ese valor, se lo compone con otras materias o se lo
+          define con otro nombre (por ejemplo, `jonSnowCursado = ...`).
+      - option: "Que jonSnow no cambie es una limitación del paradigma: en funcional no se puede modelar que un alumno curse una materia."
+        why: |
+          Se modela, pero sin efecto: una materia es una transformación `Alumno -> Alumno` que
+          devuelve el alumno después de cursarla, y varias materias se encadenan con composición,
+          como en la consulta del punto a. Lo que no existe es «el mismo alumno, ahora cambiado»:
+          cada estado es un valor distinto.
+    answers:
+      - "dedicacion jonSnow da 800: la consulta del punto a construyó un alumno nuevo, con 1300 horas, que la consola mostró sin cambiar a jonSnow ni ninguna definición del archivo."
+      - 'Por transparencia referencial, jonSnow se puede reemplazar en cualquier lugar del programa por Alumno "Jon Snow" 800 ["nothing"] sin cambiar ningún resultado, antes o después de cualquier consulta.'
+      - 'Para seguir trabajando con el alumno que cursó, se usa el valor que devuelve la consulta: dedicacion ((compliqueti101 5 . pdep ["polimorfismo", "inversibilidad"]) jonSnow) da 1300.'
+    explanation: |
+      **800.** En Haskell no hay efecto: `pdep` y `compliqueti101` no modifican el alumno que
+      reciben, construyen uno nuevo (`Alumno n d (cs ++ conceptosNuevos)` y
+      `Alumno n (d + reentregas * 100) cs`). La consulta del punto a evaluó una expresión cuyo valor
+      es otro alumno, con 1300 horas, y la consola lo mostró. `jonSnow`, en cambio, es una variable
+      asociada a un valor: una incógnita ya resuelta, no una posición de memoria que alguien pueda
+      pisar. Por transparencia referencial, denota el mismo alumno en cualquier contexto y en
+      cualquier momento, así que `dedicacion jonSnow` da 800.
+
+      El final pedía explicarlo «conceptualmente»: el número solo no alcanza. Hay que decir que las
+      materias devuelven un alumno nuevo y nombrar el concepto (no hay efecto, hay transparencia
+      referencial).
+
+      Ese es el contraste que se busca con objetos: si `jonSnow` fuera un objeto Wollok y cursar
+      fuera un mensaje que cambia su dedicación, después de mandarlo el objeto quedaría con 1300
+      horas.
+
+      Sobre el `deriving Show` agregado: sin él, la consulta del punto a no se puede mostrar
+      (*No instance for (Show Alumno)*), pero `dedicacion jonSnow` sí, porque devuelve un `Int`.

@@ -841,6 +841,32 @@ exercises:
         let error = check_alone(&[&legacy(57, 4201), BANK]).unwrap_err();
         assert!(error.contains("4202"), "{error}");
     }
+    /// For content authors: validates one guide file against its book's `libro.yml`, read from
+    /// disk at run time, so it needs no rebuild after editing the YAML. While the old bank is
+    /// still in the book, it stands in for it so that `legacy` needs no complete set yet.
+    #[test]
+    #[ignore = "MIYUKI_CHECK_GUIDE=<ruta de la guía> valida un archivo de contenido"]
+    fn check_guide_file() {
+        let path = std::path::PathBuf::from(std::env::var("MIYUKI_CHECK_GUIDE").unwrap());
+        let text = std::fs::read_to_string(&path).unwrap();
+        let book_text = std::fs::read_to_string(path.with_file_name("libro.yml")).unwrap();
+        reserved(&text).unwrap();
+        let mut book: Book = serde_yaml::from_str(&book_text).unwrap();
+        let mut guides = vec![serde_yaml::from_str::<Guide>(&text).unwrap()];
+        // One file alone cannot place every retired exercise: stand-in bank guides, in a chapter
+        // without paradigm, leave that whole-book check to the content tests.
+        book.chapters
+            .push(serde_yaml::from_str("name: Banco\ndescription: d\n").unwrap());
+        let chapter = book.chapters.len();
+        for (id, _) in RETIRED_GUIDES {
+            let bank = format!(
+                "id: {id}\nchapter: {chapter}\nname: Banco\ndescription: d\nexercises: []\n"
+            );
+            guides.push(serde_yaml::from_str(&bank).unwrap());
+        }
+        validate(&[Loaded { book, guides }]).unwrap();
+        println!("OK {}", path.display());
+    }
     #[test]
     fn reserved_finals_are_rejected_in_any_spelling() {
         for text in [

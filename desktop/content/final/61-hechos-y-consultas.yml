@@ -1,0 +1,612 @@
+id: 61
+chapter: 2
+paradigm: logico
+name: "Hechos, reglas y consultas: universo cerrado, inversibilidad y respuestas repetidas por el generador"
+description: |
+  Qué es una base de conocimientos (hechos, reglas y consultas), por qué lo que no está en la base
+  es falso (universo cerrado), cómo se escriben la conjunción y la disyunción, en qué se diferencian
+  una consulta individual y una existencial, cuándo una regla es inversible y por qué una consulta
+  puede responder más de una vez lo mismo.
+modules: "Módulos 1 y 2"
+frequency: "Media"
+frequency_note: "Universo cerrado: 27/02/2016, 15/07/2017, 04/12/2018 y 19/07/2025. Dar o predecir consultas individuales y existenciales: 16/12/2017, 27/07/2024, 03/08/2024 y 07/12/2024. Además, hechos y reglas son la base de toda la parte de lógico."
+theory: |
+  ## La idea: se describe el conocimiento, no el algoritmo
+
+  En el paradigma lógico no escribís pasos. Escribís lo que sabés del problema (qué individuos
+  hay y qué relaciones se cumplen entre ellos) en una **base de conocimientos**, un archivo `.pl`,
+  y después le hacés **consultas**. El algoritmo para responderlas lo arma el **motor de
+  inferencia** de Prolog: busca en la base, combina lo que encuentra y saca conclusiones. Por eso
+  la solución es **declarativa**: no hay estructuras de control ni una secuencia que seguir, solo
+  definiciones. Cómo recorre el motor las alternativas (el *backtracking*) no hace falta saberlo en
+  detalle; sí hace falta saber **qué responde** cada consulta.
+
+  ## Predicados, individuos y hechos
+
+  Un **predicado** expresa una característica o una relación, y se nombra junto con su **aridad**,
+  la cantidad de argumentos: `persona/1`, `mira/2`. Los de un argumento (monádicos) dicen algo de
+  un individuo; los de más (poliádicos), cómo se relacionan varios. Los **individuos** son los
+  elementos del universo y se escriben en minúscula.
+
+  Un **hecho** es una cláusula que se asume verdadera, sin condiciones. Los ejemplos del tema usan
+  esta base:
+
+  ```prolog
+  persona(juan).
+  persona(ana).
+  persona(luz).
+
+  % mira(Persona, Serie)
+  mira(juan, dark).
+  mira(juan, friends).
+  mira(ana, dark).
+  mira(luz, theOffice).
+
+  % genero(Serie, Genero)
+  genero(dark, cienciaFiccion).
+  genero(friends, comedia).
+  genero(theOffice, comedia).
+  genero(lost, misterio).
+  ```
+
+  ```prolog
+  ?- mira(juan, dark).               % true
+  ?- mira(dark, juan).               % false
+  ?- mira(juan, dark, temporada1).   % error: Undefined procedure mira/3
+  ```
+
+  Dos detalles que el final da por sabidos. Las relaciones no son simétricas: el sentido de cada
+  argumento lo fija quien escribe la base (por eso conviene dejarlo en un comentario), y
+  `mira(dark, juan)` es otra pregunta. Y la aridad es parte del nombre: `mira/3` es otro
+  predicado, que no existe, así que la consulta da **error**, no `false`. De paso: las cláusulas de
+  un mismo predicado van juntas; si las intercalás con las de otro, Prolog avisa.
+
+  Cuando un individuo tiene varios valores para una relación, se escribe **un hecho por cada
+  uno**: juan mira dos series, y hay dos hechos `mira/2` para él. Juntar las dos en un individuo
+  inventado (`darkYFriends`) o en una lista impide preguntar por cada una.
+
+  ## Universo cerrado
+
+  ¿Qué responde `mira(luz, dark)`? Ningún hecho lo dice, así que no se puede probar. Un lenguaje
+  podría tratarlo como *desconocido*: eso es el **universo abierto**, con tres estados (verdadero,
+  falso y desconocido). Prolog trabaja con el **principio de universo cerrado**: todo lo que no se
+  puede probar a partir de la base se considera **falso**. La base define el universo, y lo que
+  queda afuera no existe.
+
+  Tres consecuencias que se preguntan mucho:
+
+  - **No se escriben hechos negativos.** Un hecho siempre afirma. Si luz no mira *Dark*, no se
+    escribe nada: `mira(luz, dark)` ya da `false`.
+  - **Lo que no se nombra, no existe.** Pedro no aparece en ningún hecho: `mira(pedro, Serie)` da
+    `false`, y lo mismo pasaría con cualquier átomo que se te ocurra. Para Prolog no hay diferencia
+    entre «pedro no mira nada» y «pedro no existe».
+  - **Lo que se deduce no se escribe.** Si una regla ya permite concluir algo, agregarlo como hecho
+    es repetir información.
+
+  *Lost* está en `genero/2`, pero nadie la mira: `mira(_, lost)` da `false`. Si quisieras
+  «completar» esa ausencia con un hecho que nombre a alguien, estarías afirmando que ese alguien la
+  mira, y toda consulta sobre quién mira *Lost* lo respondería.
+
+  ## Variables: consultas individuales y existenciales
+
+  Un nombre que empieza con mayúscula es una **variable**: una incógnita. Si una consulta tiene un
+  argumento libre, le pedís a Prolog los individuos que la hacen verdadera:
+
+  ```prolog
+  ?- mira(Quien, dark).
+  Quien = juan ;
+  Quien = ana.
+  ?- mira(pedro, Serie).
+  false.
+  ?- mira(_, friends).
+  true.
+  ```
+
+  Prolog responde **una solución por vez**: con `;` pedís la siguiente, y cuando no quedan más
+  termina (si todavía tenía alternativas por probar, con un `false` que quiere decir «no hay
+  más»). Hay dos tipos de consulta:
+
+  - **Individual**: todos los argumentos son individuos (están *instanciados*). Responde `true` o
+    `false`.
+  - **Existencial**: algún argumento es una variable (está *libre*). Pregunta si existen individuos
+    que cumplan la relación y, si existen, cuáles son.
+
+  La **variable anónima** `_` se usa cuando el valor no importa: `mira(_, friends)` pregunta si
+  *alguien* mira *Friends*, sin decir quién. Cada `_` es una variable distinta.
+
+  Las variables se **unifican**, no se asignan. `Quien = juan` no guarda nada: dice que en esa
+  solución la incógnita vale `juan`. Un predicado no «devuelve» un valor: se cumple o no, para
+  ciertos individuos. Por eso `Total = Total + 1` no suma: si `Total` vale 2, pregunta si 2 es
+  igual a la estructura `2 + 1`, y eso es falso (las cuentas, con `is`, son del tema *Individuos
+  simples y compuestos*).
+
+  ## Reglas: conjunción y disyunción
+
+  Una **regla** dice que algo se cumple si se cumplen ciertas condiciones:
+  `consecuente :- antecedentes.` Es la implicación de la lógica escrita al revés (una *cláusula de
+  Horn*). Un predicado se puede definir con hechos (por **extensión**: se enumera el conjunto), con
+  reglas (por **comprensión**: se describe) o con las dos cosas a la vez.
+
+  La **conjunción** se escribe con coma, y lo que une a los antecedentes es la **variable
+  compartida**:
+
+  ```prolog
+  % Una persona mira un género si mira alguna serie de ese género.
+  miraGenero(Persona, Genero) :- mira(Persona, Serie), genero(Serie, Genero).
+  % ?- miraGenero(Quien, comedia).   Quien = juan ; Quien = luz.
+  ```
+
+  La **disyunción** se escribe con **varias cláusulas**: alcanza con que se cumpla una.
+
+  ```prolog
+  % Está al día quien mira Dark o mira alguna comedia.
+  alDia(Persona) :- mira(Persona, dark).
+  alDia(Persona) :- miraGenero(Persona, comedia).
+  ```
+
+  El castellano engaña, porque muchas veces decimos «y» cuando queremos decir «o». «Juan mira
+  *Dark* y *Friends*» son dos hechos, cada uno verdadero por separado. «Están al día los que miran
+  *Dark* y los que miran comedias» habla de dos grupos: es una disyunción. Escrita con coma
+  (`mira(P, dark), miraGenero(P, comedia)`), solo quedaría juan, el único que cumple las dos cosas.
+  La pregunta que lo decide: ¿alguien tiene que cumplir las dos condiciones a la vez, o alcanza con
+  una?
+
+  Para pedir que dos individuos sean **distintos** está `\=`:
+
+  ```prolog
+  compartenSerie(Uno, Otro) :- mira(Uno, Serie), mira(Otro, Serie), Uno \= Otro.
+  % ?- compartenSerie(juan, Otro).   Otro = ana.
+  ```
+
+  Sin el `\=`, juan compartiría serie consigo mismo. Y va **después** de ligar las variables: `\=`
+  compara individuos, y si alguno de los dos lados es una variable libre falla siempre, porque una
+  incógnita puede unificar con cualquier cosa.
+
+  ## Inversibilidad: lo básico
+
+  Un predicado es **inversible** cuando admite consultas con variables libres en sus argumentos.
+  Los hechos lo son siempre: `mira(Quien, Serie)` enumera todos los pares. Una regla lo es si cada
+  variable de la cabeza queda ligada por algún antecedente que enumere sus valores posibles: un
+  **generador**. `miraGenero/2` es inversible para los dos argumentos, porque `mira/2` liga
+  `Persona` y `genero/2` liga `Genero`. En cambio:
+
+  ```prolog
+  % Cualquiera puede ver una comedia.
+  puedeVer(_, Serie) :- genero(Serie, comedia).
+  % ?- puedeVer(Quien, friends).      true   (sin decir quién)
+  % ?- puedeVer(heladera, friends).   true
+  ```
+
+  La misma regla, con un generador para el primer argumento:
+
+  ```prolog
+  puedeVer(Persona, Serie) :- persona(Persona), genero(Serie, comedia).
+  % ?- puedeVer(Quien, friends).      Quien = juan ; Quien = ana ; Quien = luz.
+  % ?- puedeVer(heladera, friends).   false
+  ```
+
+  En la primera versión, el primer argumento no aparece en el cuerpo y nadie lo genera: la consulta
+  existencial responde `true` sin ligar `Quien`, y la individual acepta cualquier cosa. El
+  generador `persona/1` lo arregla, y muestra dónde se cruzan los dos temas: solo se puede generar
+  lo que la base nombra.
+
+  La inversibilidad se analiza argumento por argumento, y hay construcciones que no ligan (`not`,
+  `forall`, `findall`) o que necesitan sus variables ligadas (`is` y las comparaciones): están en el
+  tema *Inversibilidad a fondo*. `\=`, que también necesita los dos lados ligados, ya lo viste
+  arriba.
+
+  ## Respuestas repetidas
+
+  Una consulta existencial da una solución **por cada forma de probarla**, no por cada individuo
+  distinto. Si alguien cumple la regla por más de un camino, aparece más de una vez:
+
+  ```prolog
+  espectador(Persona) :- mira(Persona, _).
+  % ?- espectador(P).   P = juan ; P = juan ; P = ana ; P = luz.
+  % ?- alDia(P).        P = juan ; P = ana ; P = juan ; P = luz.
+  ```
+
+  En `espectador/1`, el `_` no junta las series de juan: cada hecho `mira(juan, …)` que unifica es
+  una solución. En `alDia/1`, juan cumple las dos cláusulas, y cada una aporta la suya.
+
+  Repetir no hace incorrecta la respuesta: juan es espectador, lo diga una vez o dos. Importa
+  cuando el final pregunta **qué responde** una consulta (hay que decir que repite, y por qué),
+  cuando después se **cuentan** las soluciones (con `findall` y `length`, cada repetición suma de
+  más) y cuando se **elige un generador**: `mira(Persona, _)` genera personas, pero cada una tantas
+  veces como series mire.
+
+  Si cada individuo tiene que salir una sola vez, el generador tiene que nombrarlo una vez (un
+  hecho por individuo, como `persona/1`) y lo que sigue no puede abrir caminos nuevos:
+  `persona(P), mira(P, _)` **sigue repitiendo** a juan, porque `mira(juan, _)` tiene dos
+  soluciones. Un `not` o un `forall` (tema *Orden superior*), en cambio, se prueban una sola vez.
+
+  ## Errores comunes
+
+  - Escribir hechos negativos, o inventar un individuo para decir que algo no pasa. Por universo
+    cerrado, lo que no está ya es falso.
+  - Meter dos valores en un solo individuo en lugar de escribir dos hechos.
+  - Escribir un individuo con mayúscula (se vuelve variable) o una incógnita con minúscula (se
+    vuelve un átomo).
+  - Consultar con otra aridad y esperar `false`: es otro predicado, y da error.
+  - Traducir cada «y» del castellano con una coma, cuando a veces es una disyunción.
+  - Olvidar el `\=` al buscar dos individuos distintos, o ponerlo antes de ligarlos.
+  - Dejar un argumento de la cabeza sin usar en el cuerpo (o con `_`): la regla vale para
+    cualquier cosa y no es inversible para ese argumento.
+  - Pensar que un predicado devuelve algo, o que `=` asigna.
+  - Decir que una consulta existencial responde cada individuo una vez, sin revisar por cuántos
+    caminos se puede probar.
+
+  ## Cómo lo pregunta el final
+
+  Hechos y reglas están en todas las partes de lógico. Como pregunta propia, aparecen así:
+
+  - **¿Qué agregás para decir que algo no pasó?** 19/07/2025 A3 (la practicás en el Fácil) y
+    04/12/2018 B1 (en el Final). Siempre se justifica con el concepto.
+  - **¿Se puede saber cuáles no tienen…?** 04/12/2018 B4 pide verificar, con los predicados que
+    hay, si algún país no tiene acuerdos (también en el Final).
+  - **Mostrá un ejemplo de universo cerrado con la base.** 15/07/2017 B4: con la base de gustos y
+    comidas, hay comidas que no le gustan a nadie.
+  - **Modelá la base para consultarla en los dos sentidos.** 27/02/2016 B1: alguien con dos
+    profesiones y alguien sin ninguna conocida (es el punto de partida del Parcial).
+  - **Da consultas individuales y existenciales, y justificá qué responden.** 27/07/2024 B1b-B1c
+    (una consulta verdadera y una falsa para cada predicado, y qué responde la existencial),
+    16/12/2017 B1 (una individual y una existencial de `deudaTotal/2`) y 07/12/2024 (Lógico, punto
+    4: consultas de ejemplo y su inversibilidad). En 03/08/2024 B1 hay que predecir qué responden
+    `rockera(riff)`, `rockera(divididos)`, `rockera(42)` y `rockera(Banda)` (lo practicás en el
+    tema *Diseño en lógico*).
+  - **¿Conjunción o disyunción?** 16/02/2019 B1: el enunciado pide que un bodegón cumpla dos
+    condiciones, y `bodegon/1` está escrito con dos cláusulas, así que alcanza con una.
+  - **Respuestas repetidas por el generador.** 30/07/2016 B: `comidaVegana/1` genera las comidas
+    con `ingrediente(_, Comida)`, así que cada comida vegana sale tantas veces como ingredientes
+    tenga; y 15/07/2017 B1-B2 compara dos soluciones por lo que responden en la consulta
+    existencial.
+exercises:
+  - name: "Universo cerrado: lo que Brunilda no disfrutó"
+    level: facil
+    source: "Final 19/07/2025 · A3"
+    legacy: [4208]
+    description: |
+      *(Final 19/07/2025 · Parte A, punto 3)*
+
+      En un parque de diversiones, `subioA/2` relaciona a una persona con un juego al que se subió,
+      y `disfruto/2`, con un juego que disfrutó:
+
+      ```prolog
+      subioA(prudencio, montaniaRusa(hulk)).
+      subioA(prudencio, autosChocadores).
+      subioA(hermenegildo, montaniaRusa(rockit)).
+      subioA(hermenegildo, simulador(minions)).
+      subioA(hermenegildo, autosChocadores).
+      subioA(rigoberta, simulador(ikran)).
+      subioA(brunilda, simulador(simpsons)).
+
+      disfruto(prudencio, montaniaRusa(hulk)).
+      disfruto(prudencio, autosChocadores).
+      disfruto(hermenegildo, simulador(minions)).
+      disfruto(rigoberta, simulador(ikran)).
+      ```
+
+      El final preguntaba: ¿qué sería necesario agregar para decir que Brunilda no disfrutó para
+      nada subirse al simulador de los Simpsons? ¿Por qué? ¿Con qué concepto está relacionado?
+    choices:
+      - "Nada: por el principio de universo cerrado, lo que no está en la base ni se puede deducir de ella es falso. disfruto(brunilda, simulador(simpsons)) ya da false."
+      - option: "El hecho no(disfruto(brunilda, simulador(simpsons)))."
+        why: |
+          Escribir la negación como un hecho parece lo natural, pero `no(...)` no tiene ningún
+          significado especial: define un predicado más, `no/1`, que nadie consulta. No cambia lo
+          que responde `disfruto(brunilda, simulador(simpsons))`, que ya daba `false`. En la base
+          solo se escribe lo que es verdadero.
+      - option: "El hecho disfruto(brunilda, simulador(simpsons), false)."
+        why: |
+          Se parece a modelar con un booleano, como en otros paradigmas. Pero la aridad es parte del
+          nombre: `disfruto/3` es un predicado distinto de `disfruto/2`. La consulta
+          `disfruto(brunilda, simulador(simpsons))` no lo usa y sigue dando `false`, como antes. Y
+          habría que reescribir todas las consultas para tener en cuenta ese tercer argumento.
+      - option: "El hecho noDisfruto(brunilda, simulador(simpsons)): sin él, la consulta disfruto(brunilda, simulador(simpsons)) queda como desconocida."
+        why: |
+          Lo de «desconocido» es el universo abierto, y Prolog no lo usa: lo que no se puede probar
+          es falso, así que la consulta ya da `false`. `noDisfruto/2` repite algo que ya se sabe, y
+          nada impide que la base diga a la vez `disfruto` y `noDisfruto` del mismo juego: la
+          base podría contradecirse.
+      - option: "Sacar el hecho subioA(brunilda, simulador(simpsons)): si no se subió, no lo pudo disfrutar."
+        why: |
+          Eso cambia otra cosa: Brunilda **sí** se subió, y ese dato es verdadero. Sin el hecho,
+          `subioA(Quien, simulador(simpsons))` deja de responder `brunilda`, y la base pierde
+          información. Para lo que se pide no hay que borrar ni agregar nada.
+    answer: "Nada: por el principio de universo cerrado, lo que no está en la base ni se puede deducir de ella es falso. disfruto(brunilda, simulador(simpsons)) ya da false."
+    hint: "Antes de agregar nada, ¿qué responde hoy la consulta disfruto(brunilda, simulador(simpsons))?"
+    explanation: |
+      Prolog trabaja con el **principio de universo cerrado**: lo que no está en la base ni se
+      puede deducir de ella se considera falso. `disfruto(brunilda, simulador(simpsons))` no está,
+      así que ya da `false` y no hay nada que agregar. En la base solo se escriben las cosas que son
+      verdaderas; lo falso no se declara.
+
+      En la parte A del final hay además un predicado `laPasoMal/1`: alguien la pasó mal si no
+      disfrutó ninguno de los juegos a los que se subió. `laPasoMal(brunilda)` da `true`
+      justamente por esto: no se puede probar que haya disfrutado algún juego al que se subió, y lo
+      que no se puede probar es falso.
+
+      Un predicado nuevo tiene sentido cuando modela algo **afirmativo** que alguna regla usa (por ejemplo,
+      `seMareo(brunilda, simulador(simpsons))`, si hubiera que saber quiénes se marearon), no para
+      repetir una negación que el universo cerrado ya da.
+  - name: "Los amigos de Ted: hechos, reglas y consultas"
+    level: parcial
+    source: "Final 27/02/2016 · B1"
+    description: |
+      *(Final 27/02/2016 · Parte B, punto 1. Los puntos 2 a 4 y el dato de brad son una ampliación
+      propia.)*
+
+      Los amigos de Ted son profesionales. Sabemos que:
+
+      - ted es arquitecto;
+      - lily es maestra y consultora de arte;
+      - marshall es abogado;
+      - brad, amigo de marshall, también es abogado;
+      - robin es periodista;
+      - barney no tiene profesión conocida.
+
+      1. Escribí `profesion/2` (persona, profesión) con esa información, de forma que se pueda
+         consultar en los dos sentidos. Usá los átomos `arquitecto`, `maestra`, `consultoraDeArte`,
+         `abogado` y `periodista`.
+
+         ```prolog
+         ?- profesion(ted, Profesion).
+         Profesion = arquitecto.
+         ?- profesion(Alguien, arquitecto).
+         Alguien = ted.
+         ```
+
+         El final pedía, además, justificar cómo modelaste a lily y a barney: pensalo antes de
+         escribir.
+      2. `trabajaEn(Persona, Area)`: la persona tiene alguna profesión de esa área. El predicado
+         `area/2`, que relaciona cada profesión con su área, está en «Código ya cargado».
+      3. `colegas(Persona1, Persona2)`: son dos personas distintas que trabajan en una misma área.
+      4. `vaALaFiesta(Persona)`: a la fiesta de barney van él mismo, los que trabajan en arte y los
+         que trabajan en comunicación.
+
+      Todos tienen que ser **inversibles**: las pruebas consultan con todo ligado y también con
+      variables libres, por ejemplo `colegas(Uno, Otro)`. Las respuestas repetidas no importan: las
+      pruebas no las cuentan.
+    extra: |
+      % area(Profesion, Area)
+      area(arquitecto, arte).
+      area(consultoraDeArte, arte).
+      area(fotografo, arte).
+      area(maestra, educacion).
+      area(abogado, leyes).
+      area(periodista, comunicacion).
+    hint: |
+      Para cada «y» del enunciado, preguntate si alguien tiene que cumplir las dos cosas a la vez o
+      si alcanza con una. Y para barney: ¿qué tendría que responder `profesion(barney, Profesion)`?
+    initial: |
+      % 1. Los hechos de profesion/2.
+
+
+      % 2. trabajaEn/2
+
+
+      % 3. colegas/2
+
+
+      % 4. vaALaFiesta/1
+
+    test: |
+      test(ted_es_arquitecto) :- profesion(ted, arquitecto).
+      test(profesion_de_ted, set(Profesion == [arquitecto])) :- profesion(ted, Profesion).
+      test(quien_es_arquitecto, set(Alguien == [ted])) :- profesion(Alguien, arquitecto).
+      test(lily_es_maestra) :- profesion(lily, maestra).
+      test(lily_es_consultora_de_arte) :- profesion(lily, consultoraDeArte).
+      test(profesiones_de_lily, set(Profesion == [consultoraDeArte, maestra])) :- profesion(lily, Profesion).
+      test(barney_no_tiene_profesion_conocida, fail) :- profesion(barney, _).
+      test(quienes_son_abogados, set(Alguien == [brad, marshall])) :- profesion(Alguien, abogado).
+      test(todas_las_profesiones, set(Persona-Profesion == [brad-abogado, lily-consultoraDeArte, lily-maestra, marshall-abogado, robin-periodista, ted-arquitecto])) :- profesion(Persona, Profesion).
+
+      test(lily_trabaja_en_educacion) :- trabajaEn(lily, educacion).
+      test(marshall_no_trabaja_en_arte, fail) :- trabajaEn(marshall, arte).
+      test(areas_de_lily, set(Area == [arte, educacion])) :- trabajaEn(lily, Area).
+      test(quienes_trabajan_en_arte, set(Persona == [lily, ted])) :- trabajaEn(Persona, arte).
+      test(barney_no_trabaja_en_nada, fail) :- trabajaEn(barney, _).
+      test(quien_trabaja_en_que, set(Persona-Area == [brad-leyes, lily-arte, lily-educacion, marshall-leyes, robin-comunicacion, ted-arte])) :- trabajaEn(Persona, Area).
+
+      test(ted_y_lily_son_colegas) :- colegas(ted, lily).
+      test(lily_y_ted_son_colegas) :- colegas(lily, ted).
+      test(marshall_y_brad_son_colegas) :- colegas(marshall, brad).
+      test(ted_no_es_colega_de_si_mismo, fail) :- colegas(ted, ted).
+      test(lily_no_es_colega_de_si_misma, fail) :- colegas(lily, lily).
+      test(marshall_y_robin_no_son_colegas, fail) :- colegas(marshall, robin).
+      test(colegas_de_ted, set(Colega == [lily])) :- colegas(ted, Colega).
+      test(colegas_de_marshall, set(Colega == [brad])) :- colegas(marshall, Colega).
+      test(todos_los_colegas, set(Uno-Otro == [brad-marshall, lily-ted, marshall-brad, ted-lily])) :- colegas(Uno, Otro).
+
+      test(barney_va_a_su_fiesta) :- vaALaFiesta(barney).
+      test(ted_va_a_la_fiesta) :- vaALaFiesta(ted).
+      test(robin_va_a_la_fiesta) :- vaALaFiesta(robin).
+      test(marshall_no_va_a_la_fiesta, fail) :- vaALaFiesta(marshall).
+      test(brad_no_va_a_la_fiesta, fail) :- vaALaFiesta(brad).
+      test(alguien_que_no_esta_en_la_base_no_va, fail) :- vaALaFiesta(ranjit).
+      test(invitados_a_la_fiesta, set(Persona == [barney, lily, robin, ted])) :- vaALaFiesta(Persona).
+    solution: |
+      % lily tiene dos profesiones: dos hechos.
+      % barney no tiene profesión conocida: no se escribe nada (universo cerrado).
+      profesion(ted, arquitecto).
+      profesion(lily, maestra).
+      profesion(lily, consultoraDeArte).
+      profesion(marshall, abogado).
+      profesion(robin, periodista).
+      profesion(brad, abogado).
+
+      trabajaEn(Persona, Area) :-
+        profesion(Persona, Profesion),
+        area(Profesion, Area).
+
+      colegas(Persona1, Persona2) :-
+        trabajaEn(Persona1, Area),
+        trabajaEn(Persona2, Area),
+        Persona1 \= Persona2.
+
+      vaALaFiesta(barney).
+      vaALaFiesta(Persona) :- trabajaEn(Persona, arte).
+      vaALaFiesta(Persona) :- trabajaEn(Persona, comunicacion).
+    explanation: |
+      Las dos decisiones del punto 1 son las que justificaba el final:
+
+      - **lily**: «maestra y consultora de arte» son dos afirmaciones, cada una verdadera por
+        separado. Van **dos hechos**. Con un solo individuo (`maestraYConsultoraDeArte`) o una
+        lista, `profesion(lily, maestra)` daría `false` y `area/2` no la encontraría.
+      - **barney**: por **universo cerrado**, no se escribe nada, y `profesion(barney, _)` da
+        `false`. Un hecho como `profesion(barney, ninguna)` haría de `ninguna` una profesión más:
+        `profesion(barney, _)` daría `true` y `profesion(Alguien, ninguna)` respondería `barney`.
+        Y `profesion(barney, _).` diría que tiene **todas** las profesiones.
+
+      En las reglas:
+
+      - `trabajaEn/2` es una conjunción, y lo que la une es la variable compartida `Profesion`.
+        Sin ella (`profesion(Persona, _), area(_, Area)`), cada uno trabajaría en todas las
+        áreas.
+      - `colegas/2` reutiliza `trabajaEn/2`, y el `\=` va al final. Sin él, cada uno es colega de
+        sí mismo; puesto primero, con alguna variable libre falla siempre, y `colegas(ted, Colega)`
+        no respondería nada. Y compara **personas**, no profesiones: marshall y brad son los dos
+        abogados, y son colegas. Con `Profesion1 \= Profesion2`, ellos dos quedarían afuera.
+      - `vaALaFiesta/1` combina un hecho (barney) con dos cláusulas: el «y» de «los que trabajan en
+        arte y los que trabajan en comunicación» es una **disyunción**. Con coma no iría nadie
+        más que barney, porque nadie trabaja en las dos áreas. Y escrita con `_` en la cabeza
+        (`vaALaFiesta(_) :- trabajaEn(_, arte).`), iría cualquiera, hasta `ranjit`, que no está en
+        la base.
+
+      Sobre las repeticiones: `trabajaEn(Quien, arte)` responde a ted y a lily una vez cada uno,
+      pero si lily también fuera fotógrafa, saldría dos veces, una por cada profesión del área. Por
+      eso las pruebas usan `set`, que compara sin contar repeticiones.
+  - name: "Acuerdos comerciales: lo que no hubo y lo que no se puede generar"
+    level: final
+    source: "Final 04/12/2018 · B1 y B4"
+    description: |
+      *(Final 04/12/2018 · Parte B, puntos 1 y 4)*
+
+      Dados los siguientes hechos:
+
+      ```prolog
+      % acuerdo(PaisQueVende, PaisQueCompra, Cosa)
+      acuerdo(argentina, china, trigo).
+      acuerdo(argentina, rusia, trigo).
+      acuerdo(eeuu, argentina, carne).
+      acuerdo(china, rusia, arroz).
+      acuerdo(argentina, francia, carne).
+      acuerdo(argentina, brasil, carne).
+      acuerdo(francia, arabia, carne).
+      acuerdo(brasil, zimbabwe, carne).
+      ```
+
+      El final pedía:
+
+      **Punto 1.** Queremos reflejar que no hubo acuerdo entre EEUU y China por el comercio de
+      armas. ¿Cómo lo reflejarías en la base de conocimientos? Justificá relacionándolo con algún
+      concepto.
+
+      **Punto 4.** Se necesita verificar, a partir de los predicados que ya tenemos, si algún país
+      no tiene ningún acuerdo con ningún otro. Si es posible, hacé la consulta y justificá
+      conceptualmente; si no es posible, indicá por qué.
+
+      (Los puntos 2 y 3, sobre un predicado recursivo `recibe/2`, no entran acá.)
+
+      Para el punto 4, alguien propone generar los países con lo que ya hay:
+
+      ```prolog
+      paisConocido(Pais) :- acuerdo(Pais, _, _).
+      paisConocido(Pais) :- acuerdo(_, Pais, _).
+      ```
+
+      Pensá qué responde Prolog con esta base en cada caso. **Marcá todas las afirmaciones
+      correctas.**
+    choices:
+      - option: "Punto 1: no se agrega nada. Por universo cerrado, acuerdo(eeuu, china, armas) ya da false, como cualquier acuerdo que no esté en la base."
+        why: |
+          Hay que marcarla. Lo que no se puede probar a partir de la base es falso: no hay ningún
+          hecho de EEUU con China, así que `acuerdo(eeuu, china, armas)` (y también
+          `acuerdo(eeuu, china, _)`) da `false`. En la base solo se escribe lo que es verdadero.
+      - option: "Punto 1: conviene agregar acuerdo(eeuu, china, ninguno), para que la base registre que esos dos países no comerciaron."
+        why: |
+          Parece prolijo dejarlo explícito, pero ese hecho dice lo contrario: que EEUU le vende a
+          China algo llamado `ninguno`. Con él, `acuerdo(eeuu, china, _)` pasa a dar `true`,
+          `acuerdo(eeuu, Comprador, _)` responde `argentina` y `china`, y cualquier regla que use
+          `acuerdo/3` (como el caso directo de `recibe/2`, en el punto 2) concluye que China recibe
+          algo de EEUU. Para un acuerdo que no hubo no se escribe nada.
+      - option: "Punto 4: alcanza con la consulta not(acuerdo(Pais, _, _)), not(acuerdo(_, Pais, _)), que responde los países que no venden ni compran nada."
+        why: |
+          `not` no liga variables. Con `Pais` libre, el primer `not` pregunta si no existe
+          **ningún** acuerdo, y como hay acuerdos, falla: la consulta da `false`, sin responder
+          ningún país. Y aunque ligara, ¿de dónde saldría un país que no aparece en ningún hecho?
+      - option: "Punto 4: alcanza con paisConocido/1 como generador antes de los dos not: con eso, la consulta puede encontrar un país que no firmó ningún acuerdo."
+        why: |
+          Ahora `Pais` llega ligado a los `not` y la consulta anda, pero `paisConocido/1` solo
+          genera países que aparecen en algún acuerdo: por construcción, todos tienen uno.
+          `paisConocido(P), not(acuerdo(P, _, _)), not(acuerdo(_, P, _))` da `false` siempre,
+          aunque en el mundo hubiera países sin acuerdos. Un generador no puede producir
+          individuos que la base no nombra.
+      - option: "Punto 4: no se puede con lo que hay. Un país sin acuerdos no aparece en ningún hecho, así que para Prolog no existe (universo cerrado). Hace falta agregar los países, por ejemplo con hechos pais/1, y generarlos antes de los not."
+        why: |
+          Hay que marcarla: es la respuesta conceptual del punto 4. Los únicos países que conoce la
+          base son los que figuran en `acuerdo/3`. Con hechos `pais/1` que incluyan, por ejemplo, a
+          `uruguay`, la consulta `pais(P), not(acuerdo(P, _, _)), not(acuerdo(_, P, _))` responde
+          `P = uruguay`.
+      - option: "La consulta con uruguay ligado, not(acuerdo(uruguay, _, _)), not(acuerdo(_, uruguay, _)), da true, pero no prueba que Uruguay sea un país sin acuerdos: con heladera en lugar de uruguay también da true."
+        why: |
+          Hay que marcarla. Con el individuo ligado, los `not` funcionan: no hay acuerdos de
+          `uruguay`, y la consulta da `true`. Pero tampoco hay acuerdos de `heladera`, ni de nada
+          que no esté en la base. Sin un predicado que diga qué es un país, la consulta no
+          distingue un país sin acuerdos de cualquier otra cosa.
+      - option: "La consulta acuerdo(Vendedor, _, carne) responde cada país que vende carne una sola vez: el _ agrupa a todos sus compradores en una respuesta."
+        why: |
+          El `_` no agrupa nada: cada hecho que unifica con la consulta es una solución. Argentina
+          le vende carne a Francia y a Brasil, así que sale dos veces: la consulta responde `eeuu`,
+          `argentina`, `argentina`, `francia` y `brasil`.
+      - option: "paisConocido(P) da 16 respuestas, una por cada vez que un país aparece en un acuerdo: argentina sale 5 veces (vende en 4 acuerdos y compra en 1)."
+        why: |
+          Hay que marcarla. Son 8 hechos y 2 cláusulas: la primera responde los 8 vendedores y la
+          segunda los 8 compradores, cada país tantas veces como acuerdos tenga de ese lado. Son
+          **respuestas repetidas por el generador**: no hacen incorrecta la respuesta, pero cuentan
+          si después se cuentan las soluciones, y hay que decirlas si el final pregunta qué
+          responde la consulta.
+    answers:
+      - "Punto 1: no se agrega nada. Por universo cerrado, acuerdo(eeuu, china, armas) ya da false, como cualquier acuerdo que no esté en la base."
+      - "Punto 4: no se puede con lo que hay. Un país sin acuerdos no aparece en ningún hecho, así que para Prolog no existe (universo cerrado). Hace falta agregar los países, por ejemplo con hechos pais/1, y generarlos antes de los not."
+      - "La consulta con uruguay ligado, not(acuerdo(uruguay, _, _)), not(acuerdo(_, uruguay, _)), da true, pero no prueba que Uruguay sea un país sin acuerdos: con heladera en lugar de uruguay también da true."
+      - "paisConocido(P) da 16 respuestas, una por cada vez que un país aparece en un acuerdo: argentina sale 5 veces (vende en 4 acuerdos y compra en 1)."
+    hint: "Para el punto 4, preguntate de dónde saldría un país que no firmó ningún acuerdo: ¿en qué hecho aparece?"
+    explanation: |
+      Los puntos 1 y 4 son las dos caras del **universo cerrado**: lo que no está en la base es
+      falso (por eso no se escribe el acuerdo que no hubo) y lo que la base no nombra no existe (por
+      eso no hay forma de encontrar un país sin acuerdos: no aparece en ningún lado).
+
+      | Consulta | Responde |
+      | --- | --- |
+      | `acuerdo(eeuu, china, armas)` | `false` |
+      | `not(acuerdo(P, _, _)), not(acuerdo(_, P, _))` | `false`: el `not` no liga |
+      | `paisConocido(P), not(acuerdo(P, _, _)), not(acuerdo(_, P, _))` | `false`: todo país generado tiene acuerdos |
+      | `not(acuerdo(uruguay, _, _)), not(acuerdo(_, uruguay, _))` | `true`, y también con `heladera` |
+      | `acuerdo(Vendedor, _, carne)` | eeuu, argentina, argentina, francia, brasil |
+      | `paisConocido(P)` | 16 respuestas, argentina 5 veces |
+
+      Para el punto 4, la respuesta es «con los predicados que tenemos, no se puede»; para poder,
+      hay que ampliar el universo con un generador por extensión:
+
+      ```prolog
+      pais(argentina).
+      pais(china).
+      pais(rusia).
+      pais(eeuu).
+      pais(francia).
+      pais(brasil).
+      pais(arabia).
+      pais(zimbabwe).
+      pais(uruguay).
+
+      sinAcuerdos(Pais) :-
+          pais(Pais),
+          not(acuerdo(Pais, _, _)),
+          not(acuerdo(_, Pais, _)).
+      % ?- sinAcuerdos(P).          P = uruguay.
+      % ?- sinAcuerdos(heladera).   false.
+      ```
+
+      Ahora cada país sale una sola vez (lo nombra un solo hecho, y los `not` no multiplican
+      soluciones), y un individuo que no es país ya no pasa.

@@ -1,0 +1,592 @@
+id: 62
+chapter: 2
+paradigm: logico
+name: "Individuos simples y compuestos: aritmética, listas y functores"
+description: |
+  Cómo se modela en lógico con individuos simples (átomos, números, strings) y compuestos (listas y
+  functores); por qué para calcular hace falta `is` y no `=`, y qué restringe la aritmética; cómo
+  funciona el pattern matching en una relación, y cómo una cláusula por functor da polimorfismo.
+modules: "Módulo 3"
+frequency: "Alta"
+frequency_note: "Functores y pattern matching sobre functores aparecen en los finales del 27/09/2023, 18/10/2024, 07/12/2024 y 19/07/2025, y en varios de 2016 y 2017; la aritmética con is y con listas, como error o como parte de la consigna, en 19/07/2025 y 06/12/2025."
+theory: |
+  ## La idea: individuos simples y compuestos
+
+  En lógico, los predicados relacionan **individuos**. Hasta acá alcanzaba con átomos como `juan`
+  o `fideos`, pero un dominio real tiene cantidades, nombres con espacios, fechas y grupos de cosas.
+  El módulo 3 separa dos familias:
+
+  - **Individuos simples**, que no se pueden descomponer: los átomos (`lola`, `jubilado`), los
+    números (`8`, `3.5`) y los strings (`"Jorge Luis Borges"`), útiles cuando el nombre tiene
+    espacios.
+  - **Individuos compuestos**, que agrupan a otros: los **functores** (`fecha(22, 8, 1979)`) y las
+    **listas** (`[ciencia, espacio]`).
+
+  Prolog no chequea tipos: una variable libre unifica con cualquier individuo, simple o compuesto.
+  La contracara es que un error de modelado no avisa. Si un patrón no coincide con lo que hay en la
+  base, simplemente no unifica, y la consulta responde `false` (u otra cosa) sin quejarse.
+
+  ## Números: `=` unifica, `is` evalúa
+
+  `=` no hace cuentas: pregunta si dos términos unifican. `2 + 3` es una estructura (el functor `+`
+  con dos argumentos), no el número 5. Para calcular está `is/2`:
+
+  ```prolog
+  ?- 5 = 2 + 3.      % false: el número 5 no es la estructura 2 + 3
+  ?- X = 2 + 3.      % X = 2+3, sin calcular
+  ?- X is 2 + 3.     % X = 5
+  ?- 4 is 24 - 6.    % false: 24 - 6 vale 18
+  ```
+
+  `Resultado is Expresion` evalúa la expresión de la derecha y unifica el número que obtiene con lo
+  que está a la izquierda. De ahí salen dos reglas:
+
+  1. **La derecha tiene que estar ligada entera.** Una variable libre ahí da error.
+  2. **La izquierda puede llegar ligada**, y entonces `is` no le cambia el valor: calcula y verifica
+     que coincidan, como en `4 is 24 - 6`. En lógico no hay asignación: una variable ligada queda
+     ligada en toda la cláusula.
+
+  ```prolog
+  conIva(Precio, ConIva) :- ConIva is Precio * 1.21.
+  % ?- conIva(100, P).     P = 121.0
+  % ?- conIva(P, 121.0).   ERROR: Arguments are not sufficiently instantiated
+  ```
+
+  `conIva/2` es inversible para el segundo argumento, no para el primero: Prolog no despeja
+  ecuaciones. Lo mismo pasa con las comparaciones (`>`, `<`, `>=`, `=<`, `=:=` y `=\=`): evalúan
+  los dos lados, así que los dos tienen que llegar ligados. `?- N > 3.` da error, porque no hay
+  forma de enumerar todos los números mayores que 3. Por eso, en una regla, cada variable que
+  entra en una cuenta tiene que venir de un generador **antes**.
+
+  Dos detalles que aparecen al hacer cuentas:
+
+  - `/` da un decimal cuando la división no es exacta (`7 / 2` es `3.5`); `//` es la división
+    entera, y también están `mod` y `abs`.
+  - Un decimal y un entero no unifican: `?- conIva(100, 121).` da `false`, porque el resultado es
+    `121.0`. Para comparar valores numéricos se usa `=:=`: `121.0 =:= 121` es verdadero.
+
+  ## Pattern matching: una relación prueba todas las cláusulas
+
+  En Haskell, una función usa la primera ecuación cuyo patrón encaja. En Prolog, un predicado es
+  una relación: el motor prueba **todas** las cláusulas que unifican, y cada una puede aportar una
+  solución.
+
+  ```prolog
+  entrada(jubilado, 50).
+  entrada(_, 100).
+  % ?- entrada(jubilado, Precio).   Precio = 50 ; Precio = 100.
+  ```
+
+  El jubilado paga 50... y también 100, porque la segunda cláusula unifica con cualquier categoría.
+  Si querés un «en cualquier otro caso», la cláusula general tiene que excluir el caso particular:
+
+  ```prolog
+  entrada(jubilado, 50).
+  entrada(Categoria, 100) :- Categoria \= jubilado.
+  ```
+
+  Ojo: `\=` también necesita la variable ligada. Con `Categoria` libre, unifica con `jubilado` y el
+  `\=` falla, así que `entrada(C, P)` responde solo `C = jubilado, P = 50`.
+
+  El patrón sirve, además, para exigir un valor o una igualdad sin comparar aparte:
+  `length(Lista, 0)` en lugar de `length(Lista, Cantidad), Cantidad = 0`, y repetir la variable
+  (`estaEn(Peli, Uno), estaEn(Peli, Otro)`) en lugar de usar dos y después igualarlas.
+
+  ## Listas
+
+  Una lista es una serie ordenada de individuos de cualquier tipo, que pueden repetirse. Se define
+  recursivamente: `[]` es la lista vacía, y `[Cabeza | Cola]` es una lista con al menos un elemento,
+  donde la cola es otra lista. `[Elemento]` encaja solo con las listas de un elemento. Con esos
+  patrones se escriben predicados por pattern matching:
+
+  ```prolog
+  primero([Primero | _], Primero).
+  % ?- primero([a, b, c], X).   X = a.
+  % ?- primero([], X).          false: la lista vacía no tiene cabeza
+  ```
+
+  Casi nunca hace falta recorrerlas a mano: hay predicados para lo habitual, y de cada uno conviene
+  saber con qué argumentos libres tiene sentido.
+
+  | Predicado | Relaciona | Tené en cuenta |
+  | --- | --- | --- |
+  | `length(Lista, Cantidad)` | una lista con su longitud | `length(Lista, 0)`: la lista está vacía |
+  | `member(Elemento, Lista)` | un elemento con una lista que lo contiene | inversible para el elemento; con la lista libre no da error, pero responde listas incompletas sin fin (`[4\|_]`, `[_, 4\|_]`…) |
+  | `nth0/3`, `nth1/3` | una posición (desde 0 o desde 1), una lista y el elemento que está ahí | |
+  | `last(Lista, Ultimo)` | una lista con su último elemento | |
+  | `append(Uno, Otro, Todo)` | dos listas con su concatenación | con `Todo` ligado, genera todas las formas de partirla |
+  | `reverse(Lista, AlReves)` | una lista con la misma invertida | |
+  | `sum_list(Numeros, Total)` | una lista de números con su suma | la lista tiene que estar ligada; la de `[]` es 0 |
+  | `max_member(Mayor, Lista)`, `min_member/2` | una lista con su mayor o su menor | los átomos se comparan alfabéticamente |
+  | `list_to_set(Lista, SinRepetidos)` | una lista con la misma sin repetidos | |
+  | `subset/2`, `intersection/3`, `union/3`, `subtract/3` | operaciones de conjuntos | |
+
+  ## Functores: individuos compuestos con nombre
+
+  Un functor agrupa información relacionada en **un** individuo, con un nombre y una aridad:
+
+  ```prolog
+  nacio(karla, fecha(22, 8, 1979)).
+  ```
+
+  `nacio/2` relaciona dos individuos: `karla`, simple, y `fecha(22, 8, 1979)`, un functor de aridad
+  3. Se parece a una tupla de funcional, pero el nombre dice qué es cada cosa, y puede contener
+  átomos, números, listas u otros functores. Tres cosas que el final da por sabidas:
+
+  - **No es un predicado.** No tiene valor de verdad: `?- fecha(22, 8, 1979).` da error, porque no
+    existe ningún predicado `fecha/3`. Un functor solo aparece como argumento.
+  - **Se descompone por pattern matching**, en la cabeza de una regla o en una consulta:
+    `nacio(Quien, fecha(_, _, 1986))` pregunta quién nació en 1986, y cada variable anónima dice
+    «este dato no me importa».
+  - **El nombre no se variabiliza.** `nacio(_, Functor(_, _, Anio))` es un error de sintaxis. Y dos
+    functores con distinto nombre o distinta aridad son abstracciones distintas: para que el patrón
+    encaje tienen que coincidir los dos, y cada dato se lee por su posición.
+
+  Los ejemplos que siguen usan esta base, donde cada tipo de contenido es un functor distinto:
+
+  ```prolog
+  % mira(Persona, Contenido)
+  %   pelicula(Titulo, Minutos)
+  %   serie(Titulo, Temporadas, MinutosPorTemporada)
+  %   documental(Titulo, Minutos, Temas)
+  mira(lola, pelicula(coco, 105)).
+  mira(lola, serie(bluey, 3, 400)).
+  mira(tomi, serie(dark, 3, 520)).
+  mira(tomi, documental(cosmos, 60, [ciencia, espacio])).
+  mira(nico, pelicula(up, 96)).
+
+  cinefilo(Persona) :- mira(Persona, pelicula(_, _)).
+  % ?- cinefilo(Quien).   Quien = lola ; Quien = nico.
+
+  leInteresa(Persona, Tema) :-
+      mira(Persona, documental(_, _, Temas)),
+      member(Tema, Temas).
+  % ?- leInteresa(tomi, Tema).   Tema = ciencia ; Tema = espacio.
+  ```
+
+  Para los que no miran películas no hay que escribir nada: el patrón `pelicula(_, _)` no unifica
+  con una serie, y por universo cerrado lo que no se puede probar es falso.
+
+  ## Polimorfismo con functores
+
+  Cuando hay algo que se calcula para todos los contenidos, pero de forma distinta para cada uno,
+  se escribe un predicado con **una cláusula por functor**:
+
+  ```prolog
+  minutos(pelicula(_, Minutos), Minutos).
+  minutos(serie(_, Temporadas, PorTemporada), Minutos) :-
+      Minutos is Temporadas * PorTemporada.
+  minutos(documental(_, Minutos, _), Minutos).
+
+  maratonista(Persona) :-
+      mira(Persona, Contenido),
+      minutos(Contenido, Minutos),
+      Minutos > 1000.
+  % ?- maratonista(Quien).   Quien = lola ; Quien = tomi.
+  ```
+
+  Para `maratonista/1`, películas, series y documentales son **polimórficos**: los trata igual, sin
+  preguntar qué es cada uno. Si mañana se suman cortos, `corto(Titulo, Minutos)`, alcanza con una
+  cláusula más de `minutos/2`, y `maratonista/1` no cambia. Cada contenido unifica solo con la
+  cláusula de su functor, así que ninguno se cuenta dos veces.
+
+  Fijate también el orden. `mira/2` es el **generador** que liga `Persona` y `Contenido`;
+  `minutos/2` recibe el contenido ligado y liga `Minutos` (por patrón o con `is`), y recién después
+  se compara. Con `Minutos > 1000` al principio, la consulta da error. A su vez, `minutos/2` solo
+  es inversible para su segundo argumento: con el contenido libre, la cláusula de la serie llega al
+  `is` sin datos.
+
+  Lo que **no** es polimorfismo: un predicado aparte por tipo (`minutosPelicula/2`,
+  `minutosSerie/2`), o una regla que hace una cuenta por cada functor y después suma los
+  resultados. Ahí cada tipo nuevo obliga a tocar la regla principal.
+
+  ## Errores comunes
+
+  - Calcular con `=`: `Total = Precio * 2` liga `Total` a la estructura, no al número.
+  - Dejar variables libres a la derecha del `is` o en una comparación, o poner la incógnita a la
+    derecha (`Precio * 1.21 is ConIva`).
+  - Esperar que una variable cambie de valor: una vez ligada, queda ligada.
+  - Comparar por unificación un resultado decimal con un entero; para números está `=:=`.
+  - Creer que, como en Haskell, solo vale la primera cláusula que encaja.
+  - Tratar un functor como un predicado: escribirlo suelto como hecho, o consultarlo.
+  - Querer variabilizar el nombre del functor, o leer un dato en la posición equivocada.
+  - Consultar `member(X, Lista)` con la lista libre.
+  - Igualar después lo que se podía poner en el patrón (`length(L, C), C = 0`).
+  - Un predicado (o un `findall`) por tipo, en vez de una cláusula por functor.
+
+  ## Cómo lo pregunta el final
+
+  Functores y aritmética aparecen como consigna propia o metidos en la base de otro ejercicio:
+
+  - **Polimorfismo con functores.** 18/10/2024 B1: relacionar a un cliente con las marcas que
+    compró, con productos de distintos tipos (lo practicás en el Final). 07/12/2024 (Lógico, punto 1): «definir a los jugadores e implementar
+    polimórficamente sus formas de evaluar» videojuegos. 16/12/2017 B2-B3: `deudaTotal/2` hace un
+    `findall` para los libros digitales y otro para los de papel, y el final pregunta si «se está
+    aprovechando el polimorfismo» porque calcula cualquier soporte. No: la mejora es un `precio/2`
+    con una cláusula por soporte.
+  - **Modelar con functores y calcular con `is`.** 16/07/2016 B1-B3: obreros de construcción, de
+    planta y contratistas, un functor por tipo, el sueldo con `is` y su inversibilidad (lo
+    practicás en el Parcial).
+  - **Pattern matching.** 27/09/2023 A3: «una persona es valiente cuando subió a una montaña rusa,
+    sin importar si fue la de hulk o la de rockit», que se resuelve con un functor y una variable
+    anónima en el patrón. 27/07/2024 B2 dice que dos predicados hacen «mal uso de pattern
+    matching» y pide explicar dónde: en `length(Ps, C), C = 0` y en `Peli1 = Peli2`.
+  - **El `is` mal usado.** 03/12/2016 B1 muestra una regla con un `is` y pide encontrar su problema
+    (lo practicás en el Fácil). 19/07/2025 A1 termina con
+    `length(Juegos, CantidadJuegos), CantidadJuegos is 0`: anda, porque `CantidadJuegos` ya llega
+    ligado, pero alcanzaba con `length(Juegos, 0)` (y, en realidad, sobraba el `findall`: se ve en
+    el tema de inversibilidad).
+  - **Cuentas con listas.** 06/12/2025 5a pide el promedio de pesos de los pollos de cada salud:
+    una cuenta con `sum_list/2`, `length/2` e `is`, que hay que cuidar cuando una salud no tiene
+    pollos, porque dividir por cero da error (se ve en el tema de orden superior).
+exercises:
+  - name: "Correlativas: el problema del is"
+    level: facil
+    source: "Final 03/12/2016 · B1"
+    description: |
+      *(Final 03/12/2016 · Parte B, punto 1)*
+
+      Tenemos el siguiente código Prolog para armar un programa que ayude a organizar la cursada:
+
+      ```prolog
+      % relaciona una materia con el año en el que se cursa
+      materia(troncal(ads), 2).
+      materia(electiva(tadp, 5), 3).
+      materia(electiva(rrhh, 3), 3).
+      materia(obligatoria(pdep), 2).
+
+      % relaciona dos nombres de materias tal que
+      % la segunda es correlativa de la primera
+      correlativa(tadp, pdep).
+      correlativa(NombreElectiva, NombreTroncal) :-
+        materia(troncal(NombreTroncal), Anio),
+        Anio is Anio + 1,
+        materia(electiva(NombreElectiva, _), Anio).
+      ```
+
+      La segunda cláusula quiere decir que una troncal es correlativa de las electivas que se
+      cursan el año siguiente. El final pedía: «La solución propuesta para el predicado
+      `correlativa/2` tiene un problema. Indicar cuál es, justificando conceptualmente por qué no es
+      correcto».
+
+      ¿Cuál es el problema?
+    choices:
+      - "Cuando se llega al is, Anio ya está ligado (materia/2 lo ligó a 2), así que Anio is Anio + 1 pregunta si 2 es 3: es falso siempre, y la segunda cláusula nunca se cumple. Hace falta otra variable: AnioSiguiente is Anio + 1."
+      - option: "Da un error de instanciación: is no admite la misma variable a los dos lados."
+        why: |
+          El error de instanciación aparece cuando la derecha del `is` tiene una variable **libre**.
+          Acá `Anio` llega ligado: lo liga `materia(troncal(NombreTroncal), Anio)`, que se prueba
+          antes. `is` calcula `2 + 1`, obtiene 3 y lo unifica con el 2 de la izquierda: no hay error,
+          simplemente falla. Por eso `correlativa(Electiva, ads)` responde `false`, sin error.
+      - option: "is le suma 1 a Anio, y entonces el resto de la regla ya no puede usar el año original de la troncal."
+        why: |
+          Es la lectura imperativa: pensar `is` como una asignación que pisa el valor anterior. En
+          lógico no hay asignación. Una variable ligada queda ligada en toda la cláusula, e `is` con
+          la izquierda ligada no le cambia el valor: calcula la derecha y verifica que coincidan. Como
+          2 no es 3, la regla falla ahí, y la tercera línea nunca llega a probarse.
+      - option: "Hay que usar = en vez de is: Anio = Anio + 1 hace la cuenta y la unifica con Anio."
+        why: |
+          `=` no hace cuentas: unifica términos. `Anio = Anio + 1` pregunta si el número 2 unifica
+          con la estructura `2 + 1`, y también falla. Y aun con otra variable,
+          `AnioSiguiente = Anio + 1` la liga a la estructura `2 + 1`, que no unifica con el `3` de los
+          hechos de `materia/2`. Para calcular hace falta `is`, con una variable nueva a la izquierda.
+    answer: "Cuando se llega al is, Anio ya está ligado (materia/2 lo ligó a 2), así que Anio is Anio + 1 pregunta si 2 es 3: es falso siempre, y la segunda cláusula nunca se cumple. Hace falta otra variable: AnioSiguiente is Anio + 1."
+    hint: "¿Qué valor tiene Anio cuando se llega al is?"
+    explanation: |
+      `is` evalúa la derecha y **unifica** el resultado con la izquierda. Si la izquierda ya está
+      ligada, no la cambia: compara. `Anio is Anio + 1` es, con `Anio = 2`, la pregunta `2 is 3`,
+      que es falsa. Así, la segunda cláusula no se cumple nunca: `correlativa(Electiva, ads)` da
+      `false`, y `correlativa(X, Y)` responde solo el hecho `X = tadp, Y = pdep`.
+
+      El arreglo es nombrar el año siguiente con otra variable:
+
+      ```prolog
+      correlativa(NombreElectiva, NombreTroncal) :-
+        materia(troncal(NombreTroncal), Anio),
+        AnioSiguiente is Anio + 1,
+        materia(electiva(NombreElectiva, _), AnioSiguiente).
+      % ?- correlativa(Electiva, ads).   Electiva = tadp ; Electiva = rrhh.
+      ```
+
+      Fijate que el orden también importa: `materia/2` liga `Anio` antes del `is`, y el `is` liga
+      `AnioSiguiente` antes de que lo use el último `materia/2`. Además, los patrones `troncal(_)` y
+      `electiva(_, _)` hacen que cada `materia/2` unifique solo con los hechos de ese tipo de
+      materia.
+  - name: "Obreros: el sueldo con una cláusula por functor"
+    level: parcial
+    source: "Final 16/07/2016 · B1-B3"
+    description: |
+      *(Final 16/07/2016 · Parte B, puntos 1 a 3. El final pedía proponer el modelo de los obreros,
+      el sueldo del obrero de construcción y si ese predicado es inversible. Acá el modelo ya viene
+      dado, con los mismos básicos que en el tema de polimorfismo en objetos, y se suman el sueldo
+      del obrero de planta, el del contratista y `muyOcupado/1`.)*
+
+      Un empresario quiere liquidar el sueldo del mes de sus obreros y saber el total a pagar. Cada
+      obrero se registra con `obrero(Nombre, TipoDeObrero)`, y el tipo es un functor:
+
+      - `construccion(MontoPorQuincena)`: cobra dos quincenas por mes.
+      - `planta(Categoria, HorasExtra)`: cobra el básico de su categoría (`basico/2`) más las horas
+        extra. Cada hora extra se paga al 150 % de la hora normal, que vale el básico / 40. A los
+        aprendices no les pagan las horas extra.
+      - `contratista(Importes)`: cobra la suma de los importes de los trabajos que hizo en el mes.
+
+      Definí:
+
+      1. `sueldoSegun(TipoDeObrero, Sueldo)`, con **una cláusula por cada tipo de obrero** (o más
+         de una, si se excluyen entre sí), de modo que `sueldo/2` no tenga que preguntar qué tipo
+         es. Tiene que andar con cualquier obrero de esos tres tipos, aunque no esté en la base:
+         `sueldoSegun(construccion(1000), 2000)`.
+      2. `sueldo(Obrero, Sueldo)`, inversible para los dos argumentos.
+      3. `muyOcupado(Obrero)`: un contratista que hizo 3 trabajos o más en el mes.
+
+      El editor ya trae la cláusula del obrero de construcción, pero tiene un error: encontralo y
+      corregilo.
+
+      `totalAPagarPorMes/1`, que menciona el punto 3 del final, ya está cargado: junta con `findall`
+      el sueldo de cada obrero, consultando `sueldo/2` con el obrero libre. Para los obreros de
+      planta, las pruebas comparan con `=:=`, así que da igual si el sueldo te queda entero o
+      decimal; pero tiene que ser un número, no una expresión sin calcular.
+    extra: |
+      % obrero(Nombre, TipoDeObrero)
+      %   construccion(MontoPorQuincena)
+      %   planta(Categoria, HorasExtra)
+      %   contratista(ImportesDeLosTrabajosDelMes)
+      obrero(ana, construccion(30000)).
+      obrero(beto, planta(experto, 10)).
+      obrero(carla, planta(aprendiz, 10)).
+      obrero(dario, contratista([12000, 30000])).
+      obrero(eva, planta(estandar, 8)).
+      obrero(fede, contratista([])).
+      obrero(gabi, contratista([5000, 8000, 2000])).
+      obrero(hugo, contratista([1000, 2000, 3000, 4000])).
+
+      % basico(Categoria, SueldoBasico)
+      basico(aprendiz, 40000).
+      basico(estandar, 60000).
+      basico(experto, 80000).
+
+      totalAPagarPorMes(Total) :-
+        findall(Sueldo, sueldo(_, Sueldo), Sueldos),
+        sum_list(Sueldos, Total).
+    hint: |
+      Pensá en el aprendiz: si dos cláusulas unifican con `planta(aprendiz, 10)`, las dos dan una
+      respuesta. Y en `sueldo/2`, ¿quién liga el tipo de obrero antes de calcular?
+    initial: |
+      % sueldoSegun(TipoDeObrero, Sueldo): una cláusula por cada tipo de obrero.
+      sueldoSegun(construccion(MontoPorQuincena), Sueldo) :-
+        Sueldo = MontoPorQuincena * 2.
+
+      % sueldo(Obrero, Sueldo)
+
+      % muyOcupado(Obrero)
+    test: |
+      test(construccion_cobra_dos_quincenas) :- sueldoSegun(construccion(1000), 2000).
+      test(contratista_suma_sus_trabajos) :- sueldoSegun(contratista([100, 250]), 350).
+      test(contratista_sin_trabajos_cobra_cero) :- sueldoSegun(contratista([]), 0).
+      test(planta_estandar_con_horas_extra) :- findall(S, sueldoSegun(planta(estandar, 2), S), [S]), number(S), S =:= 64500.
+      test(al_aprendiz_no_le_pagan_las_extra) :- findall(S, sueldoSegun(planta(aprendiz, 6), S), [S]), number(S), S =:= 40000.
+
+      test(sueldo_de_ana) :- sueldo(ana, 60000).
+      test(sueldo_de_beto) :- findall(S, sueldo(beto, S), [S]), number(S), S =:= 110000.
+      test(sueldo_de_carla) :- findall(S, sueldo(carla, S), [S]), number(S), S =:= 40000.
+      test(sueldo_de_dario) :- sueldo(dario, 42000).
+      test(sueldo_de_eva) :- findall(S, sueldo(eva, S), [S]), number(S), S =:= 78000.
+      test(fede_no_hizo_trabajos) :- sueldo(fede, 0).
+      test(todos_tienen_sueldo, set(Obrero == [ana, beto, carla, dario, eva, fede, gabi, hugo])) :- sueldo(Obrero, _).
+      test(quien_cobra_42000, set(Obrero == [dario])) :- sueldo(Obrero, 42000).
+      test(total_a_pagar_por_mes) :- totalAPagarPorMes(Total), Total =:= 355000.
+
+      test(gabi_esta_muy_ocupado) :- muyOcupado(gabi).
+      test(hugo_hizo_cuatro_trabajos) :- muyOcupado(hugo).
+      test(dario_hizo_solo_dos_trabajos, fail) :- muyOcupado(dario).
+      test(ana_no_es_contratista, fail) :- muyOcupado(ana).
+      test(quienes_estan_muy_ocupados, set(Obrero == [gabi, hugo])) :- muyOcupado(Obrero).
+    solution: |
+      % sueldoSegun(TipoDeObrero, Sueldo): una cláusula por cada tipo de obrero.
+      sueldoSegun(construccion(MontoPorQuincena), Sueldo) :-
+        Sueldo is MontoPorQuincena * 2.
+      sueldoSegun(planta(Categoria, HorasExtra), Sueldo) :-
+        basico(Categoria, Basico),
+        valorHoraExtra(Categoria, ValorHoraExtra),
+        Sueldo is Basico + HorasExtra * ValorHoraExtra.
+      sueldoSegun(contratista(Importes), Sueldo) :-
+        sum_list(Importes, Sueldo).
+
+      % A los aprendices no les pagan las horas extra.
+      valorHoraExtra(aprendiz, 0).
+      valorHoraExtra(Categoria, ValorHoraExtra) :-
+        basico(Categoria, Basico),
+        Categoria \= aprendiz,
+        ValorHoraExtra is Basico / 40 * 1.5.
+
+      sueldo(Obrero, Sueldo) :-
+        obrero(Obrero, TipoDeObrero),
+        sueldoSegun(TipoDeObrero, Sueldo).
+
+      muyOcupado(Obrero) :-
+        obrero(Obrero, contratista(Importes)),
+        length(Importes, CantidadDeTrabajos),
+        CantidadDeTrabajos >= 3.
+    explanation: |
+      - **Una cláusula por functor.** En la solución, `sueldoSegun/2` tiene tres cláusulas, una por
+        tipo de obrero, y cada una descompone su functor por pattern matching. Para `sueldo/2` (y
+        para `totalAPagarPorMes/1`), los tres tipos son polimórficos: ninguno de los dos pregunta qué
+        es cada obrero. Un tipo nuevo, por ejemplo `changarin(MontoPorDia, Dias)`, es una cláusula más de
+        `sueldoSegun/2`, sin tocar nada de lo demás. Por eso las pruebas usan functores que no
+        están en la base, como `construccion(1000)`.
+      - **`is`, no `=`.** La cláusula del código inicial ligaba `Sueldo` a la estructura
+        `MontoPorQuincena * 2`: `sueldoSegun(construccion(1000), 2000)` daba `false`, porque el
+        número 2000 no unifica con la estructura `1000 * 2`.
+      - **El aprendiz.** En Prolog no gana la primera cláusula que encaja: si una cláusula paga el
+        básico al aprendiz y otra calcula las extras para cualquier categoría, el aprendiz tiene
+        dos sueldos. Por eso la cláusula general excluye al aprendiz con `\=` (con `Categoria` ya
+        ligada por `basico/2`). Ponerlo en `valorHoraExtra/2` deja una sola cláusula por functor
+        en `sueldoSegun/2`; también vale con dos cláusulas para `planta/2`, siempre que se excluyan.
+      - **Inversibilidad (el punto 3 del final).** `sueldo/2` es inversible para el obrero porque
+        `obrero/2` es el generador y va primero: liga el nombre y el tipo antes de calcular.
+        `sueldoSegun/2`, en cambio, solo es inversible para el sueldo: con el tipo libre, la
+        cláusula de construcción llega al `is` sin datos y da error. Si `sueldo/2` lo llamara
+        antes que a `obrero/2`, `totalAPagarPorMes/1`, que consulta `sueldo(_, Sueldo)`, daría
+        error.
+      - **Enteros y decimales.** Con `/` y `1.5`, el sueldo de beto da `110000.0`, así que
+        `sueldo(beto, 110000)` responde `false`: un decimal no unifica con un entero. Para
+        preguntar por un valor numérico se usa `=:=`, como hacen las pruebas.
+      - **`muyOcupado/1`** usa el functor en la consulta, `obrero(Obrero, contratista(Importes))`:
+        solo unifica con los contratistas, y `length/2` liga la cantidad antes de comparar. Acá
+        el patrón no alcanza: `length(Importes, 3)` exige exactamente tres trabajos y deja afuera
+        a hugo, que hizo cuatro.
+
+      Es la misma consigna que «Obreros: el empresario paga sin preguntar», del tema de
+      polimorfismo en objetos: allá los tipos de obrero eran objetos que entienden `sueldo()`;
+      acá son functores, y el polimorfismo lo da `sueldoSegun/2`.
+  - name: "Supermercado: comproMarca/2 con latas y lácteos"
+    level: final
+    source: "Final 18/10/2024 · B1"
+    description: |
+      *(Final 18/10/2024 · Parte B, punto 1. Los comentarios con el orden de los argumentos de cada
+      functor no estaban en el enunciado.)*
+
+      Se tiene el siguiente código Prolog para un sistema de compras de supermercado, con latas y
+      lácteos:
+
+      ```prolog
+      % lata(Producto, Gramos, Marca)
+      % lacteo(Marca, Tipo)
+      precio(lata(atun, 100, nereida), 70).
+      precio(lata(atun, 200, nereida), 120).
+      precio(lacteo(laSerenisima, leche), 15).
+      precio(lacteo(sancor, leche), 22).
+
+      compro(martina, lata(atun, 100, nereida)).
+      compro(martina, lacteo(sancor, leche)).
+      compro(aye, lacteo(sancor, leche)).
+
+      cliente(Cliente) :- compro(Cliente, _).
+      ```
+
+      El final pedía: «Queremos relacionar un cliente y una marca: se cumple si el cliente compró un
+      producto de esa marca. Codificar el predicado que llamaremos `comproMarca/2`». Estas son tres
+      soluciones posibles:
+
+      ```prolog
+      % Solución 1
+      comproMarca(Cliente, Marca) :-
+        compro(Cliente, Producto),
+        marca(Producto, Marca).
+
+      marca(lata(_, _, Marca), Marca).
+      marca(lacteo(Marca, _), Marca).
+
+      % Solución 2
+      comproMarca(Cliente, Marca) :- compro(Cliente, lata(_, _, Marca)).
+      comproMarca(Cliente, Marca) :- compro(Cliente, lacteo(_, Marca)).
+
+      % Solución 3
+      comproMarca(Cliente, Marca) :-
+        compro(Cliente, lata(_, _, Marca)),
+        compro(Cliente, lacteo(Marca, _)).
+      ```
+
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "La solución 1 es inversible para los dos argumentos: compro/2 liga Cliente y Producto, y marca/2 recibe el producto ya ligado y liga la marca por pattern matching."
+        why: |
+          Hay que marcarla. `compro/2` es un hecho, así que con `Cliente` libre genera cada compra
+          (cliente y producto). `marca/2` recibe un producto concreto y lo descompone: la marca sale
+          del patrón, sin cuentas ni comparaciones que necesiten algo ligado. Con los dos argumentos
+          libres, `comproMarca(Cliente, Marca)` responde martina con nereida, martina con sancor y
+          aye con sancor.
+      - option: "Para que la solución 1 sea inversible para el cliente, hay que agregar cliente(Cliente) al principio de comproMarca/2."
+        why: |
+          El generador ya está: `compro(Cliente, Producto)` liga al cliente. Y agregar `cliente/1`
+          adelante empeora las cosas: `cliente/1` se cumple una vez por cada compra, así que da a
+          martina dos veces, y cada respuesta de martina sale repetida
+          (`comproMarca(martina, nereida)` da `true` dos veces).
+      - option: "La solución 1 responde de más: como marca/2 tiene dos cláusulas, el motor prueba las dos con cada producto y cada marca sale dos veces."
+        why: |
+          Es cierto que el motor prueba todas las cláusulas, pero cada producto unifica solo con la
+          de su functor: `lata(atun, 100, nereida)` no unifica con `lacteo(Marca, _)`, porque el
+          nombre y la aridad son otros. `comproMarca(martina, Marca)` responde nereida y sancor, una
+          vez cada una.
+      - option: "En la solución 1, latas y lácteos son polimórficos para comproMarca/2: si se agregan productos de limpieza, limpieza(Producto, Marca, Litros), alcanza con una cláusula más de marca/2."
+        why: |
+          Hay que marcarla. `comproMarca/2` no pregunta qué tipo de producto es: le pide la marca a
+          `marca/2`, que tiene una cláusula por functor. Un tipo nuevo es una cláusula nueva,
+          `marca(limpieza(_, Marca, _), Marca).`, y `comproMarca/2` sigue igual. Es lo mismo que
+          pasa en la lectura con `maratonista/1` al sumar los cortos.
+      - option: "Si en la solución 1 se invierte el orden de los objetivos de comproMarca/2 (primero marca(Producto, Marca) y después compro(Cliente, Producto)), comproMarca(Cliente, Marca) da error, porque marca/2 recibe el producto sin ligar."
+        why: |
+          No da error: `marca/2` no hace cuentas ni comparaciones, solo descompone por patrón. Con
+          `Producto` libre, la primera cláusula lo liga a la estructura `lata(_, _, Marca)`, con la
+          marca todavía libre, y `compro(Cliente, lata(_, _, Marca))` la completa con cada lata
+          comprada; la segunda hace lo mismo con `lacteo(Marca, _)`. La consulta responde lo mismo
+          que antes: martina con nereida, martina con sancor y aye con sancor. Distinto es
+          `minutos/2` en la lectura: con el contenido libre, la cláusula de la serie llega a un `is`
+          sin datos.
+      - option: "La solución 2 no cumple: en lacteo(Marca, Tipo) la marca es el primer argumento, así que comproMarca(aye, sancor) da false y comproMarca(aye, leche) da true."
+        why: |
+          Hay que marcarla. El patrón `lacteo(_, Marca)` unifica igual, pero con el segundo
+          argumento, que es el tipo. Prolog no chequea tipos, así que no avisa: la consulta responde
+          otra cosa. Para aye, `comproMarca(aye, Marca)` da `Marca = leche`, y nunca sancor.
+      - option: "La solución 3 también es correcta: la coma dice que el cliente compró una lata o un lácteo de esa marca."
+        why: |
+          La coma es un **y**: la regla exige que el cliente haya comprado una lata **y** un lácteo,
+          los dos de esa marca. En esta base no hay nadie así: `comproMarca(martina, nereida)` da
+          `false`, aunque martina compró una lata nereida, y `comproMarca(Cliente, Marca)` también da
+          `false`. El **o** se escribe con dos cláusulas (como en la solución 2) o con una cláusula
+          por functor en un predicado auxiliar (como `marca/2` en la 1).
+      - option: "Con la solución 1, comproMarca(Quien, sancor) responde Quien = martina y Quien = aye, y comproMarca(Quien, laSerenisima) da false, aunque laSerenisima tenga precio."
+        why: |
+          Hay que marcarla. Las dos compras de lácteos sancor dan una respuesta cada una. Que
+          `laSerenisima` aparezca en `precio/2` no importa: `comproMarca/2` sale de `compro/2`, y nadie
+          compró ese lácteo. Por universo cerrado, lo que no se puede probar es falso.
+    answers:
+      - "La solución 1 es inversible para los dos argumentos: compro/2 liga Cliente y Producto, y marca/2 recibe el producto ya ligado y liga la marca por pattern matching."
+      - "En la solución 1, latas y lácteos son polimórficos para comproMarca/2: si se agregan productos de limpieza, limpieza(Producto, Marca, Litros), alcanza con una cláusula más de marca/2."
+      - "La solución 2 no cumple: en lacteo(Marca, Tipo) la marca es el primer argumento, así que comproMarca(aye, sancor) da false y comproMarca(aye, leche) da true."
+      - "Con la solución 1, comproMarca(Quien, sancor) responde Quien = martina y Quien = aye, y comproMarca(Quien, laSerenisima) da false, aunque laSerenisima tenga precio."
+    hint: "Para cada solución, resolvé a mano comproMarca(aye, sancor) y comproMarca(martina, nereida). Fijate en qué posición está la marca en cada functor."
+    explanation: |
+      | Solución | ¿Cumple? | Por qué |
+      | --- | --- | --- |
+      | 1 | Sí | `marca/2` tiene una cláusula por functor y lee la marca de su posición en cada uno |
+      | 2 | No | `lacteo(_, Marca)` toma el tipo (`leche`), no la marca |
+      | 3 | No | la coma es un y: exige una lata y un lácteo de la misma marca |
+
+      Con la solución 1, que es la que se espera:
+
+      ```prolog
+      ?- comproMarca(Cliente, Marca).
+      Cliente = martina, Marca = nereida ;
+      Cliente = martina, Marca = sancor ;
+      Cliente = aye, Marca = sancor.
+      ```
+
+      Las tres ideas que evalúa el punto: el **pattern matching** sobre functores (la marca se
+      saca del patrón, por posición), el **polimorfismo** (latas y lácteos son intercambiables para
+      `comproMarca/2`, gracias a `marca/2`) y la **inversibilidad** (`compro/2` es el generador, y
+      no hace falta otro: `cliente/1` adelante solo agregaría respuestas repetidas; y como `marca/2`
+      no hace cuentas, ni siquiera invertir el orden de los dos objetivos cambia las respuestas).
+
+      El punto 2 de ese final usa `comproMarca/2` adentro de un `forall` para definir las marcas
+      populares; eso se ve en los temas de orden superior y de inversibilidad.

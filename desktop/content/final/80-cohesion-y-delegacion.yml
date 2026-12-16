@@ -1,0 +1,544 @@
+id: 80
+chapter: 3
+paradigm: objetos
+name: "Igualdad e identidad; cohesión, acoplamiento y delegación"
+description: |
+  Identidad (`===`) es ser el mismo objeto; igualdad (`==`) es representar lo mismo, y la decide
+  cada objeto. Diseñar es repartir responsabilidades: cohesión alta, acoplamiento bajo y delegar
+  en el objeto que tiene la información.
+modules: "Módulos 14 y 15"
+frequency: "Alta"
+frequency_note: |
+  La asignación de responsabilidades aparece en unos 7 de los 13 finales de 2023 a 2025: «la
+  responsabilidad está bien asignada», «¿se puede agregar un tipo sin tocar esta clase?», «¿quién
+  recibe el mensaje?». La igualdad y la identidad casi nunca se preguntan solas, pero están en
+  toda comparación.
+theory: |
+  ## La idea
+
+  Este tema junta dos preguntas que parecen distintas y tienen la misma respuesta de fondo:
+  **¿quién decide?**
+
+  - **¿Cuándo dos referencias son «lo mismo»?** Pueden apuntar al mismo objeto (**identidad**) o
+    a objetos distintos que representan lo mismo (**igualdad**). Cuándo dos objetos representan lo
+    mismo lo decide el propio objeto.
+  - **¿Quién hace cada cosa?** Diseñar es encontrar los componentes, sus **responsabilidades** y
+    cómo se relacionan. Un buen reparto tiene **cohesión alta** (cada objeto y cada método con un
+    objetivo claro) y **acoplamiento bajo** (cada uno conoce de los otros solo lo que necesita). La
+    herramienta para lograrlo es la **delegación**: pedirle la respuesta al objeto que tiene la
+    información.
+
+  ## Identidad: ¿es el mismo objeto?
+
+  Dos referencias son **idénticas** cuando apuntan al mismo objeto. En Wollok se pregunta con
+  `===`:
+
+  ```wollok
+  class Monto {
+    const property cantidad
+    const property moneda
+  }
+  ```
+
+  ```wollok
+  > const sueldo = new Monto(cantidad = 1000, moneda = "ARS")
+  > const loQueCobro = sueldo
+  > loQueCobro === sueldo
+  ✓ true
+  > const premio = new Monto(cantidad = 1000, moneda = "ARS")
+  > premio === sueldo
+  ✓ false
+  ```
+
+  `loQueCobro` no es una copia: es otra referencia al mismo objeto. `premio`, en cambio, es otro
+  objeto: cada `new` crea uno nuevo, aunque tenga los mismos atributos. Cada objeto tiene una
+  identidad que lo distingue de todos los demás del ambiente, y no depende de su estado.
+
+  ## Igualdad: ¿representan lo mismo?
+
+  Muchas veces no importa si es el mismo objeto sino si **representa lo mismo**: mil pesos son mil
+  pesos, los construya quien los construya. Para eso está `==`. La trampa: si la clase no dice otra
+  cosa, `==` se comporta igual que la identidad, porque lo hereda de `Object`.
+
+  ```wollok
+  > premio == sueldo
+  ✓ false
+  ```
+
+  Para que dos montos con la misma cantidad y la misma moneda sean iguales, `Monto` **redefine**
+  `==`:
+
+  ```wollok
+  class Monto {
+    const property cantidad
+    const property moneda
+
+    override method ==(otro) = cantidad == otro.cantidad() and moneda == otro.moneda()
+  }
+  ```
+
+  ```wollok
+  > premio == sueldo
+  ✓ true
+  > premio === sueldo
+  ✓ false
+  ```
+
+  Siguen siendo dos objetos, pero ahora son iguales. Por eso conviene tener las dos preguntas
+  separadas: la identidad la maneja el ambiente, y la igualdad es un **punto de acuerdo** que
+  controlás vos. Fijate quién decide: el propio `Monto`. El que compara solo manda `==`; no elige
+  desde afuera qué atributos mirar.
+
+  `==` no aparece solo cuando lo escribís. Lo usan `contains` y `occurrencesOf` de las
+  colecciones, los conjuntos para no repetir elementos y `assert.equals` en los tests.
+
+  Los objetos que trae Wollok para representar valores (números, strings, booleanos, fechas) ya se
+  comparan bien con `==`: dos `new Date(day = 3, month = 3, year = 2025)` son iguales, aunque sean
+  dos objetos y `===` entre ellos dé `false`.
+
+  **¿Igualdad o identidad?** Casi siempre, igualdad. La identidad queda para casos borde, como
+  optimizar comparaciones entre objetos de los que se sabe que hay una sola instancia (lo hace el
+  motor de Wollok Game). Y a veces ni siquiera sirve: si un objeto viaja de un servidor a un
+  navegador, del otro lado llega otro objeto, y solo la igualdad puede reconocerlo.
+
+  ## Value objects e inmutabilidad
+
+  Un **value object** representa un valor del dominio: un monto, una fecha, un color, un punto,
+  un mail. Lo natural es que sea **inmutable**: una vez construido no cambia, y las operaciones
+  devuelven un objeto nuevo.
+
+  ```wollok
+  // en Monto
+  method +(otro) = new Monto(cantidad = cantidad + otro.cantidad(), moneda = moneda)
+  ```
+
+  Wollok ya trabaja así con sus valores: `2 + 3` no convierte al 2 en 5, sino que devuelve otro
+  objeto; concatenar strings arma un string nuevo; y hay un solo `true` y un solo `false`.
+
+  ¿Para qué? Un objeto sin efecto se puede **compartir sin miedo**, y se testea más fácil porque
+  hay menos situaciones posibles. Dos inquilinos pagan el mismo alquiler (`Inquilino` tiene
+  `var property alquiler`):
+
+  ```wollok
+  > const alquiler = new Monto(cantidad = 1000, moneda = "ARS")
+  > const ana = new Inquilino(alquiler = alquiler)
+  > const beto = new Inquilino(alquiler = alquiler)
+  > ana.alquiler(ana.alquiler() + new Monto(cantidad = 200, moneda = "ARS"))
+  > beto.alquiler().cantidad()
+  ✓ 1000
+  ```
+
+  A Ana le cambió **la referencia**: ahora apunta a otro monto, y el de Beto quedó igual. Si
+  `Monto` tuviera `var property cantidad` y se hiciera `ana.alquiler().cantidad(1200)`, se
+  modificaría el objeto compartido y Beto pagaría 1200 sin enterarse.
+
+  ## Diseñar: componentes y responsabilidades
+
+  Un componente puede ser un objeto, una clase, un grupo de objetos que cumplen un objetivo juntos
+  (un alumno con sus notas) o un módulo entero. En un objeto, las responsabilidades se ven en
+  **los métodos que implementa**: lo que sabe responder y lo que sabe hacer. Un reparto se evalúa
+  con dos criterios: cohesión y acoplamiento.
+
+  ## Cohesión
+
+  - Una clase es **cohesiva** si se le puede definir un objetivo claro y puntual.
+  - Un método es cohesivo si tiene **un único objetivo**.
+
+  Dos consecuencias prácticas:
+
+  - **Separar los métodos con efecto de los que no lo tienen.** Registrar un pago y calcular la
+    deuda van en métodos distintos: uno cambia el estado y el otro solo responde. Si un método hace
+    las dos cosas, no hay forma de preguntar sin modificar.
+  - **Ponerle nombre a las ideas que se repiten.** Si «estar al día» aparece en tres lugares como
+    `pagos.last() >= 5000`, va un método `estaAlDia()`: la regla vive en un solo lugar y se
+    encuentra cuando la necesitás.
+
+  Mirá esta recepción de gimnasio:
+
+  ```wollok
+  object recepcion {
+    method puedeEntrar(socio, clase) =
+      socio.pagos().last() >= 5000 and clase.inscriptos().size() < clase.cupo()
+  }
+  ```
+
+  Funciona, pero la recepción se hizo cargo de cosas que no son suyas: sabe cuándo un socio está
+  al día, sabe que el socio guarda sus pagos en una lista ordenada y sabe cuándo una clase tiene
+  lugar. Si el gimnasio cambia la regla de la cuota, hay que cambiar la recepción.
+
+  ## Acoplamiento
+
+  El **acoplamiento** es cuánto se conocen los componentes entre sí. No se busca acoplamiento
+  cero: si dos objetos colaboran, se tienen que conocer. Se busca que sea **bajo**: que cada uno
+  sepa del otro los mensajes que necesita, no cómo está hecho por dentro.
+
+  La recepción de arriba está acoplada a la representación del socio. Si `Socio` pasa a guardar
+  sus pagos en un conjunto, se rompe un objeto que nadie tocó:
+
+  ```wollok
+  > recepcion.puedeEntrar(socio, yoga)
+  ✗ #{6000} does not understand last()
+  ```
+
+  Un conjunto no tiene orden, así que no entiende `last()`. La versión con delegación:
+
+  ```wollok
+  object recepcion {
+    method puedeEntrar(socio, clase) = socio.estaAlDia() and clase.tieneLugar()
+  }
+
+  class Socio {
+    const pagos = []
+    method pagar(monto) { pagos.add(monto) }
+    method estaAlDia() = pagos.last() >= 5000
+  }
+
+  class Clase {
+    const property cupo
+    const inscriptos = []
+    method tieneLugar() = inscriptos.size() < cupo
+  }
+  ```
+
+  Ahora cada objeto contesta sobre sí mismo. La recepción conoce al socio y a la clase (sigue
+  acoplada, como tiene que ser), pero solo a través de dos mensajes que dicen **qué** necesita. Si
+  cambia cómo se guardan los pagos o qué es «tener lugar», cambia un solo objeto.
+
+  ## Delegar: que decida el que sabe
+
+  La regla que resume el tema: **la responsabilidad es del objeto que tiene la información**.
+  Señales de que alguien decide por otro:
+
+  - **Le pide los datos y calcula afuera**: `cliente.publicidades().count(...)`,
+    `socio.pagos().last()`. Casi siempre la cuenta es del dueño de los datos.
+  - **Le pregunta el tipo y decide con un `if`**: `jugador.esArquero()`, `tipo == "V"`. Cada tipo
+    nuevo obliga a tocar al que pregunta. Si en cambio cada objeto responde el mismo mensaje a su
+    manera (el polimorfismo del tema *Polimorfismo*), uno nuevo entra sin cambiar a nadie.
+  - **Guarda datos que no son suyos**: un atributo que no describe al objeto, o un estado que se
+    carga solo para que otro método lo lea después.
+
+  Delegar no es agregar getters. `socio.pagos()` es un getter, y es justamente lo que acopla.
+  Delegar es mandar el mensaje que expresa la pregunta (`socio.estaAlDia()`) y dejar que el otro
+  la resuelva.
+
+  ## Errores comunes
+
+  - **Creer que `==` compara atributos.** Sin redefinirlo, se comporta como la identidad: dos `new`
+    con los mismos datos no son iguales.
+  - **Comparar valores con `===`.** Con strings, números, fechas o value objects propios, la
+    pregunta es `==`. Dos fechas del mismo día pueden ser dos objetos.
+  - **Darle setters a un value object.** Si está compartido, el cambio les llega a todos los que lo
+    conocen.
+  - **Decidir la igualdad desde afuera.** Si para comparar dos objetos alguien mira un atributo que
+    eligió él, toma una decisión que le corresponde al objeto comparado.
+  - **Buscar acoplamiento cero.** Los objetos colaboran: tienen que conocerse. Lo que se evita es
+    conocer la representación del otro.
+  - **Mezclar efecto y cálculo.** Un método que cambia el estado y además devuelve un resultado no
+    se puede usar para preguntar sin modificar.
+  - **Justificar en general.** «Está bien asignada porque cada objeto hace lo suyo» no es una
+    respuesta: nombrá qué mensaje está en qué objeto y quién tiene la información.
+
+  ## Cómo lo pregunta el final
+
+  La asignación de responsabilidades aparece en más de la mitad de los finales de 2023 a 2025,
+  casi siempre como verdadero o falso justificado sobre un código que funciona. Las formas que más
+  se repiten:
+
+  1. **«La responsabilidad está bien (o mal) asignada».** *24/02/2024 A1b*: «La responsabilidad de
+     calcular la cantidad de publicidades activas está bien asignada», cuando es la publicidad
+     tradicional la que le pide al cliente su lista y cuenta las activas. *22/02/2025 A1d*: «La
+     responsabilidad de saber si un jugador es bueno está mal asignada», con un `Equipo` que
+     pregunta la posición de cada jugador y decide por él. Buscá qué objeto tiene la información y
+     nombrá el mensaje que debería pasar a él.
+  2. **«¿Se puede agregar un tipo nuevo sin tocar esta clase?»** *18/10/2024 C1b*: un evento de
+     varios días en un calendario (es el Final de este tema). *22/02/2025 A1c*: para agregar el
+     delantero, «sólo debo modificar la clase Jugador». Seguí dónde se toma la decisión: si la toma el que
+     pregunta, el tipo nuevo lo obliga a cambiar.
+  3. **Efecto y estado que sobra.** *04/12/2018 C1c*: la farmacia le carga el descuento al
+     medicamento y después le pide `precioFinal()`, y la afirmación dice que así se «asegura que
+     el medicamento conozca el descuento». El C1d del mismo final: «No es correcto que haya un
+     atributo `jubilacionMinima` en el cliente». Preguntate si el dato describe a ese objeto o si
+     quedó ahí para que otro lo lea.
+  4. **«¿Quién recibe el mensaje y por qué?»** *27/09/2023 C1b*: implementar `elegidosDelJurado`
+     «justificando la decisión sobre quién es el receptor del mensaje y qué parámetros recibe». El
+     *07/12/2024, Objetos 1c*, lo repite con un comité de videojuegos. La justificación es la
+     información: recibe el mensaje el objeto que conoce lo necesario para responder.
+  5. **Igualdad e identidad**, casi nunca solas. *13/02/2016 B1e*: «¿Qué opinás de usar el nombre
+     del producto como criterio para buscar las reservas?». Dos productos distintos pueden
+     llamarse igual, y qué hace que dos productos sean el mismo no lo decide la reserva: se
+     comparan los productos con `==` y, si hace falta, `Producto` lo redefine.
+  6. **«Proponé una solución superadora».** *18/10/2024 C2* pide el calendario nuevo, con código y
+     diagrama (es el Parcial de este tema). Para corregirla se mira quién decide qué: si la
+     decisión quedó en el objeto que tiene la información, lo demás suele salir solo.
+
+  Y la advertencia de todos los finales: *«Respuestas en exceso generales son tan malas como
+  respuestas incompletas»*. «Hay mala delegación» no alcanza: decí qué objeto decide, con qué
+  mensaje y a quién le correspondía.
+exercises:
+  - name: "Butacas: ¿está ocupada?"
+    level: facil
+    description: |
+      La boletería de un teatro registra las butacas que vende:
+
+      ```wollok
+      class Butaca {
+        const property fila
+        const property numero
+      }
+
+      object sala {
+        const ocupadas = []
+
+        method ocupar(butaca) { ocupadas.add(butaca) }
+        method estaOcupada(butaca) = ocupadas.contains(butaca)
+      }
+      ```
+
+      Alguien compra la F12. Después, otra persona pregunta por la misma butaca:
+
+      ```wollok
+      > sala.ocupar(new Butaca(fila = "F", numero = 12))
+      > sala.estaOcupada(new Butaca(fila = "F", numero = 12))
+      ```
+
+      ¿Qué responde la última consulta, y por qué?
+    choices:
+      - "false: contains pregunta con ==, y como Butaca no lo redefine, == se comporta como la identidad. Son dos objetos distintos. Para que cuente como la misma butaca, Butaca tiene que redefinir ==."
+      - option: "true: las dos butacas tienen la misma fila y el mismo número."
+        why: |
+          Supone que `==` compara los atributos. No: el `==` que `Butaca` hereda de `Object`
+          responde como la identidad hasta que la clase lo redefine. Cada `new` crea un objeto
+          nuevo, así que la butaca de la consulta no es la que se ocupó, aunque tenga los mismos
+          datos.
+      - option: "false, y no se arregla en Butaca: contains compara con ===, así que la sala tiene que buscar con any comparando fila y número."
+        why: |
+          La respuesta es `false`, pero la razón no.
+          `contains` compara con `==`, no con `===`: si `Butaca` redefine `==`, la misma consulta
+          da `true` sin tocar la sala. Buscar con `any` y comparar fila y número desde la sala
+          funcionaría, pero deja en la sala una decisión que es de la butaca: qué hace que dos
+          butacas sean la misma. Si eso cambia, hay que tocar cada lugar que las compara así.
+      - option: "Error: Butaca no entiende == porque no lo define."
+        why: |
+          Todo objeto entiende `==` y `===`: los hereda de `Object`. Que `Butaca` no los defina
+          no da error; da el comportamiento por defecto, que para `==` es la identidad.
+    answer: "false: contains pregunta con ==, y como Butaca no lo redefine, == se comporta como la identidad. Son dos objetos distintos. Para que cuente como la misma butaca, Butaca tiene que redefinir ==."
+    explanation: |
+      `contains` busca con `==`, y el `==` heredado de `Object` responde como la identidad: da
+      `true` solo si es el mismo objeto. Cada `new` crea una butaca nueva, así que la de la consulta
+      no es la que se ocupó, aunque tenga la misma fila y el mismo número.
+
+      Una butaca es un *value object*: representa un lugar de la sala. Lo que corresponde es que
+      ella diga cuándo otra representa el mismo lugar:
+
+      ```wollok
+      class Butaca {
+        const property fila
+        const property numero
+
+        override method ==(otra) = fila == otra.fila() and numero == otra.numero()
+      }
+      ```
+
+      Con eso, `estaOcupada` responde `true` sin tocar `sala`. Entre las dos butacas, `===` sigue
+      dando `false`: son dos objetos, pero representan lo mismo.
+  - name: "Calendario: la solución"
+    level: parcial
+    source: "Final 18/10/2024 · C2"
+    legacy: [4107]
+    description: |
+      *(Final 18/10/2024, C2. El final pedía la solución nueva con código y diagrama; acá las
+      pruebas evalúan solo el código, y el diagrama queda para vos.)*
+
+      Reescribí el calendario para que funcione con eventos de un día, recordatorios (que nunca
+      ocupan el día) y eventos de **varios días** (con la lista de los días que ocupan), sin
+      preguntar tipos.
+
+      Las pruebas crean los objetos así:
+
+      ```wollok
+      new EventoDiaCompleto(fecha = new Date(day = 1, month = 3, year = 2025))
+      new Recordatorio()
+      new EventoVariosDias(dias = [fecha1, fecha2])
+      new Calendario(eventos = [...]).estaLibre(fecha)
+      ```
+
+      La fecha que se consulta puede ser otro objeto `Date` que representa el mismo día que el del
+      evento: tiene que contar como la misma fecha.
+    context: &calendario |
+      Queremos programar un calendario en el que se pueda averiguar si una fecha dada está libre.
+      En el calendario ya hay eventos agendados que pueden ser, por ahora, eventos de día completo
+      o recordatorios. La fecha está libre cuando ninguno de los eventos de día completo ocupa esa
+      fecha, sabiendo que con los recordatorios no hay conflicto. Se tiene la siguiente solución en
+      Wollok:
+
+      ```wollok
+      class Calendario {
+        var eventos
+        method estaLibre(fecha) =
+          eventos.all({ evento =>
+            evento.esRecordatorio() or (not evento.esRecordatorio() and evento.fecha() != fecha)
+          })
+      }
+
+      class EventoDiaCompleto {
+        var property fecha
+        method esRecordatorio() { return false }
+      }
+
+      class Recordatorio {
+        method esRecordatorio() { return true }
+      }
+      ```
+    hint: |
+      Pensá qué le tiene que preguntar el calendario a cada evento para saber si la fecha está
+      libre, y quién tiene la información para contestarlo.
+    initial: |
+      class Calendario {
+        var eventos
+        method estaLibre(fecha) =
+          eventos.all({ evento =>
+            evento.esRecordatorio() or (not evento.esRecordatorio() and evento.fecha() != fecha)
+          })
+      }
+
+      class EventoDiaCompleto {
+        var property fecha
+        method esRecordatorio() { return false }
+      }
+
+      class Recordatorio {
+        method esRecordatorio() { return true }
+      }
+    test: |
+      describe "Calendario" {
+        const lunes = new Date(day = 3, month = 3, year = 2025)
+        const martes = new Date(day = 4, month = 3, year = 2025)
+        const miercoles = new Date(day = 5, month = 3, year = 2025)
+
+        test "Un evento de día completo ocupa su fecha" {
+          const calendario = new Calendario(eventos = [new EventoDiaCompleto(fecha = lunes)])
+          assert.notThat(calendario.estaLibre(lunes))
+          assert.that(calendario.estaLibre(martes))
+        }
+        test "Un recordatorio nunca ocupa" {
+          assert.that(new Calendario(eventos = [new Recordatorio()]).estaLibre(lunes))
+        }
+        test "Un evento de varios días ocupa todos sus días" {
+          const calendario = new Calendario(eventos = [new EventoVariosDias(dias = [lunes, martes])])
+          assert.notThat(calendario.estaLibre(lunes))
+          assert.notThat(calendario.estaLibre(martes))
+          assert.that(calendario.estaLibre(miercoles))
+        }
+        test "Un evento de varios días ocupa solo los días de su lista" {
+          const viernes = new Date(day = 7, month = 3, year = 2025)
+          const calendario = new Calendario(eventos = [new EventoVariosDias(dias = [lunes, miercoles, viernes])])
+          assert.notThat(calendario.estaLibre(miercoles))
+          assert.that(calendario.estaLibre(martes))
+        }
+        test "Sin eventos, está libre" {
+          assert.that(new Calendario(eventos = []).estaLibre(lunes))
+        }
+        test "Con varios eventos, la fecha está libre solo si ninguno la ocupa" {
+          const calendario = new Calendario(eventos = [
+            new Recordatorio(),
+            new EventoDiaCompleto(fecha = miercoles),
+            new EventoVariosDias(dias = [lunes])
+          ])
+          assert.notThat(calendario.estaLibre(lunes))
+          assert.that(calendario.estaLibre(martes))
+          assert.notThat(calendario.estaLibre(miercoles))
+        }
+        test "Una fecha igual cuenta aunque sea otro objeto Date" {
+          const calendario = new Calendario(eventos = [
+            new EventoDiaCompleto(fecha = new Date(day = 3, month = 3, year = 2025)),
+            new EventoVariosDias(dias = [new Date(day = 10, month = 3, year = 2025), new Date(day = 11, month = 3, year = 2025)])
+          ])
+          assert.notThat(calendario.estaLibre(new Date(day = 3, month = 3, year = 2025)))
+          assert.notThat(calendario.estaLibre(new Date(day = 11, month = 3, year = 2025)))
+          assert.that(calendario.estaLibre(new Date(day = 4, month = 3, year = 2025)))
+        }
+      }
+    solution: |
+      class Calendario {
+        const eventos = []
+        method estaLibre(fecha) = eventos.all({ evento => not evento.ocupa(fecha) })
+      }
+
+      class EventoDiaCompleto {
+        var property fecha
+        method ocupa(unaFecha) = fecha == unaFecha
+      }
+
+      class Recordatorio {
+        method ocupa(unaFecha) = false
+      }
+
+      class EventoVariosDias {
+        const dias = []
+        method ocupa(unaFecha) = dias.contains(unaFecha)
+      }
+    explanation: |
+      - **Delegar la pregunta.** El calendario ya no decide por los eventos: les pregunta
+        `ocupa(fecha)` y cada uno contesta a su manera. El de día completo compara su fecha, el
+        recordatorio responde `false` y el de varios días busca en su lista. Un tipo de evento
+        nuevo es una clase más que entiende `ocupa(fecha)`, y `Calendario` no cambia.
+      - **Sin superclase.** Los tres eventos son polimórficos para el calendario respecto de
+        `ocupa(fecha)` sin heredar de nada. Es lo que preguntaba el C1a del mismo final.
+      - **Las fechas se comparan con `==`.** Una fecha es un value object: dos `Date` del mismo día
+        son iguales aunque sean dos objetos. `contains` también busca con `==`. Si el evento
+        comparara con `===`, la última prueba fallaría.
+      - **Cohesión y acoplamiento.** `Calendario` tiene una sola responsabilidad (saber si una
+        fecha está libre) y ya no sabe que un evento tiene una única `fecha()`. Cada evento sabe
+        qué días ocupa, que es información suya.
+      - **El diagrama** que pedía el final: `Calendario` conoce a sus eventos, y las tres clases de
+        evento entienden `ocupa(fecha)`, sin relación de herencia entre ellas.
+      - **Lo que las pruebas no ven.** Las pruebas no pueden saber si tu `Calendario` todavía
+        pregunta el tipo (`esRecordatorio()`, `esVariosDias()`…). Si pasan pero el calendario
+        decide con un `if` según el tipo de evento, no resolviste el problema del final: un tipo
+        de evento nuevo te obligaría a tocarlo otra vez.
+  - name: "Calendario: preguntar el tipo"
+    level: final
+    source: "Final 18/10/2024 · C1"
+    legacy: [4106]
+    description: |
+      *(Final 18/10/2024, C1b)*
+
+      **V o F:** Se puede agregar un evento de varios días (con la lista de días que ocupa) sin
+      modificar `Calendario`.
+    context: *calendario
+    choices:
+      - "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
+      - option: "Verdadero: alcanza con que el evento nuevo entienda esRecordatorio()."
+        why: |
+          Es fijarse solo en el primer mensaje del bloque. Si el evento de varios días responde
+          `false` a `esRecordatorio()`, el calendario le pide `fecha()`, que no tiene: tiene una
+          lista de días. Y aunque respondiera `true`, el calendario lo trataría como un
+          recordatorio que nunca ocupa. La comparación contra una única fecha está en
+          `Calendario`, y es ahí donde hay que cambiar.
+      - option: "Verdadero: all funciona con cualquier colección."
+        why: |
+          Es cierto que `all` funciona con cualquier colección, pero no es lo que se discute. El
+          problema está dentro del bloque: `evento.fecha() != fecha` supone que cada evento tiene
+          una única fecha. Para entrar sin tocar `Calendario`, el evento de varios días tendría
+          que disfrazar su lista de días como si fuera una sola fecha; lo que corresponde es
+          cambiar `estaLibre` para que delegue.
+      - option: "Falso: primero hay que crear una superclase Evento."
+        why: |
+          El veredicto es correcto, pero una superclase no resuelve nada: el calendario
+          seguiría preguntando `esRecordatorio()` y pidiendo `fecha()`. Lo que hace falta es
+          delegar: que cada evento entienda `ocupa(fecha)`. Por tipado dinámico eso funciona sin
+          ninguna superclase.
+    answer: "Falso: el calendario pregunta el tipo y usa fecha(), que un evento de varios días no tiene. La decisión debería delegarse: cada evento sabe si ocupa una fecha."
+    explanation: |
+      `esRecordatorio()` es preguntar el tipo con otro nombre. El calendario toma una decisión que
+      le corresponde al evento: compara contra una única `fecha()`, así que todo evento nuevo tiene
+      que encajar en esa forma o obliga a cambiar `estaLibre`. La solución delega:
+      `estaLibre(fecha) = eventos.all({ evento => not evento.ocupa(fecha) })`. El evento de día
+      completo responde `fecha == unaFecha`, el recordatorio responde `false` y el de varios días
+      responde `dias.contains(unaFecha)`. Sin superclase.
+
+      El C1a del mismo final preguntaba si hace falta la superclase `Evento` para que los tipos de
+      evento sean polimórficos. Tampoco: para el calendario ya lo son respecto de
+      `esRecordatorio()`. Y hoy el código no rompe con un recordatorio, aunque no entienda
+      `fecha()`, porque el `or` no evalúa su segundo lado cuando el primero ya es verdadero. El
+      problema no es que falte una superclase, sino qué les pregunta el calendario.

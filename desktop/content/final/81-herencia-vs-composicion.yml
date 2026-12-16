@@ -1,0 +1,596 @@
+id: 81
+chapter: 3
+paradigm: objetos
+name: "Herencia vs. composición: strategy, template method, composite, decorator y null object"
+description: |
+  La herencia fija el comportamiento en la clase, que se elige en el `new` y no cambia. La
+  composición lo pone en otro objeto al que se le delega, y que se puede reemplazar o combinar con
+  otros. Strategy, template method, composite, decorator y null object son las formas que toma esa
+  decisión en los finales.
+modules: "Módulo 16"
+frequency: "10/13 finales"
+frequency_note: |
+  Es el cierre típico de la parte de objetos: te dan un código con una subclase por combinación (o
+  con un string y una cadena de `if`), te preguntan si algo puede cambiar en tiempo de ejecución y
+  te piden una solución superadora con composición.
+theory: |
+  ## La idea
+
+  Hay dos maneras de que un objeto use comportamiento que no está escrito en su propia clase:
+
+  - Por **herencia**: el objeto *es* de una clase que hereda de otra. La clase se elige una sola
+    vez, en el `new`: **un objeto no puede cambiar de clase.**
+  - Por **composición**: el objeto *tiene* otro objeto y le **delega** una parte del trabajo. Esa
+    parte es una referencia: si es `var` y el objeto la deja cambiar (con `var property` o un
+    setter), se puede reemplazar en cualquier momento por otro objeto que entienda los mismos
+    mensajes.
+
+  De ahí salen las dos limitaciones de la herencia que más aparecen en los finales:
+
+  1. **Es estática.** Lo que viene de la clase no cambia después del `new`. Crear otro objeto
+     «igual, pero de otra clase» no lo arregla: es otra identidad, y los que conocían al primero
+     siguen apuntando a él.
+  2. **Clasifica por un solo criterio.** Si las bebidas de una cafetería varían por tipo (café, té)
+     y por extra (con leche, con crema), meter los dos criterios en la jerarquía da `CafeConLeche`,
+     `CafeConCrema`, `TeConLeche`, `TeConCrema`, `CafeConLecheYCrema`… Es la **explosión
+     combinatoria**: cada valor nuevo de un criterio se multiplica por todos los del otro, y el
+     código de cada extra se repite en cada rama.
+
+  Con composición, cada criterio es una familia de objetos aparte que se combina con las demás, y
+  el objeto conserva su identidad cuando cambia una de sus partes.
+
+  Eso no quiere decir «nunca herencia»: sirve para lo que **no cambia** y cuando hay **código en
+  común**. En el apunte de la cátedra sobre manejo de proyectos, una tarea es simple o compuesta y
+  eso no cambia nunca, pero su complejidad sí: lo primero queda en la jerarquía y lo segundo se
+  compone. La pregunta que decide es **«¿qué varía, y puede variar después del `new`?»**. Si el
+  enunciado no lo dice, se le pregunta al usuario.
+
+  Los cinco patrones del tema son formas concretas de esa decisión. Los vemos en una cafetería.
+
+  ## Strategy: cambiar el algoritmo sin cambiar de objeto
+
+  ```wollok
+  class Cafeteria {
+    var property promocion = sinPromocion
+    var caja = 0
+
+    method vender(producto) { caja += promocion.precioFinal(producto.precio()) }
+    method caja() = caja
+  }
+
+  object sinPromocion {
+    method precioFinal(precio) = precio
+  }
+
+  object happyHour {
+    method precioFinal(precio) = precio * 0.8
+  }
+
+  object cafe {
+    method precio() = 2000
+  }
+  ```
+
+  ```wollok
+  > const centro = new Cafeteria()
+  > centro.vender(cafe)             // suma 2000
+  > centro.promocion(happyHour)     // son las 18: la misma cafetería cambia de estrategia
+  > centro.vender(cafe)             // suma 1600
+  > centro.caja()
+  ✓ 3600
+  ```
+
+  Qué hay que mirar:
+
+  - La cafetería es el **contexto** y las promociones son las **estrategias**: objetos
+    polimórficos para ella con `precioFinal(precio)`. La cafetería no pregunta cuál tiene.
+  - `centro.promocion(happyHour)` cambia una referencia, no una clase: `centro` es el mismo objeto,
+    con la misma caja. Por eso el cambio se puede hacer **en tiempo de ejecución**.
+  - Lo que tiene que sobrevivir al cambio (la caja) vive en el contexto, no en la estrategia.
+  - `happyHour` no tiene estado propio, así que un objeto bien conocido alcanza y lo comparten
+    todas las cafeterías. Si cada local tuviera su porcentaje, sería una clase.
+  - Tiene su costo: hay más objetos, el que arma una cafetería también tiene que elegirle una
+    promoción (acá hay una por defecto) y, para saber cuánto cobra, hay que leer dos objetos en
+    lugar de uno.
+
+  ## Null object: «no hay» también es un objeto
+
+  `sinPromocion` parece no hacer nada, y esa es su gracia. La alternativa es arrancar con
+  `var promocion = null` y preguntar:
+
+  ```wollok
+  method vender(producto) {
+    if (promocion == null) caja += producto.precio()
+    else caja += promocion.precioFinal(producto.precio())
+  }
+  ```
+
+  Ese `if` hay que repetirlo en cada lugar que use la promoción, y el día que alguien se lo olvida,
+  la venta falla con `null does not understand precioFinal(arg 0)`. Un **null object** es un objeto
+  polimórfico con los demás que representa el caso «no hay» y responde lo neutro: el mismo precio,
+  un costo 0, una lista vacía o un método que no hace nada. El `if` desaparece porque deja de haber
+  un caso especial.
+
+  ## Decorator: envolver para agregar
+
+  Para los extras no hace falta una subclase por bebida. Un **decorator** envuelve a otro
+  objeto, entiende los mismos mensajes que él y le delega, agregando algo antes o después:
+
+  ```wollok
+  class ConLeche {
+    const bebida
+    method precio() = bebida.precio() + 300
+  }
+  ```
+
+  ```wollok
+  > const cortado = new ConLeche(bebida = cafe)
+  > cortado.precio()
+  ✓ 2300
+  > new ConLeche(bebida = cortado).precio()   // se apilan: doble leche
+  ✓ 2600
+  > cafe.precio()                             // el café sin envolver no cambió
+  ✓ 2000
+  ```
+
+  - Para quien lo usa, el decorator es **polimórfico** con lo que envuelve: la cafetería le pide
+    `precio()` sin saber si hay leche.
+  - Envuelve a **cualquier** objeto que entienda `precio()`, incluso a otro decorator. Un extra
+    nuevo es una clase, no una por bebida.
+  - Su costo: tiene que entender **todos** los mensajes que el observador le manda al envuelto. Si
+    la cafetería también pidiera `calorias()`, `ConLeche` tendría que reenviarlo; si no,
+    `a ConLeche does not understand calorias()`.
+
+  Una subclase (si el café fuera una clase, `class CafeConLeche inherits Cafe` con
+  `override method precio() = super() + 300`) también agrega, pero solo a esa clase de bebida:
+  hace falta una por bebida y por combinación de extras. Ojo: el decorator tampoco cambia un
+  objeto que ya existe; es **otro** objeto, que envuelve al primero, y quien conocía al café sigue
+  viéndolo sin leche. Si lo que tiene que cambiar en ejecución es el mismo objeto, es una
+  strategy.
+
+  ## Template method: la herencia bien usada
+
+  Cuando aparece `ConCrema` (+500), las dos clases repiten «el precio de la bebida más un
+  recargo». Lo común sube a una superclase, y cada subclase define solo el paso que cambia:
+
+  ```wollok
+  class Extra {
+    const bebida
+    method precio() = bebida.precio() + self.recargo()   // el algoritmo, una sola vez
+    method recargo()                                     // abstracto: lo define cada extra
+  }
+
+  class ConLeche inherits Extra {
+    override method recargo() = 300
+  }
+
+  class ConCrema inherits Extra {
+    override method recargo() = 500
+  }
+  ```
+
+  `precio()` es el **template method**: el esqueleto del algoritmo, en la superclase. `recargo()`
+  es el **hook** (o primitiva) que completa cada subclase. Como `recargo()` no tiene cuerpo,
+  `Extra` es abstracta y Wollok no te deja hacer `new Extra(...)`.
+
+  Acá la herencia no molesta: un extra no cambia de tipo, y lo que hereda es código común;
+  envolver es lo que combina. Es la mezcla de casi todas las superadoras: herencia para lo fijo y
+  lo común, composición para lo que cambia.
+
+  ## Composite: uno o muchos, el mismo mensaje
+
+  ```wollok
+  object medialuna {
+    method precio() = 800
+  }
+
+  class Combo {
+    const productos = []
+    method precio() = productos.sum({ producto => producto.precio() }) * 0.9
+  }
+  ```
+
+  ```wollok
+  > const desayuno = new Combo(productos = [cortado, medialuna, medialuna])
+  > desayuno.precio()                                       // (2300 + 800 + 800) * 0.9
+  ✓ 3510
+  > centro.vender(new Combo(productos = [desayuno, cafe]))  // un combo con un combo adentro
+  ```
+
+  Un **composite** arma una jerarquía de **hojas** (`cafe`, `medialuna`, el cortado) y
+  **compuestos** (`Combo`) polimórficos para quien los usa: la cafetería le pide `precio()` a
+  cualquiera sin preguntar si es simple o compuesto. El compuesto delega en sus partes, que pueden
+  ser otros compuestos, así que se anidan tantos niveles como haga falta. Es lo que hace el apunte
+  de la cátedra con las tareas compuestas de tareas.
+
+  Ojo con el nombre: **composite** es este patrón; **composición** es cualquier objeto que tiene a
+  otro, como la cafetería con su promoción.
+
+  ## Para decidir
+
+  - ¿Puede cambiar después del `new`? Strategy.
+  - ¿Varía por más de un criterio? Uno, como mucho, en la jerarquía; los demás, compuestos.
+  - ¿Hay que agregarle algo a cualquiera de una familia, o apilar agregados? Decorator.
+  - ¿Varias clases repiten un algoritmo y difieren en un paso? Template method.
+  - ¿Uno o muchos tienen que responder igual? Composite.
+  - ¿Un caso «no hay» obliga a preguntar por `null`? Null object.
+
+  ## Errores comunes
+
+  - **Subclasificar por algo que puede cambiar** (un medio de pago, un plan, un humor). La clase se
+    elige en el `new` y queda fija.
+  - **Strategy con un string.** `promocion = "happyHour"` y un `if` en la cafetería no es una
+    strategy: la decisión sigue en el contexto.
+  - **Componer con `const` o sin setter.** Con `const promocion`, o con un `var` que nadie de afuera
+    puede asignar, la estrategia queda fija desde el `new`, y el requisito de cambiarla en
+    cualquier momento no se cumple: `centro.promocion(happyHour)` falla con
+    `a Cafeteria does not understand promocion(arg 0)`.
+  - **Heredar porque el código se parece.** En el apunte de proyectos, el proyecto y la tarea
+    compuesta suman los costos de sus tareas igual, pero son conceptos distintos.
+
+  ## Cómo lo pregunta el final
+
+  Aparece en 10 de los 13 finales de 2023 a 2025, casi siempre al cierre de la parte de objetos:
+
+  1. **Una subclase por combinación.** *03/08/2024* (autos y camiones) y *14/12/2024* (niños y
+     adultos), cada uno con una subclase por medio de pago. Preguntan si se puede implementar sin
+     repetir lógica (*03/08/2024 C1b*, *14/12/2024 C1c*), si un objeto puede pasarse a otro medio
+     de pago (*03/08/2024 C1c*, el Fácil de este tema, y *14/12/2024 C1d*) y qué haría falta para
+     sumar «personas mayores o adolescentes» (*14/12/2024 C3*). Contá clases: en el original, cada
+     tipo de visitante nuevo son cuatro (la suya y una por medio de pago); con composición, una.
+  2. **«Debe poder cambiar en cualquier momento».** *27/07/2024 C*: «una línea debe poder cambiar
+     de plan en cualquier momento». *22/02/2025 A2*: que un jugador siga pudiendo cambiar de
+     posición. *21/12/2024 A*: «cambiar de tipo en cualquier momento, conservando sus datos
+     relevantes» (es el Final de este tema). En los tres, el original usa un string con `if`, y
+     la superadora es una strategy.
+  3. **Agregarle una exigencia a algo que ya anda.** *27/09/2023 C3* (un jurado exigente que,
+     además, pide algún chef premiado) y *07/12/2024, Objetos 2* (un comité exigente). La subclase
+     con `super` se ve en *Herencia, super, redefinición y clases abstractas*; la otra respuesta es
+     un decorator, que sirve para cualquier clase de jurado, aunque es otro objeto que conoce al
+     original.
+  4. **Kaio Ken.** *03/12/2016 C-B1/B2*: un Kaio Ken de nivel N multiplica por N la potencia de
+     cualquier ataque, que también se puede usar sin él. La solución 1 le pone a `Ataque` un
+     `nivelKaioken` que puede ser `null` y un `if`; la 2, una subclase `GolpeConKaioken`,
+     `PatadaConKaioken`… por ataque. Piden puntos fuertes y débiles, y una solución mejor: un
+     decorator, polimórfico con los ataques, de potencia `nivel * ataque.potencia()`.
+  5. **«Es inevitable un `if`».** *09/12/2017 A1d*: «Las compras sin envío tienen costo de envío 0,
+     entonces es inevitable escribir un if». Es falso: alcanza con un envío nulo de costo 0. El
+     *A1e* del mismo final, un template method, está en *Herencia, super, redefinición y clases
+     abstractas*.
+  6. **Combinar criterios.** *07/12/2024, Objetos 1d*: un jugador flexible que acepta un videojuego
+     si se cumple cualquiera de sus formas de evaluar. Si los criterios son objetos polimórficos,
+     el compuesto es un criterio más y no hay que tocar lo hecho.
+  7. **«¿Qué opinás de usar herencia acá?».** *16/07/2016 A2*, con obreros de planta que «con el
+     tiempo, pueden cambiar de categoría»: contestá cada jerarquía por separado, según qué cambia
+     después del `new`.
+
+  Al nombrar un patrón, decí dónde y para qué. «Strategy» solo no suma; «la promoción es una
+  strategy de la cafetería, para cambiarla a las 18 sin crear otra cafetería», sí.
+exercises:
+  - name: "Peajes: cambiar de medio de pago"
+    level: facil
+    source: "Final 03/08/2024 · C1c"
+    legacy: [4102]
+    description: |
+      *(Final 03/08/2024, C1c)* Con el diseño de seis subclases del enunciado:
+
+      **V o F:** Un auto que paga con Sube no puede pasarse a Pass.
+    context: |
+      El auto paga $10 y el camión, $20 por cada eje. Se paga con Pass (descuenta un
+      peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
+      diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
+      Debajo de cada una hay tres subclases: `AutoConPass`, `AutoConSube`, `AutoConEfectivo`,
+      `CamionConPass`, etc., que definen `pagarPeaje()`.
+
+      ```wollok
+      class Autopista {
+        const vehiculos = []
+        var saldo = 0
+        method cobrarPeaje() { vehiculos.forEach({ v => self.cobrarleA(v) }) }
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+      ```
+    choices:
+      - "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
+      - option: "Falso: alcanza con crear un AutoConPass con los mismos datos."
+        why: |
+          Parece una salida práctica, pero un objeto nuevo no es el mismo auto: tiene otra
+          identidad. La `Autopista` (en su lista `vehiculos`) y cualquier otro objeto que
+          conociera al `AutoConSube` siguen apuntando al viejo. El auto original nunca dejó de
+          pagar con Sube; solo apareció otro objeto parecido.
+      - option: "Falso: se puede redefinir pagarPeaje() en tiempo de ejecución."
+        why: |
+          Confunde `override` con modificar un objeto en ejecución. Redefinir un método se hace
+          al escribir una subclase, no sobre un objeto que ya existe. En Wollok no se le pueden
+          cambiar los métodos a un objeto vivo, y su clase queda fija desde el `new`, así que un
+          `AutoConSube` responde `pagarPeaje()` siempre igual.
+      - option: "Verdadero: porque los autos no pueden tener Pass, solo los camiones."
+        why: |
+          El veredicto es correcto, pero el motivo inventa una regla del dominio. El enunciado
+          dice que hay `AutoConPass`, así que los autos sí pueden pagar con Pass. El problema es
+          de diseño: el medio de pago está fijado en la clase, y un objeto no puede cambiar de
+          clase.
+    answer: "Verdadero: el medio de pago está fijado en la clase del objeto, y un objeto no puede cambiar de clase."
+    explanation: |
+      Crear otro objeto no es «pasarse»: la autopista y cualquier otro que conociera al auto
+      siguen apuntando al viejo. Además, con herencia simple hay **explosión combinatoria**: cada
+      tipo de vehículo nuevo suma cuatro clases (la suya y una por medio de pago), y cada medio de
+      pago nuevo suma una por tipo de vehículo. Con composición (el vehículo *tiene* un medio de
+      pago), un tipo nuevo es una clase y un medio nuevo es otra.
+
+      En la solución superadora (el Parcial de *Manejo de errores: excepciones y consistencia*),
+      `Vehiculo` tiene `var property medioDePago` y `pagar(monto) { medioDePago.pagar(monto) }`:
+      `auto.medioDePago(new Pass(peajes = 3))` cambia una referencia y el auto sigue siendo el
+      mismo objeto. La tarifa, en cambio, queda en la herencia (`Auto` y `Camion` redefinen
+      `tarifa()`), porque un auto no se convierte en camión.
+
+      En el final del 14/12/2024 (C1d) viene al revés, con un parque de diversiones: «si un adulto
+      que paga con tarjeta prepaga decide pasarse al sistema de Pase Rápido, podrá hacerlo sin
+      problema con este modelo». Es falso, por lo mismo.
+  - name: "Críticos: preferencias combinables"
+    level: parcial
+    source: "Final 19/07/2025 · C1-C2"
+    legacy: [4110]
+    description: |
+      *(Final 19/07/2025, C1-C2)* Todos los críticos exigen que el restaurante esté premiado, y además:
+
+      - `variedad`: más de 50 platos;
+      - `light`: todos los platos tienen menos de 300 calorías;
+      - `new Combinada(preferencias = [...])`: todas sus preferencias se cumplen.
+
+      Tiene que ser fácil agregar preferencias. El código original, que está en el editor, usaba
+      un string `preferencia` y una cadena de `if`. El final pedía analizar qué conceptos del
+      paradigma no estaban bien implementados (C1) y rehacerlo (C2).
+
+      ```wollok
+      new Critico(preferencia = light).leGusta(restaurant)
+      ```
+
+      `Restaurant` y `Plato` ya están cargados. En el final, `esPremiado` empieza en `false` y el
+      plato también tiene origen, chef y gluten; acá `esPremiado` empieza en `true` para acortar
+      las pruebas, y del plato solo se usan las calorías. La errata del final (`calorios`) está
+      corregida.
+    hint: |
+      ¿Qué es lo común a todos los críticos? Eso va en el crítico. Lo que varía va en la
+      preferencia.
+    extra: |
+      class Restaurant {
+        const property platos = []
+        const property esPremiado = true
+      }
+      class Plato {
+        const property calorias
+      }
+    initial: |
+      class Critico {
+        var property preferencia = "variedad"
+        method leGusta(restaurant) {
+          if (preferencia == "variedad") return restaurant.platos().size() > 50 && restaurant.esPremiado()
+          if (preferencia == "light") return restaurant.platos().filter({ p => p.calorias() >= 300 }).size() == 0 && restaurant.esPremiado()
+          return restaurant.platos().filter({ p => p.calorias() >= 300 }).size() == 0 && restaurant.platos().size() > 50 && restaurant.esPremiado()
+        }
+      }
+    test: |
+      describe "Críticos" {
+        const liviano = new Plato(calorias = 100)
+        const pesado = new Plato(calorias = 300)
+        const muchos = (1 .. 51).map({ i => liviano })
+        const ensaladeria = new Restaurant(platos = [liviano, liviano])
+        const bodegon = new Restaurant(platos = [liviano, pesado])
+        const buffet = new Restaurant(platos = muchos)
+        const buffetSinPremio = new Restaurant(platos = muchos, esPremiado = false)
+
+        test "Variedad pide más de 50 platos" {
+          const critico = new Critico(preferencia = variedad)
+          assert.that(critico.leGusta(buffet))
+          assert.notThat(critico.leGusta(ensaladeria))
+        }
+        test "Light pide todos los platos de menos de 300 calorías" {
+          const critico = new Critico(preferencia = light)
+          assert.that(critico.leGusta(ensaladeria))
+          assert.notThat(critico.leGusta(bodegon))
+        }
+        test "Sin premio no le gusta a nadie" {
+          assert.notThat(new Critico(preferencia = variedad).leGusta(buffetSinPremio))
+        }
+        test "La combinada exige todas sus preferencias" {
+          const critico = new Critico(preferencia = new Combinada(preferencias = [variedad, light]))
+          assert.that(critico.leGusta(buffet))
+          assert.notThat(critico.leGusta(ensaladeria))
+        }
+        test "Se puede cambiar de preferencia" {
+          const critico = new Critico(preferencia = variedad)
+          critico.preferencia(light)
+          assert.that(critico.leGusta(ensaladeria))
+        }
+      }
+    solution: |
+      class Critico {
+        var property preferencia
+        method leGusta(restaurant) = restaurant.esPremiado() && preferencia.cumple(restaurant)
+      }
+      object variedad {
+        method cumple(restaurant) = restaurant.platos().size() > 50
+      }
+      object light {
+        method cumple(restaurant) = restaurant.platos().all({ p => p.calorias() < 300 })
+      }
+      class Combinada {
+        const preferencias = []
+        method cumple(restaurant) = preferencias.all({ p => p.cumple(restaurant) })
+      }
+    explanation: |
+      Problemas del original, como los pide el final (C1):
+
+      - Strings con `if` en lugar de polimorfismo.
+      - Lógica repetida (`esPremiado()` en cada rama y la condición light dos veces).
+      - La combinación estaba **fija** en variedad + light.
+      - `filter(...).size() == 0` en lugar de `all`.
+
+      La solución (C2):
+
+      - Cada preferencia es una **strategy** del crítico: `critico.preferencia(light)` la cambia
+        sin crear otro crítico.
+      - Lo común a todos (el premio) está una sola vez, en el crítico, y cada preferencia decide
+        solo lo suyo.
+      - `Combinada` es un **Composite** de preferencias: puede combinar cualquier preferencia,
+        incluso otras combinadas. Una preferencia nueva es un objeto nuevo.
+
+      Ojo: las pruebas no lo controlan todo. También pasan una solución en la que el crítico
+      pregunta cuál es su preferencia (`if (preferencia == variedad) ...`, con `variedad` y `light`
+      vacíos) y una en la que cada preferencia chequea el premio por su cuenta y `light` se lo
+      olvida. Las dos repiten los problemas del original: si la tuya se parece a alguna, comparala
+      con esta.
+  - name: "Cuentas de streaming: cambiar de tipo sin perder los datos"
+    level: final
+    source: "Final 21/12/2024 · A2"
+    legacy: [4211]
+    description: |
+      *(Final 21/12/2024, A2)* Una plataforma de streaming tiene tres tipos de cuenta:
+
+      - **Básica**: reproduce hasta un límite de horas por mes y no descarga.
+      - **Premium**: reproduce sin límite y descarga hasta un límite de GB.
+      - **Familiar**: como la premium, pero con varios perfiles.
+
+      El enunciado exige: «Todas las cuentas deben poder cambiar de tipo en cualquier momento,
+      conservando sus datos relevantes». El código original era una sola clase `Cuenta` con todos
+      los atributos (`horasConsumidas`, `espacioConsumido`, los límites y los perfiles) y un
+      `var property tipo` con un string que cada método preguntaba con `if`. El A2 pedía una
+      solución mejorada que evitara repetir lógica y permitiera agregar tipos sin modificar código
+      existente. Esta es una propuesta, parecida a una resolución que circula entre estudiantes
+      (los errores, que el original devolvía como string, acá son excepciones):
+
+      ```wollok
+      class Cuenta {
+        const usuarioPrincipal
+        var property tipo
+
+        method estado() = "Usuario: " + usuarioPrincipal + tipo.estado()
+        method reproducirContenido(horas) { tipo.reproducir(horas) }
+        method descargarContenido(gb) { tipo.descargar(gb) }
+      }
+
+      class Basica {
+        const limiteHoras
+        var horasConsumidas = 0
+
+        method estado() = ", Horas restantes: " + (limiteHoras - horasConsumidas)
+        method reproducir(horas) {
+          if (horasConsumidas + horas > limiteHoras)
+            self.error("No podés reproducir más contenido este mes")
+          horasConsumidas += horas
+        }
+        method descargar(gb) { self.error("Tu plan no permite descargas") }
+      }
+
+      class Premium {
+        const limiteEspacio
+        var espacioConsumido = 0
+
+        method estado() = ", Espacio disponible: " + (limiteEspacio - espacioConsumido) + " GB"
+        method reproducir(horas) { }
+        method descargar(gb) {
+          if (espacioConsumido + gb > limiteEspacio) self.error("No hay suficiente espacio")
+          espacioConsumido += gb
+        }
+      }
+
+      class Familiar inherits Premium {
+        const perfiles = []
+        override method estado() = super() + ", Perfiles: " + perfiles.size()
+      }
+      ```
+
+      ```wollok
+      const cuenta = new Cuenta(usuarioPrincipal = "ana", tipo = new Premium(limiteEspacio = 50))
+      cuenta.descargarContenido(40)
+      cuenta.tipo(new Basica(limiteHoras = 30))
+      cuenta.reproducirContenido(10)
+      cuenta.tipo(new Premium(limiteEspacio = 50))
+      cuenta.descargarContenido(20)
+      ```
+
+      **Marcá todas las afirmaciones correctas.**
+    hint: |
+      Seguí el ejemplo línea por línea y anotá, después de cada envío, en qué objeto quedó cada
+      dato. ¿Qué objetos se crean y cuáles se pierden de vista?
+    choices:
+      - option: "No cumple «conservando sus datos relevantes»: la última descarga de 20 GB funciona, aunque la cuenta ya había descargado 40 de sus 50 GB."
+        why: |
+          Hay que marcarla. Los 40 GB quedaron en `espacioConsumido` del primer `Premium`.
+          `cuenta.tipo(new Premium(limiteEspacio = 50))` le asigna a la cuenta otro objeto, que
+          arranca en 0: 0 + 20 no pasa de 50 y la descarga se hace. Con las 10 horas de la básica
+          pasa lo mismo: se perdieron al volver a premium. En el código original, con todos los
+          atributos en la única `Cuenta`, `espacioConsumido` seguía en 40 al cambiar el string, y
+          esa misma descarga no se hacía («No hay suficiente espacio.»).
+      - option: "La cuenta sigue siendo el mismo objeto después de cada cuenta.tipo(...): cambia a qué objeto le delega, no su clase, y quien la conocía ve el cambio."
+        why: |
+          Hay que marcarla. `var property tipo` genera el setter, y `cuenta.tipo(new Basica(...))`
+          cambia una referencia: la cuenta conserva su identidad y su usuario, y cualquier objeto
+          que la tuviera en una lista sigue apuntando a ella. Es lo que la propuesta resuelve bien.
+          Con una subclase de `Cuenta` por tipo no se podría, porque un objeto no cambia de clase.
+      - option: "Se arregla con tipos bien conocidos (object basica, object premium) que guarden los consumos: al volver a premium, la cuenta recupera sus 40 GB."
+        why: |
+          Para una sola cuenta parece andar, porque `premium` sería siempre el mismo objeto. Pero
+          un objeto bien conocido es uno solo para todo el sistema: si Beto también es premium,
+          sus descargas se suman a las de Ana, y el límite de 50 GB lo comparten los dos. Los
+          consumos son datos de cada cuenta: tienen que vivir en la cuenta, que es lo que no
+          cambia, y el tipo los usa para decidir.
+      - option: "Para agregar un tipo nuevo, como el Pro del A1a, hay que tocar Cuenta, porque estado() arma el texto de cada tipo."
+        why: |
+          `estado()` arma solo la parte común (el usuario) y le pide el resto al tipo con
+          `tipo.estado()`: cada tipo dice lo suyo. Un tipo nuevo es una clase más que entienda
+          `estado()`, `reproducir(horas)` y `descargar(gb)`, y `Cuenta` no se toca. En eso, la
+          propuesta sí cumple el A2.
+      - option: "Que Familiar herede de Premium no contradice el requisito de cambiar de tipo: la cuenta nunca cambia de clase, solo se le asigna otro objeto tipo."
+        why: |
+          Hay que marcarla. La herencia molesta cuando fija en la clase del objeto lo que tiene que
+          cambiar. Acá la que cambia de tipo es la cuenta, que es siempre una `Cuenta`; los tipos
+          no cambian, se reemplazan. Que la familiar sea «como la premium, pero con perfiles» es
+          código en común y fijo: para eso sirven la herencia y el `super()` de `estado()`. Dónde
+          quedan los perfiles al cambiar de tipo es otra cosa: es el problema de los datos.
+      - option: "El reproducir(horas) vacío de Premium es «mirar a un costado»: tendría que lanzar una excepción o devolver un string que avise."
+        why: |
+          «Mirar a un costado» es ignorar un pedido **inválido**. Una premium no tiene límite de
+          reproducción: el pedido es válido y no hay nada que validar ni registrar (el original
+          tampoco sumaba horas en la premium). Una acción que salió bien no devuelve nada, y
+          lanzar una excepción sería decir que falló. Un método que no hace nada, polimórfico con
+          el de la básica, es lo que hace un null object.
+    answers:
+      - "No cumple «conservando sus datos relevantes»: la última descarga de 20 GB funciona, aunque la cuenta ya había descargado 40 de sus 50 GB."
+      - "La cuenta sigue siendo el mismo objeto después de cada cuenta.tipo(...): cambia a qué objeto le delega, no su clase, y quien la conocía ve el cambio."
+      - "Que Familiar herede de Premium no contradice el requisito de cambiar de tipo: la cuenta nunca cambia de clase, solo se le asigna otro objeto tipo."
+    explanation: |
+      La propuesta acierta en la mitad del requisito: el tipo es una **strategy** de la cuenta,
+      así que cambiarlo es cambiar una referencia, la cuenta conserva su identidad y un tipo nuevo
+      no obliga a tocar `Cuenta`. Falla en la otra mitad: guardó en la estrategia datos que son del
+      contexto. Cada `new Premium(...)` o `new Basica(...)` arranca de cero, y lo consumido queda
+      en un objeto que ya nadie conoce.
+
+      Lo que tiene que sobrevivir al cambio va en la cuenta, y el tipo lo usa para decidir:
+
+      ```wollok
+      class Cuenta {
+        const usuarioPrincipal
+        var property tipo
+        var property espacioConsumido = 0
+
+        method descargarContenido(gb) {
+          tipo.validarDescarga(self, gb)
+          espacioConsumido += gb
+        }
+      }
+
+      class Premium {
+        const limiteEspacio
+        method validarDescarga(cuenta, gb) {
+          if (cuenta.espacioConsumido() + gb > limiteEspacio) self.error("No hay suficiente espacio")
+        }
+      }
+      ```
+
+      Con esto, la última descarga del ejemplo falla, porque la cuenta sigue en 40 GB. La básica
+      haría lo mismo con las horas, y su `validarDescarga` lanzaría «Tu plan no permite descargas».

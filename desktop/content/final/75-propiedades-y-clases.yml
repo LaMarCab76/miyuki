@@ -1,0 +1,700 @@
+id: 75
+chapter: 3
+paradigm: objetos
+name: "Propiedades y clases"
+description: |
+  Una propiedad genera los accessors de un atributo (`var property`: getter y setter;
+  `const property`: solo el getter), y publicarlos es una decisión de diseño. Una clase es el molde de
+  muchos objetos con el mismo comportamiento y distintos valores: cada instancia guarda los
+  suyos, y el method lookup busca el método en su clase.
+modules: "Módulos 07 y 08"
+frequency: "Media"
+frequency_note: |
+  Casi nunca se pregunta sola. Aparece al modelar, cuando hay que decidir entre objeto bien
+  conocido y clase (27/09/2023, 07/12/2024, 06/12/2025); en el código que dan para criticar,
+  donde a menudo todo es `var property` aunque no se pregunte aparte (27/07/2024, 21/12/2024), y
+  en preguntas sobre dónde guardar un dato (04/12/2018).
+theory: |
+  ## La idea
+
+  Este tema junta dos herramientas que sirven para lo mismo: **no repetir**.
+
+  - Las **propiedades** (`property`) te ahorran escribir a mano los accessors de un atributo.
+  - Las **clases** te ahorran escribir varias veces el mismo objeto cuando lo único que cambia
+    son los valores.
+
+  Las dos traen una decisión de diseño. Una propiedad no es «un atributo con accessors
+  gratis»: dice públicamente quién puede leer y quién puede cambiar esa referencia. Y una clase
+  no es «la forma seria de escribir objetos»: conviene cuando hay, o puede haber, muchos objetos
+  que se comportan igual.
+
+  ## Propiedades: el contrato de una referencia
+
+  Sin propiedades, cada atributo que se quiere mostrar necesita su getter, y cada uno que se
+  puede cambiar desde afuera, su setter. Ese código no dice nada del negocio: es burocracia
+  (*boilerplate*). Con `property`, Wollok los genera solo:
+
+  - `var property x` genera el getter `x()` y el setter `x(nuevoValor)`;
+  - `const property x` genera **solo el getter**: una referencia constante no se reasigna, así
+    que no hay setter;
+  - un atributo sin `property` no genera nada: publicás a mano lo que haga falta.
+
+  ```wollok
+  object celular {
+    const property numero = "11-5555-0101"
+    var property fundaPuesta = false
+    var bateria = 100
+
+    method bateria() = bateria
+    method usar(minutos) { bateria = (bateria - minutos).max(0) }
+    method cargar() { bateria = 100 }
+  }
+  ```
+
+  ```wollok
+  > celular.fundaPuesta(true)   // setter generado por var property
+  > celular.numero()            // getter generado por const property
+  ✓ "11-5555-0101"
+  > celular.usar(30)            // la batería cambia por algo que pasa
+  > celular.bateria()           // getter escrito a mano
+  ✓ 70
+  ```
+
+  Fijate en las tres decisiones:
+
+  - El número no cambia: `const property`. El mensaje `numero(otro)` no existe.
+  - La funda se pone y se saca desde afuera, sin ninguna regla: `var property` está bien.
+  - La batería cambia, pero **por algo que pasa** (usar el celular, cargarlo), no porque alguien
+    le asigne un número. Por eso no lleva `property`: tiene su getter escrito a mano y dos
+    métodos de negocio. Con un setter, cualquiera podría hacer `celular.bateria(500)` y dejar al
+    celular en un estado que el dominio no tiene.
+
+  Publicar un setter es una decisión, no un trámite: si en el dominio nadie cambia ese dato «a
+  mano», no lo publiques.
+
+  ¿Y si se manda un accessor que no existe? Si el receptor es un objeto bien conocido escrito
+  directamente, el editor lo marca antes de ejecutar. Si llega por una referencia, falla al
+  ejecutar:
+
+  ```wollok
+  > const algo = celular
+  > algo.bateria(500)
+  ✗ celular does not understand bateria(arg 0)
+  ```
+
+  ## Un accessor escrito a mano pisa al generado
+
+  Si definís un método con el mismo nombre y la misma cantidad de parámetros que un accessor
+  implícito, se usa el tuyo. Sirve, por ejemplo, para ponerle una regla a un setter sin renunciar
+  a la propiedad:
+
+  ```wollok
+  object parlante {
+    var property volumen = 5
+    method volumen(nuevo) { volumen = nuevo.min(10) }   // pisa al setter generado
+  }
+  ```
+
+  ```wollok
+  > parlante.volumen(30)
+  > parlante.volumen()     // el getter sigue siendo el generado
+  ✓ 10
+  ```
+
+  ## De objetos repetidos a una clase
+
+  Supongamos que llevás la cuenta de las series que mirás:
+
+  ```wollok
+  object dark {
+    var vistos = 0
+    method vistos() = vistos
+    method ver(cantidad) { vistos = (vistos + cantidad).min(26) }
+    method terminada() = vistos == 26
+  }
+
+  object okupas {
+    var vistos = 0
+    method vistos() = vistos
+    method ver(cantidad) { vistos = (vistos + cantidad).min(11) }
+    method terminada() = vistos == 11
+  }
+  ```
+
+  Los dos objetos hacen exactamente lo mismo: cambia solo cuántos capítulos tiene cada serie. Y
+  cada serie nueva sería otra copia. Una **clase** pone ese comportamiento en un solo lugar:
+
+  ```wollok
+  class Serie {
+    const property titulo
+    const property capitulos
+    var vistos = 0
+
+    method vistos() = vistos
+    method ver(cantidad) { vistos = (vistos + cantidad).min(capitulos) }
+    method terminada() = vistos == capitulos
+  }
+  ```
+
+  La clase es un **molde**: define qué referencias tiene cada serie (su **estructura**) y qué
+  mensajes entiende (su comportamiento). Las series concretas son **instancias** de la clase, y
+  se crean con `new`:
+
+  ```wollok
+  > const dark = new Serie(titulo = "Dark", capitulos = 26)
+  > const okupas = new Serie(titulo = "Okupas", capitulos = 11)
+  > okupas.ver(11)
+  > okupas.terminada()
+  ✓ true
+  > dark.terminada()
+  ✓ false
+  ```
+
+  Qué hay que mirar:
+
+  - **Cada instancia tiene sus propios valores.** `titulo`, `capitulos` y `vistos` se declaran
+    una vez, en la clase, pero cada serie guarda los suyos: por eso se llaman **variables de
+    instancia**. Que Okupas avance no mueve a Dark.
+  - **Los valores iniciales se pasan por nombre** en el `new`. Lo que ya tiene valor en la clase
+    (`vistos = 0`) se puede omitir; lo que no tiene valor es obligatorio. `new Serie()` ni
+    siquiera se ejecuta: «No se puede instanciar Serie. Falta pasar valores a los siguientes
+    atributos: titulo, capitulos». Más en *Instanciación y colecciones con clases*.
+  - **Cada `new` crea un objeto distinto**, aunque tenga los mismos valores que otro.
+  - **`const dark` no congela a la serie.** La referencia `dark` no se puede reasignar, pero la
+    serie a la que apunta cambia su `vistos`. Lo que queda fijo son las referencias `const` de
+    adentro: `titulo` y `capitulos`.
+
+  ## Method lookup con clases
+
+  Cuando mandás `okupas.ver(11)`, el método no está escrito en `okupas`: está en su clase. El
+  **method lookup** busca `ver(cantidad)` en `Serie` y lo evalúa **con el estado del receptor**:
+  el `vistos` y los `capitulos` de `okupas`, no los de otra serie. Si adentro del método aparece
+  `self`, es `okupas`.
+
+  Dos consecuencias que conviene tener claras:
+
+  - El mensaje se le manda a un **objeto**, no a la clase. El nombre de la clase sirve para crear
+    instancias; `Serie.ver(3)` no le habla a ninguna serie y falla.
+  - Leyendo el método no se sabe con qué valores va a correr: depende de qué instancia reciba el
+    mensaje.
+
+  ## Clase y tipo
+
+  Un **tipo** es un conjunto de mensajes. La clase define uno (los mensajes de `Serie`:
+  `titulo()`, `capitulos()`, `vistos()`, `ver(cantidad)` y `terminada()`), pero un objeto tiene
+  tantos tipos como formas de usarlo. Para quien solo pregunta `terminada()`, una serie es «algo
+  que sabe si se terminó», igual que una película:
+
+  ```wollok
+  class Pelicula {
+    const property titulo
+    var vista = false
+
+    method ver() { vista = true }
+    method terminada() = vista
+  }
+
+  object pendientes {
+    const lista = []
+    method agregar(algo) { lista.add(algo) }
+    method sinTerminar() = lista.filter({ algo => !algo.terminada() })
+  }
+  ```
+
+  Para `pendientes`, las series y las películas son polimórficas con `terminada()` sin compartir
+  clase ni una superclase que las agrupe (todas las clases heredan de `Object`, pero `Object` no
+  entiende `terminada()`). Con `ver` no lo son: `ver()` y `ver(cantidad)` son mensajes
+  distintos. El polimorfismo vale en un contexto, y en ese contexto también entra un objeto bien
+  conocido o un anónimo que entienda `terminada()`.
+
+  ## ¿Objeto anónimo, objeto bien conocido o clase?
+
+  Con las clases tenés tres formas de crear objetos, y elegir bien es parte del diseño:
+
+  - **Objeto anónimo** (`object { ... }`): algo de alcance acotado que no necesita nombre, como un
+    objeto de prueba en un test o un bloque que le pasás a `filter`.
+  - **Objeto bien conocido** (`object nombre { ... }`): un concepto del dominio del que hay **uno
+    solo**, con un comportamiento propio que conviene modelar aparte.
+  - **Clase**: cuando hay, o puede haber, **muchos objetos con el mismo comportamiento** que solo
+    difieren en la información que guarda cada uno.
+
+  La pregunta que decide es **qué cambia de un objeto a otro**. Si cambia el código de sus
+  métodos (cómo hacen las cosas), son objetos distintos: cada uno será un objeto bien conocido o
+  tendrá su propia clase. Si cambian solo los valores, son instancias de una misma clase, con esos
+  valores como atributos. Copiar un objeto bien conocido para cambiarle un número o un string es la
+  señal de que faltaba una clase.
+
+  Las dos formas conviven: un objeto bien conocido y las instancias de una clase pueden ser
+  polimórficos para un tercero, sin herencia de por medio.
+
+  ## Errores comunes
+
+  - **`var property` en todo, «por las dudas».** Cada setter publicado es una forma más de cambiar
+    el objeto desde afuera. Si un dato cambia por algo del negocio, va con un método de negocio; si
+    no cambia, es `const`.
+  - **Esperar un setter de una `const property`.** Solo genera el getter.
+  - **Creer que un método con el nombre de la propiedad da error.** No da error: pisa al accessor
+    generado, y se usa el tuyo.
+  - **Pensar que las instancias comparten los valores.** La clase define qué referencias hay; los
+    valores son de cada instancia.
+  - **Decir que el método «está en el objeto».** Con clases, el lookup lo busca en la clase del
+    receptor y lo evalúa con el estado del receptor.
+  - **Mandarle el mensaje a la clase.** `Serie.ver(3)` no tiene receptor: hace falta una instancia.
+  - **Copiar objetos bien conocidos que solo difieren en valores**, o lo contrario: meter en una
+    sola clase objetos que se comportan distinto y decidir con un `if` según qué atributos tiene
+    cargados cada uno.
+  - **Confundir tipo con clase.** Un objeto tiene muchos tipos, y para ser polimórficos no hace
+    falta compartir clase.
+
+  ## Cómo lo pregunta el final
+
+  Casi nunca preguntan «¿qué es una clase?». Las clases y las propiedades aparecen adentro de los
+  ejercicios de modelado y de crítica:
+
+  1. **Modelar: ¿objeto bien conocido o clase?** *27/09/2023 C1a* pide «representar a los
+     críticos con sus preferencias»: Anacleto prefiere restaurantes con algo de comida de origen
+     chino, Eustaquia los que tienen más de 50 platos y Margarito los que solo tienen platos de
+     menos de 300 calorías. *06/12/2025, Objetos 3a*: los medicamentos de un criadero (una vacuna,
+     el antibiótico con su dosis, pastillas de colores). Antes de escribir `object` o `class`, mirá
+     qué cambia de un caso a otro: el comportamiento o solo los datos.
+  2. **Leer los accessors del código dado.** *27/09/2023*: «asumir que hay métodos de acceso para
+     todos los atributos». *07/12/2024*: la clase `Videojuego` «ya tiene definidos [...] todos los
+     accessors que hagan falta». En cambio, la `class Pollo` del *06/12/2025, Objetos 3*, que hay
+     que usar «tal como está definida», declara `var peso`, `var estaSano` y `var descripcion`
+     sin `property`: desde afuera solo se le puede pedir `sanar()`, `aumentarPeso(incremento)` y
+     `agregarDescripcion(agregado)`.
+  3. **Clases con `var property` en todo.** *27/07/2024* (la clase `Linea`) y *21/12/2024* (la
+     clase `Cuenta`) dan una clase donde todos los atributos son `var property`, incluso los que
+     usa un solo tipo (en `Linea`, el saldo y el precio por kb solo los usa el prepago, y el límite
+     de kb, solo el control). En la solución superadora, cada atributo va en el objeto que
+     corresponde y con los accessors que hacen falta, no con todos.
+  4. **«Tiene que poder cambiar en cualquier momento».** *27/07/2024*: «una línea debe poder
+     cambiar de plan en cualquier momento». *21/12/2024*: las cuentas deben poder «cambiar de tipo
+     en cualquier momento, conservando sus datos relevantes». Esa referencia es `var` y alguien
+     tiene que poder cambiarla: un `var plan` sin setter ni método que lo cambie no cumple el
+     requerimiento. Cómo representar el plan se ve en *Herencia vs. composición*.
+
+  Y la advertencia de siempre: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. «Usé una clase» no justifica nada; decí qué objetos comparten comportamiento y
+  qué valores los distinguen.
+exercises:
+  - name: "Farmacia: ¿la jubilación mínima es del cliente?"
+    level: facil
+    source: "Final 04/12/2018 · C1d"
+    description: |
+      *(Final 04/12/2018, C1d)*
+
+      Una farmacia hace descuentos según el cliente: a un jubilado, el 50 % si cobra la jubilación
+      mínima y el 40 % si no; un cliente discapacitado no paga nada. El final daba esta clase:
+
+      ```wollok
+      class Cliente {
+        var property esDiscapacitado = false
+        var property jubilacionQueCobra = 0
+        var property jubilacionMinima
+
+        method esJubilado() = jubilacionQueCobra > 0
+        method cobraJubilacionMinima() = jubilacionQueCobra == jubilacionMinima
+      }
+      ```
+
+      **V o F:** No es correcto que haya un atributo `jubilacionMinima` en el cliente.
+    choices:
+      - option: "Falso: los atributos se declaran una vez en la clase, así que todos los clientes comparten el mismo valor de jubilacionMinima."
+        why: |
+          Confunde la estructura con los valores. La clase dice que todo cliente **tiene** una
+          referencia `jubilacionMinima`; el valor lo guarda cada instancia, y por eso son
+          variables de instancia. Si se crean dos clientes con
+          `new Cliente(jubilacionQueCobra = 1000, jubilacionMinima = 1000)` y a uno se le cambia
+          la mínima, el otro sigue con la suya.
+      - option: "Falso: como es var property, cuando aumente la mínima alcanza con mandar el setter jubilacionMinima(nuevoMonto)."
+        why: |
+          El setter existe, pero es de cada instancia: `ana.jubilacionMinima(1200)` cambia la
+          mínima de Ana y la de nadie más. Habría que mandárselo a todos los clientes, y el que
+          quede con el valor viejo responde mal: si Ana y Beto cobran lo mismo, uno «cobra la
+          mínima» y el otro no. La propiedad ahorra escribir accessors; no arregla dónde está el
+          dato.
+      - "Verdadero: la jubilación mínima es una sola para todos, no un dato de cada cliente. Como variable de instancia, cada cliente guarda su propia copia: hay que pasársela a cada uno al crearlo y, cuando cambia, actualizarlos a todos."
+      - option: "Falso: el cliente necesita la jubilación mínima para responder cobraJubilacionMinima(), así que tiene que guardarla."
+        why: |
+          Que un objeto necesite un dato para responder no quiere decir que el dato sea suyo.
+          Se lo puede pedir a quien lo conoce, que lo guarda una sola vez para todos (por
+          ejemplo, un objeto bien conocido que represente a las jubilaciones). El cliente sigue
+          respondiendo `cobraJubilacionMinima()`, sin una copia propia.
+      - option: "Verdadero: como jubilacionMinima no tiene valor inicial, un cliente nuevo queda con la mínima en null."
+        why: |
+          El veredicto es correcto, pero la razón no. En el Wollok actual, un atributo sin valor
+          inicial no queda en `null`: hay que pasarlo al crear el objeto, y `new Cliente()` ni
+          siquiera se ejecuta («Falta pasar valores a los siguientes atributos:
+          jubilacionMinima»). Y aunque tuviera un valor inicial, el problema seguiría: cada
+          cliente tendría su propia copia de un dato que es uno solo.
+    answer: "Verdadero: la jubilación mínima es una sola para todos, no un dato de cada cliente. Como variable de instancia, cada cliente guarda su propia copia: hay que pasársela a cada uno al crearlo y, cuando cambia, actualizarlos a todos."
+    explanation: |
+      Una variable de instancia es de **esa** instancia: cada cliente creado con `new` guarda su
+      propio valor. Está bien para lo que distingue a un cliente de otro (cuánto cobra, si es
+      discapacitado), pero la jubilación mínima es la misma para todos. Como atributo, se repite
+      en cada cliente, hay que cargarla en cada `new` y nada impide que dos clientes tengan
+      mínimas distintas.
+
+      El dato puede vivir en un solo lugar, y el cliente se lo pide:
+
+      ```wollok
+      object jubilaciones {
+        var property minima = 100000
+      }
+
+      class Cliente {
+        var property esDiscapacitado = false
+        var property jubilacionQueCobra = 0
+
+        method esJubilado() = jubilacionQueCobra > 0
+        method cobraJubilacionMinima() = jubilacionQueCobra == jubilaciones.minima()
+      }
+      ```
+
+      Acá el setter de `minima` sí tiene sentido: la mínima cambia por una decisión externa, y
+      cambiarla una vez alcanza para todos los clientes. El punto 2 del mismo final pedía
+      rehacer el diseño completo; este es solo el dato mal ubicado.
+  - name: "Bodega: de objetos repetidos a una clase"
+    level: parcial
+    description: |
+      Una bodega vende vinos. Hoy cada vino está escrito como un objeto bien conocido (`malbec`,
+      `cabernet` y `torrontes`, en el editor), con el mismo código copiado tres veces. Van a
+      llegar muchos más, de esas cepas y de otras.
+
+      Reemplazá esos tres objetos por una clase `Vino`:
+
+      - **Cepa:** se informa al crearlo y nunca cambia. Se consulta con `cepa()`.
+      - **Años** de guarda: se informan al crearlo (si no se dice, 1). Se consultan con
+        `anios()`, pero nadie los asigna desde afuera: solo cambian cuando el vino se añeja.
+        `aniejar()` le suma un año.
+      - **Oferta:** al crearlo no está en oferta; la bodega lo pone y lo saca cuando quiere, con
+        `enOferta(true)` y `enOferta(false)`, y se consulta con `enOferta()`.
+      - **Precio**, `precio()`: $5000 por año de guarda, y la mitad si está en oferta.
+
+      Además, la bodega tiene un **vino de colección**, el objeto `vinoDeColeccion`: es único,
+      vale siempre $200000 y añejarlo no lo cambia. Y la **bodega**, el objeto `bodega`, conoce
+      sus vinos: `agregar(vino)`, `aniejarTodos()` y `valorDelStock()`, la suma de sus precios.
+
+      Las pruebas crean los vinos así:
+
+      ```wollok
+      new Vino(cepa = "malbec")
+      new Vino(cepa = "cabernet", anios = 4)
+      ```
+
+      Las pruebas también le mandan `cepa(otra)` y `anios(otra)` a un vino: esos dos envíos
+      tienen que fallar. Y suman a la bodega un vino que tu código no conoce (un objeto anónimo
+      definido en el test, que solo entiende `aniejar()` y `precio()`): tiene que andar sin tocar
+      tu solución.
+    hint: |
+      Mirá qué cambia entre `malbec`, `cabernet` y `torrontes`: el código no, solo los valores.
+      Después, para cada atributo, preguntate si cambia y quién lo cambia: eso decide entre
+      `const property`, `var property` o un getter escrito a mano con un método de negocio.
+    initial: |
+      object malbec {
+        const cepa = "malbec"
+        var anios = 2
+        var enOferta = false
+
+        method cepa() = cepa
+        method anios() = anios
+        method anios(nuevosAnios) { anios = nuevosAnios }
+        method enOferta() = enOferta
+        method enOferta(estaEnOferta) { enOferta = estaEnOferta }
+        method aniejar() { anios = anios + 1 }
+        method precio() = if (enOferta) anios * 5000 / 2 else anios * 5000
+      }
+
+      object cabernet {
+        const cepa = "cabernet"
+        var anios = 4
+        var enOferta = false
+
+        method cepa() = cepa
+        method anios() = anios
+        method anios(nuevosAnios) { anios = nuevosAnios }
+        method enOferta() = enOferta
+        method enOferta(estaEnOferta) { enOferta = estaEnOferta }
+        method aniejar() { anios = anios + 1 }
+        method precio() = if (enOferta) anios * 5000 / 2 else anios * 5000
+      }
+
+      object torrontes {
+        const cepa = "torrontés"
+        var anios = 1
+        var enOferta = false
+
+        method cepa() = cepa
+        method anios() = anios
+        method anios(nuevosAnios) { anios = nuevosAnios }
+        method enOferta() = enOferta
+        method enOferta(estaEnOferta) { enOferta = estaEnOferta }
+        method aniejar() { anios = anios + 1 }
+        method precio() = if (enOferta) anios * 5000 / 2 else anios * 5000
+      }
+
+      object vinoDeColeccion {
+      }
+
+      object bodega {
+        const vinos = []
+      }
+    test: |
+      describe "Bodega" {
+        // Al vino de colección y a la bodega se les habla a través de estas referencias: así,
+        // mientras no estén escritos, fallan solo sus pruebas y no todas.
+        const elDeColeccion = vinoDeColeccion
+        const laBodega = bodega
+
+        test "Un vino tiene 1 año si al crearlo no se dice otra cosa" {
+          assert.equals(1, new Vino(cepa = "malbec").anios())
+        }
+        test "La cepa y los años se informan al crearlo" {
+          const syrah = new Vino(cepa = "syrah", anios = 4)
+          assert.equals("syrah", syrah.cepa())
+          assert.equals(4, syrah.anios())
+        }
+        test "Añejar un vino le suma un año" {
+          const syrah = new Vino(cepa = "syrah", anios = 4)
+          syrah.aniejar()
+          syrah.aniejar()
+          assert.equals(6, syrah.anios())
+        }
+        test "Cada vino se añeja por su cuenta" {
+          const uno = new Vino(cepa = "bonarda")
+          const otro = new Vino(cepa = "bonarda")
+          uno.aniejar()
+          assert.equals(2, uno.anios())
+          assert.equals(1, otro.anios())
+        }
+        test "El precio es $5000 por año, y la mitad en oferta" {
+          const syrah = new Vino(cepa = "syrah", anios = 4)
+          assert.equals(20000, syrah.precio())
+          syrah.enOferta(true)
+          assert.equals(10000, syrah.precio())
+        }
+        test "Al crearlo no está en oferta, y la oferta se pone y se saca" {
+          const bonarda = new Vino(cepa = "bonarda")
+          assert.notThat(bonarda.enOferta())
+          bonarda.enOferta(true)
+          assert.that(bonarda.enOferta())
+          bonarda.enOferta(false)
+          assert.notThat(bonarda.enOferta())
+          assert.equals(5000, bonarda.precio())
+        }
+        test "La cepa no se puede cambiar" {
+          const bonarda = new Vino(cepa = "bonarda")
+          assert.throwsException({ bonarda.cepa("malbec") })
+          assert.equals("bonarda", bonarda.cepa())
+        }
+        test "Los años no se asignan desde afuera: solo cambian al añejarlo" {
+          const bonarda = new Vino(cepa = "bonarda")
+          assert.throwsException({ bonarda.anios(30) })
+          assert.equals(1, bonarda.anios())
+        }
+        test "El vino de colección vale siempre lo mismo, aunque lo añejen" {
+          elDeColeccion.aniejar()
+          assert.equals(200000, elDeColeccion.precio())
+        }
+        test "La bodega añeja todos sus vinos y suma el valor del stock" {
+          const syrah = new Vino(cepa = "syrah", anios = 4)
+          syrah.enOferta(true)
+          laBodega.agregar(new Vino(cepa = "malbec"))
+          laBodega.agregar(syrah)
+          laBodega.agregar(elDeColeccion)
+          laBodega.aniejarTodos()
+          // 2 * 5000 + 5 * 5000 / 2 + 200000
+          assert.equals(222500, laBodega.valorDelStock())
+        }
+        test "Sin vinos, el stock no vale nada" {
+          assert.equals(0, laBodega.valorDelStock())
+        }
+        test "Un vino que tu código no conoce entra a la bodega sin tocar nada" {
+          const espumante = object {
+            var aniejado = false
+            method aniejar() { aniejado = true }
+            method precio() = if (aniejado) 9000 else 7000
+          }
+          laBodega.agregar(espumante)
+          laBodega.agregar(new Vino(cepa = "malbec"))
+          laBodega.aniejarTodos()
+          assert.equals(19000, laBodega.valorDelStock())
+        }
+      }
+    solution: |
+      class Vino {
+        const property cepa
+        var anios = 1
+        var property enOferta = false
+
+        method anios() = anios
+        method aniejar() { anios = anios + 1 }
+        method precio() = if (enOferta) anios * 2500 else anios * 5000
+      }
+
+      object vinoDeColeccion {
+        method aniejar() { }
+        method precio() = 200000
+      }
+
+      object bodega {
+        const vinos = []
+
+        method agregar(vino) { vinos.add(vino) }
+        method aniejarTodos() { vinos.forEach({ vino => vino.aniejar() }) }
+        method valorDelStock() = vinos.sum({ vino => vino.precio() })
+      }
+    explanation: |
+      - **La clase sale de mirar qué cambia.** `malbec`, `cabernet` y `torrontes` tenían el mismo
+        código; solo cambiaban la cepa y los años iniciales. Esos valores pasan a ser atributos
+        que se dan en el `new`, y el comportamiento queda escrito una sola vez. Un vino nuevo es
+        un `new` más, no otro objeto copiado.
+      - **Cada atributo, su contrato.** La cepa no cambia: `const property` (solo getter). La
+        oferta la cambia la bodega sin ninguna regla: `var property`. Los años cambian, pero por
+        algo que pasa (añejarlo): getter escrito a mano y el método de negocio `aniejar()`. El
+        setter `anios(nuevosAnios)` del código original dejaba que cualquiera le pusiera cualquier
+        edad a un vino; por eso las pruebas piden que ese envío falle.
+      - **Valores por defecto.** `anios = 1` y `enOferta = false` tienen valor en la clase, así que
+        el `new` puede omitirlos. `cepa` no tiene: hay que pasarla siempre. Y `anios` se puede
+        pasar en el `new` aunque no sea `property`.
+      - **Cada instancia, sus valores.** Añejar una bonarda no añeja a la otra: `anios` es una
+        variable de instancia, y el method lookup evalúa `aniejar()` con los años del receptor.
+      - **Objetos bien conocidos para lo único.** El vino de colección tiene su propio
+        comportamiento (precio fijo, no cambia al añejarlo) y hay uno solo; la bodega también es
+        una sola. Ninguno necesita clase.
+      - **Polimorfismo sin herencia.** Para la bodega, las instancias de `Vino`, el
+        `vinoDeColeccion` y el espumante del test son polimórficos con `aniejar()` y `precio()`.
+        No comparten clase, y la bodega no pregunta qué es cada uno.
+  - name: "Comité de videojuegos: ¿cómo representar a los jugadores?"
+    level: final
+    source: "Final 07/12/2024 · Objetos 1a"
+    description: |
+      *(Final 07/12/2024, Objetos 1a)*
+
+      Se cuenta con información de videojuegos: título, desarrolladora, un conjunto de géneros y
+      el año de lanzamiento. También hay jugadores que conforman un comité de evaluación. Cada
+      jugador evalúa videojuegos según su preferencia. Algunos de los jugadores son los
+      siguientes:
+
+      - **Juan.** Prefiere los videojuegos desarrollados por Nintendo o que pertenezcan al género
+        de plataformas.
+      - **María.** Prefiere cualquier videojuego lanzado después del año 2015.
+      - **Pedro.** Prefiere los videojuegos desarrollados por Rockstar Games o que pertenezcan al
+        género de mundo abierto.
+
+      Podría haber más jugadores similares a Juan y Pedro, pero fanáticos de otras
+      desarrolladoras o géneros.
+
+      En Objetos, la clase `Videojuego` ya tiene los atributos necesarios y todos los accessors
+      (`desarrolladora()`, `generos()`, `lanzamiento()`). El punto 1a pedía «representar a los
+      jugadores y sus formas de evaluar», y el comité le manda `prefiere(videojuego)` a cada
+      jugador. Una resolución (adaptada a los nombres que usa el comité) representó a los
+      jugadores así:
+
+      ```wollok
+      object juan {
+        method prefiere(videojuego) =
+          videojuego.desarrolladora() == "Nintendo" ||
+            videojuego.generos().contains("plataformas")
+      }
+
+      object maria {
+        method prefiere(videojuego) = videojuego.lanzamiento() > 2015
+      }
+
+      object pedro {
+        method prefiere(videojuego) =
+          videojuego.desarrolladora() == "Rockstar Games" ||
+            videojuego.generos().contains("mundo abierto")
+      }
+      ```
+
+      **Marcá todas las afirmaciones correctas** sobre esta resolución y sobre cómo mejorarla.
+    choices:
+      - option: "Anda con los tres jugadores del ejemplo, pero no atiende la aclaración «Podría haber más jugadores similares a Juan y Pedro»: cada fanático nuevo obliga a copiar el objeto de Juan o el de Pedro y cambiarle dos strings."
+        why: |
+          Hay que marcarla. `juan` y `pedro` ya son el mismo código con otros strings, y el
+          enunciado avisa que van a aparecer más jugadores como ellos. Con esta resolución, una
+          fanática de Sega y de los juegos de carreras es un tercer objeto copiado: la repetición
+          crece con cada jugador nuevo.
+      - option: "Para que el comité pueda tratarlos a todos por igual, María también tiene que ser una instancia de la misma clase que Juan y Pedro, o los tres tienen que heredar de una superclase Jugador."
+        why: |
+          El comité solo les manda `prefiere(videojuego)`. Un objeto bien conocido y las
+          instancias de una clase son polimórficos para él si entienden ese mensaje: en Wollok el
+          polimorfismo no depende de la clase ni de la herencia. Meter a María en la clase de los
+          fanáticos obligaría a darle una desarrolladora y un género que no usa.
+      - option: 'Juan y Pedro evalúan igual y solo difieren en dos valores: corresponde una clase con la desarrolladora y el género como atributos, y juan y pedro pasan a ser instancias, por ejemplo new Fanatico(desarrolladora = "Nintendo", genero = "plataformas").'
+        why: |
+          Hay que marcarla. Es el criterio para elegir una clase: muchos objetos (los que hay y
+          los que «podría haber») con el mismo comportamiento, que se distinguen por la
+          información que guarda cada uno. Un fanático nuevo es un `new` más, sin escribir código.
+      - option: "Conviene una sola clase Jugador para los tres, con desarrolladora, género y año mínimo como atributos, y que prefiere(videojuego) mire el año cuando la desarrolladora está en null."
+        why: |
+          Junta en una clase dos comportamientos distintos. Las instancias como María tendrían
+          una desarrolladora y un género en `null` que no usan, las como Juan, un año que no
+          usan, y `prefiere` decidiría con un `if` qué clase de jugador es: es preguntar el tipo
+          con otro nombre, y cada forma nueva de evaluar sería otra rama. Una clase agrupa
+          objetos que se comportan igual; si cambia el comportamiento, son objetos distintos.
+      - option: "María puede seguir siendo un objeto bien conocido: evalúa con un criterio que no comparte con nadie, y el enunciado no anticipa otros jugadores como ella."
+        why: |
+          Hay que marcarla. Un objeto bien conocido representa un concepto del que hay uno solo,
+          con comportamiento propio, y María es eso. Forma parte del mismo comité que las
+          instancias de la clase de los fanáticos, porque también entiende
+          `prefiere(videojuego)`. Si el enunciado anticipara más jugadoras como ella, con otros
+          años, el razonamiento sería el mismo que con Juan y Pedro.
+      - option: "Hay que hacer una clase por jugador, Juan, Maria y Pedro, y crear a cada uno con new Juan(), new Maria() y new Pedro()."
+        why: |
+          Cambia `object` por `class` sin cambiar el diseño. Las clases `Juan` y `Pedro`
+          repetirían el mismo método con otros strings, cada fanático nuevo seguiría siendo una
+          clase nueva, y las instancias de `Juan` no tendrían nada que las distinga entre sí. Una
+          clase tiene sentido cuando sus instancias comparten el comportamiento y difieren en sus
+          valores.
+      - option: "En la clase de los fanáticos, la desarrolladora y el género tienen que ser var property, para poder configurar a cada fanático con los setters después de crearlo."
+        why: |
+          Los gustos de un fanático se conocen al crearlo, y el enunciado no dice que cambien: se
+          pasan en el `new` (`new Fanatico(desarrolladora = "Sega", genero = "carreras")`) y pueden
+          ser `const`. Publicar setters que el negocio no pide deja que cualquiera le cambie los
+          gustos a `juan` desde afuera. Y con `var property desarrolladora` sin valor inicial,
+          `new Fanatico()` sin parámetros ni siquiera se ejecuta: Wollok pide los valores al
+          instanciar.
+    answers:
+      - "Anda con los tres jugadores del ejemplo, pero no atiende la aclaración «Podría haber más jugadores similares a Juan y Pedro»: cada fanático nuevo obliga a copiar el objeto de Juan o el de Pedro y cambiarle dos strings."
+      - 'Juan y Pedro evalúan igual y solo difieren en dos valores: corresponde una clase con la desarrolladora y el género como atributos, y juan y pedro pasan a ser instancias, por ejemplo new Fanatico(desarrolladora = "Nintendo", genero = "plataformas").'
+      - "María puede seguir siendo un objeto bien conocido: evalúa con un criterio que no comparte con nadie, y el enunciado no anticipa otros jugadores como ella."
+    hint: "Compará a los jugadores de a dos y preguntate qué cambia de uno a otro: el código de prefiere(videojuego) o solo los valores que usa."
+    explanation: |
+      Una representación que atiende la aclaración «Podría haber más jugadores similares a Juan y
+      Pedro»:
+
+      ```wollok
+      class Fanatico {
+        const desarrolladora
+        const genero
+
+        method prefiere(videojuego) =
+          videojuego.desarrolladora() == desarrolladora ||
+            videojuego.generos().contains(genero)
+      }
+
+      object maria {
+        method prefiere(videojuego) = videojuego.lanzamiento() > 2015
+      }
+
+      const juan = new Fanatico(desarrolladora = "Nintendo", genero = "plataformas")
+      const pedro = new Fanatico(desarrolladora = "Rockstar Games", genero = "mundo abierto")
+      ```
+
+      - **Una clase para lo que se repite con otros valores.** Juan y Pedro tienen el mismo
+        comportamiento; lo que los distingue son dos datos, que pasan a ser atributos. Un fanático
+        nuevo es `new Fanatico(desarrolladora = "Sega", genero = "carreras")`, sin escribir código.
+      - **Un objeto bien conocido para lo único.** María evalúa con su propio criterio y es la
+        única así.
+      - **Polimorfismo sin herencia.** El comité hace
+        `jugadores.all({ jugador => jugador.prefiere(videojuego) })` y no distingue a `maria` de
+        una instancia de `Fanatico`.
+      - **Atributos `const`, sin setters.** Los gustos se fijan al crear al jugador; nadie los
+        cambia después.
+      - Las dos `const` de afuera de la clase solo le ponen nombre a dos instancias, para seguir
+        llamándolas `juan` y `pedro`. También se pueden crear directamente al armar el comité:
+        `new Comite(jugadores = [new Fanatico(...), maria, ...])`.
