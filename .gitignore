@@ -38,3 +38,6 @@
 
 nuntius.log
 
+
+# macOS Finder metadata
+.DS_Store
