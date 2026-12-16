@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
 
+use crate::content::{self, Level, Paradigm};
 use crate::{error, Result};
 
 pub fn open(path: Option<&Path>) -> Result<Connection> {
@@ -32,8 +33,13 @@ pub fn markdown(text: &str) -> String {
         Parser::new_ext(text, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH),
     );
     // Content comes from an external catalog. Keep formatting without interactive web content.
+    // Code blocks keep their language so the UI can highlight them.
     Builder::default()
         .url_schemes(["http", "https"].into_iter().collect())
+        .add_allowed_classes(
+            "code",
+            &["language-haskell", "language-prolog", "language-wollok"],
+        )
         .clean(&output)
         .to_string()
 }
@@ -44,6 +50,11 @@ pub struct Entry {
     pub guide: i64,
     pub name: String,
     pub language: String,
+    /// Problem, Reading, Playground…
+    pub kind: String,
+    /// Built-in books only: Fácil, Parcial or Final, and the final it comes from.
+    pub level: Option<Level>,
+    pub source: &'static str,
 }
 #[derive(Serialize)]
 pub struct Guide {
@@ -54,6 +65,10 @@ pub struct Guide {
     pub chapter: String,
     pub description: String,
     pub appendix: String,
+    pub paradigm: Option<Paradigm>,
+    pub modules: &'static str,
+    pub frequency: &'static str,
+    pub frequency_note: &'static str,
 }
 #[derive(Serialize)]
 pub struct Chapter {
@@ -61,6 +76,7 @@ pub struct Chapter {
     pub number: i64,
     pub name: String,
     pub description: String,
+    pub paradigm: Option<Paradigm>,
 }
 #[derive(Serialize)]
 pub struct Book {
@@ -72,7 +88,11 @@ pub struct Book {
     pub exercises: Vec<Entry>,
 }
 
-pub fn book(db: &Connection, org: i64) -> Result<Book> {
+/// `builtin` attaches what the YAML books know and the Mumuki schema has no column for. It is
+/// false for external catalogs, whose ids can collide with the built-in ones.
+pub fn book(db: &Connection, org: i64, builtin: bool) -> Result<Book> {
+    let empty = content::Meta::default();
+    let meta = if builtin { content::meta() } else { &empty };
     let (book, name,description) = db
         .query_row(
             "SELECT b.id,b.name,coalesce(b.description,'') FROM organizations o JOIN books b ON b.id=o.book_id WHERE o.id=?1",
@@ -93,11 +113,16 @@ pub fn book(db: &Connection, org: i64) -> Result<Book> {
                 number: r.get(1)?,
                 name: r.get(2)?,
                 description: markdown(&r.get::<_, String>(3)?),
+                paradigm: None,
             })
         })
         .map_err(error)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(error)?;
+    let mut chapters = chapters;
+    for c in &mut chapters {
+        c.paradigm = meta.chapters.get(&c.id).copied();
+    }
     let mut stmt = db
         .prepare(
             "SELECT id,name,chapter,description,appendix,chapter_id,lesson_order FROM (
@@ -122,23 +147,36 @@ pub fn book(db: &Connection, org: i64) -> Result<Book> {
                 chapter_id: r.get(5)?,
                 number: r.get(6)?,
                 appendix: r.get::<_, Option<String>>(4)?.unwrap_or_default(),
+                paradigm: None,
+                modules: "",
+                frequency: "",
+                frequency_note: "",
             })
         })
         .map_err(error)?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(error)?;
-    let mut stmt=db.prepare("SELECT e.id,e.name,l.name FROM exercises e JOIN languages l ON l.id=e.language_id WHERE e.guide_id=? ORDER BY e.number,e.id").map_err(error)?;
+    let mut stmt=db.prepare("SELECT e.id,e.name,l.name,e.type FROM exercises e JOIN languages l ON l.id=e.language_id WHERE e.guide_id=? ORDER BY e.number,e.id").map_err(error)?;
     let mut exercises = vec![];
     for g in &mut guides {
         g.description = markdown(&g.description);
         g.appendix = markdown(&g.appendix);
+        if let Some(m) = meta.guides.get(&g.id) {
+            (g.paradigm, g.modules, g.frequency, g.frequency_note) =
+                (m.paradigm, m.modules, m.frequency, m.frequency_note);
+        }
         let rows = stmt
             .query_map([g.id], |r| {
+                let id = r.get(0)?;
+                let m = meta.exercises.get(&id);
                 Ok(Entry {
-                    id: r.get(0)?,
+                    id,
                     name: r.get(1)?,
                     guide: g.id,
                     language: r.get(2)?,
+                    kind: r.get(3)?,
+                    level: m.and_then(|m| m.level),
+                    source: m.map_or("", |m| m.source),
                 })
             })
             .map_err(error)?;
@@ -198,9 +236,13 @@ pub struct Exercise {
     pub request: Value,
     #[serde(skip)]
     pub manual: bool,
+    /// Comes from a built-in book: only its declared expectations count, not the evaluator's
+    /// automatic smells.
+    #[serde(skip)]
+    pub builtin: bool,
 }
 pub fn exercise(db: &Connection, id: i64) -> Result<Exercise> {
-    let mut stmt=db.prepare("SELECT e.*,l.name language,l.extension,l.comment_type,l.queriable,g.extra guide_extra,g.settings guide_settings,g.expectations guide_expectations,g.custom_expectations guide_custom FROM exercises e JOIN guides g ON g.id=e.guide_id JOIN languages l ON l.id=e.language_id WHERE e.id=?").map_err(error)?;
+    let mut stmt=db.prepare("SELECT e.*,l.name language,l.extension,l.comment_type,l.queriable,g.extra guide_extra,g.settings guide_settings,g.expectations guide_expectations,g.custom_expectations guide_custom,g.slug guide_slug FROM exercises e JOIN guides g ON g.id=e.guide_id JOIN languages l ON l.id=e.language_id WHERE e.id=?").map_err(error)?;
     let mut rows = stmt.query([id]).map_err(error)?;
     let r = rows.next().map_err(error)?.ok_or("Ejercicio inexistente")?;
     let s = |c| string(r, c).map_err(error);
@@ -219,7 +261,10 @@ pub fn exercise(db: &Connection, id: i64) -> Result<Exercise> {
         .flatten()
         .filter_map(|c| {
             let value = c["value"].as_str()?;
-            Some((value.to_string(), c["why"].as_str().unwrap_or("").to_string()))
+            Some((
+                value.to_string(),
+                c["why"].as_str().unwrap_or("").to_string(),
+            ))
         })
         .unzip();
     let extra = format!("{}\n{}", s("guide_extra")?, s("extra")?);
@@ -245,6 +290,7 @@ pub fn exercise(db: &Connection, id: i64) -> Result<Exercise> {
         evaluator: true,
         why,
         manual: r.get("manual_evaluation").map_err(error)?,
+        builtin: s("guide_slug")?.starts_with(content::SLUG_PREFIX),
         request: json!({"test":s("test")?,"extra":format!("{}\n",extra.trim()),"locale":s("locale")?,"settings":config,"expectations":expectations,"custom_expectations":format!("{}\n{}",s("custom_expectations")?,s("guide_custom")?),"goal":settings(s("goal")?,Value::Null)?}),
     };
     exercise.evaluator = !exercise.manual

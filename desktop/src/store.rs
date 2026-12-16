@@ -1,11 +1,33 @@
 use crate::{catalog, content, error, Result};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const ORG_EXTERNAL: &str = "organization";
 const ORG_STARTER: &str = "starter-organization";
+/// Path of the last external catalog. It stays after opening a built-in book, so the library
+/// keeps offering it.
+const CATALOG: &str = "catalog";
+/// What opens at launch: `starter:{org}` or `external`.
+const OPEN: &str = "open";
+const EXTERNAL: &str = "external";
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+fn first_org(db: &Connection) -> Result<i64> {
+    db.query_row(
+        "SELECT id FROM organizations WHERE book_id IS NOT NULL ORDER BY (name='base') DESC,id LIMIT 1",
+        [],
+        |r| r.get(0),
+    )
+    .map_err(error)
+}
 
 pub struct Lab {
     pub user: Connection,
@@ -30,9 +52,15 @@ impl Lab {
             1 => (),
             _ => return Err(format!("Versión de progreso incompatible: {version}")),
         }
-        let org = content::ORG_ID;
+        // Additive tables: an older version of the app opens the same file and ignores them.
+        user.execute_batch(
+            "CREATE TABLE IF NOT EXISTS migrated(scope TEXT NOT NULL,legacy INTEGER NOT NULL,
+                target INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(scope,legacy));",
+        )
+        .map_err(error)?;
+        let org = content::default_org()?;
         let catalog = catalog::open(None)?;
-        let book = catalog::book(&catalog, org)?;
+        let book = catalog::book(&catalog, org, true)?;
         let mut lab = Self {
             catalog,
             book,
@@ -42,25 +70,55 @@ impl Lab {
             path: None,
             busy: false,
         };
-        let saved =
-            |key| -> Result<Option<i64>> { Ok(lab.pref(key)?.and_then(|s| s.parse().ok())) };
-        match lab.pref("catalog")? {
-            // Keep the desktop usable if an external volume was disconnected.
-            Some(path) => {
-                let org = saved(ORG_EXTERNAL)?;
-                let path = PathBuf::from(path);
-                if path.is_file() {
-                    let _ = lab.select(Some(path), org);
+        let open = lab.pref(OPEN)?;
+        match open.as_deref() {
+            Some(EXTERNAL) if lab.pref(CATALOG)?.is_some() => lab.reopen_external()?,
+            // An older copy of the app went back to a built-in book and forgot the catalog: its
+            // choice is the latest one.
+            Some(EXTERNAL) => {
+                if let Some(org) = lab.saved(ORG_STARTER)? {
+                    let _ = lab.select(None, Some(org));
                 }
             }
+            Some(shelf) => {
+                if let Some(org) = shelf.strip_prefix("starter:").and_then(|o| o.parse().ok()) {
+                    let _ = lab.select(None, Some(org));
+                }
+            }
+            // Before `open` existed, a remembered catalog meant it was the last one opened.
+            None if lab.pref(CATALOG)?.is_some() => lab.reopen_external()?,
             None => {
                 // Older versions stored the built-in organization under the external key.
-                if let Some(org) = saved(ORG_STARTER)? {
+                if let Some(org) = lab.saved(ORG_STARTER)? {
                     let _ = lab.select(None, Some(org));
                 }
             }
         }
         Ok(lab)
+    }
+    /// Keeps the desktop usable if an external volume was disconnected: the default book stays
+    /// open and `missing` tells the UI.
+    fn reopen_external(&mut self) -> Result<()> {
+        let Some(path) = self.pref(CATALOG)?.map(PathBuf::from) else {
+            return Ok(());
+        };
+        if path.is_file() {
+            let org = self.saved(ORG_EXTERNAL)?;
+            let _ = self.select(Some(path), org);
+        }
+        Ok(())
+    }
+    /// The last book opened was the external catalog and its file is gone.
+    fn missing(&self) -> Result<bool> {
+        let external = match self.pref(OPEN)? {
+            Some(open) => open == EXTERNAL,
+            None => true,
+        };
+        Ok(self.path.is_none()
+            && external
+            && self
+                .pref(CATALOG)?
+                .is_some_and(|p| !Path::new(&p).is_file()))
     }
     pub fn pref(&self, key: &str) -> Result<Option<String>> {
         self.user
@@ -70,37 +128,38 @@ impl Lab {
             .optional()
             .map_err(error)
     }
+    fn saved(&self, key: &str) -> Result<Option<i64>> {
+        Ok(self.pref(key)?.and_then(|s| s.parse().ok()))
+    }
     pub fn select(&mut self, path: Option<PathBuf>, org: Option<i64>) -> Result<()> {
         if self.busy {
             return Err("Esperá a que termine la evaluación.".into());
         }
         let db = catalog::open(path.as_deref())?;
-        let org=match org {Some(id)=>id,None if path.is_none()=>content::ORG_ID,None=>db.query_row("SELECT id FROM organizations WHERE book_id IS NOT NULL ORDER BY (name='base') DESC,id LIMIT 1",[],|r|r.get(0)).map_err(error)?};
-        let book = catalog::book(&db, org)?;
+        let org = match org {
+            Some(id) => id,
+            None if path.is_none() => content::default_org()?,
+            None => first_org(&db)?,
+        };
+        let book = catalog::book(&db, org, path.is_none())?;
         let path_string = path.as_deref().map(|p| p.to_string_lossy().into_owned());
         let tx = self.user.transaction().map_err(error)?;
-        if let Some(s) = &path_string {
+        let set = |key: &str, value: &str| {
             tx.execute(
-                "INSERT OR REPLACE INTO preferences VALUES ('catalog',?)",
-                [s],
+                "INSERT OR REPLACE INTO preferences VALUES (?,?)",
+                params![key, value],
             )
-            .map_err(error)?;
+            .map(|_| ())
+            .map_err(error)
+        };
+        if let Some(s) = &path_string {
+            set(CATALOG, s)?;
+            set(OPEN, EXTERNAL)?;
+            set(ORG_EXTERNAL, &org.to_string())?;
         } else {
-            tx.execute("DELETE FROM preferences WHERE key='catalog'", [])
-                .map_err(error)?;
+            set(OPEN, &format!("starter:{org}"))?;
+            set(ORG_STARTER, &org.to_string())?;
         }
-        tx.execute(
-            "INSERT OR REPLACE INTO preferences VALUES (?,?)",
-            params![
-                if path.is_some() {
-                    ORG_EXTERNAL
-                } else {
-                    ORG_STARTER
-                },
-                org.to_string()
-            ],
-        )
-        .map_err(error)?;
         tx.commit().map_err(error)?;
         self.scope = format!("{}:{org}", path_string.as_deref().unwrap_or("starter"));
         self.org = org;
@@ -109,11 +168,42 @@ impl Lab {
         self.path = path;
         Ok(())
     }
+    /// Opens a shelf of the library: `starter:{org}` for a built-in book, `external` for the
+    /// remembered catalog.
+    pub fn open_book(&mut self, shelf: &str) -> Result<()> {
+        if shelf == EXTERNAL {
+            let path = self
+                .pref(CATALOG)?
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+                .ok_or(
+                    "El catálogo no está disponible. Reconectá el volumen o buscá otra copia.",
+                )?;
+            let org = self.saved(ORG_EXTERNAL)?;
+            return self.select(Some(path), org);
+        }
+        let org = shelf
+            .strip_prefix("starter:")
+            .and_then(|o| o.parse::<i64>().ok())
+            .filter(|org| content::books().is_ok_and(|b| b.iter().any(|b| b.book.id == *org)))
+            .ok_or("Ese libro no existe.")?;
+        self.select(None, Some(org))
+    }
     pub fn check(&self, scope: &str, id: i64) -> Result<()> {
         if self.scope != scope || !self.book.exercises.iter().any(|e| e.id == id) {
             return Err("El ejercicio ya no pertenece al catálogo abierto.".into());
         }
         Ok(())
+    }
+    /// Remembers when a book was last practiced, to put it first in the library.
+    pub fn touch(&self, scope: &str) -> Result<()> {
+        self.user
+            .execute(
+                "INSERT OR REPLACE INTO preferences VALUES(?,?)",
+                params![format!("activity:{scope}"), now().to_string()],
+            )
+            .map(|_| ())
+            .map_err(error)
     }
     pub fn overview(&self) -> Result<Value> {
         let mut stmt = self
@@ -144,6 +234,8 @@ impl Lab {
             .catalog
             .prepare("SELECT id,name FROM organizations WHERE book_id IS NOT NULL ORDER BY id")
             .map_err(error)?;
+        // The old catalog menu still lists every organization, the starter guide included (the
+        // native UI test uses it); the library offers only the built-in books.
         let orgs = stmt
             .query_map([], |r| {
                 Ok(json!({"id":r.get::<_,i64>(0)?,"name":r.get::<_,String>(1)?}))
@@ -151,9 +243,199 @@ impl Lab {
             .map_err(error)?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(error)?;
+        // Retired exercise → its new place, for drafts the UI still keeps under the old id. Only
+        // once the old bank is gone, like the migration.
+        let moved: Map<String, Value> = if self.path.is_none() && !content::retired_bank_loaded() {
+            content::meta()
+                .moves
+                .get(&self.org)
+                .into_iter()
+                .flatten()
+                .map(|(old, new)| (old.to_string(), json!(new)))
+                .collect()
+        } else {
+            Map::new()
+        };
         Ok(
-            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"failed":failed,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.path.is_none()&&self.pref("catalog")?.is_some()}),
+            json!({"scope":self.scope,"external":self.path.is_some(),"organizations":orgs,"book":self.book,"progress":progress,"failed":failed,"last":self.pref(&format!("last:{}",self.scope))?,"missing":self.missing()?,"moved":moved}),
         )
+    }
+    /// Every book the student can open: the built-in ones and the last external catalog. The
+    /// first one is where to continue: the most recently practiced book that is started and
+    /// incomplete or, if there is none, the first incomplete one. The rest keep their order.
+    pub fn library(&self) -> Result<Value> {
+        let builtin = catalog::open(None)?;
+        let mut shelves = vec![];
+        for loaded in content::books()? {
+            let org = loaded.book.id;
+            let book = catalog::book(&builtin, org, true)?;
+            let shelf = format!("starter:{org}");
+            shelves.push(self.shelf(&book, &shelf, json!({"shelf":shelf,"kind":"builtin"}))?);
+        }
+        if let Some(path) = self.pref(CATALOG)? {
+            let file = Path::new(&path)
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.clone());
+            let base = json!({"shelf":EXTERNAL,"kind":"external","path":path,"file":file});
+            let external = || -> Result<Value> {
+                let at = PathBuf::from(&path);
+                if !at.is_file() {
+                    return Err("missing".into());
+                }
+                let db = catalog::open(Some(&at))?;
+                let org = match self.saved(ORG_EXTERNAL)? {
+                    Some(org) => org,
+                    None => first_org(&db)?,
+                };
+                let book = catalog::book(&db, org, false)?;
+                self.shelf(&book, &format!("{path}:{org}"), base.clone())
+            };
+            shelves.push(external().unwrap_or_else(|_| {
+                let mut missing = base.clone();
+                missing["available"] = json!(false);
+                missing
+            }));
+        }
+        let open = |s: &Value| s["available"] == true && s["complete"] == false;
+        let first = shelves
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| open(s) && s["started"] == true)
+            .max_by_key(|&(i, s)| (s["activity"].as_i64().unwrap_or(0), std::cmp::Reverse(i)))
+            .map(|(i, _)| i)
+            .or_else(|| shelves.iter().position(open));
+        if let Some(i) = first {
+            let mut shelf = shelves.remove(i);
+            shelf["continue"] = json!(true);
+            shelves.insert(0, shelf);
+        }
+        let current = if self.path.is_some() {
+            EXTERNAL.to_string()
+        } else {
+            format!("starter:{}", self.org)
+        };
+        Ok(json!({"shelves":shelves,"current":current}))
+    }
+    fn shelf(&self, book: &catalog::Book, scope: &str, mut shelf: Value) -> Result<Value> {
+        let ids: HashSet<i64> = book.exercises.iter().map(|e| e.id).collect();
+        let mut stmt = self
+            .user
+            .prepare("SELECT id,passed FROM progress WHERE scope=?")
+            .map_err(error)?;
+        let rows = stmt
+            .query_map([scope], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)))
+            .map_err(error)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(error)?;
+        // Rows of exercises that are no longer in the book do not count.
+        let rows: Vec<_> = rows
+            .into_iter()
+            .filter(|(id, _)| ids.contains(id))
+            .collect();
+        let passed: HashSet<i64> = rows.iter().filter(|r| r.1).map(|r| r.0).collect();
+        let last = self
+            .saved(&format!("last:{scope}"))?
+            .filter(|id| ids.contains(id));
+        let total = book.exercises.len();
+        // Like the practice screen: the first exercise still to solve, from the last one opened.
+        let start = last
+            .and_then(|l| book.exercises.iter().position(|e| e.id == l))
+            .unwrap_or(0);
+        let (before, after) = book.exercises.split_at(start);
+        let next = after
+            .iter()
+            .chain(before)
+            .find(|e| !passed.contains(&e.id))
+            .map(|e| {
+                let guide = book.guides.iter().find(|g| g.id == e.guide);
+                json!({"id":e.id,"name":e.name,"guide":e.guide,"guide_name":guide.map(|g| g.name.as_str()),
+                    "kind":e.kind,"level":e.level})
+            });
+        let values = json!({"org":book.org_id,"name":book.name,"description":book.description,
+            "scope":scope,"total":total,"solved":passed.len(),"started":!rows.is_empty() || last.is_some(),
+            "complete":total > 0 && passed.len() == total,"activity":self.saved(&format!("activity:{scope}"))?.unwrap_or(0),
+            "available":true,"next":next});
+        for (k, v) in values.as_object().into_iter().flatten() {
+            shelf[k] = v.clone();
+        }
+        Ok(shelf)
+    }
+    /// Copies the progress of each retired exercise to its new place, once: a destination that
+    /// already has progress keeps it, and a guide reset later is not undone. The old rows stay, so
+    /// an older version of the app still sees them. Backs up the database before the first write.
+    pub fn migrate(&self, backup_dir: &Path) -> Result<usize> {
+        self.migrate_moves(&content::meta().moves, backup_dir)
+    }
+    /// `moves`: by built-in book, each retired exercise and its destination.
+    pub fn migrate_moves(
+        &self,
+        moves: &HashMap<i64, Vec<(i64, i64)>>,
+        backup_dir: &Path,
+    ) -> Result<usize> {
+        let mut pending = vec![];
+        for (book, moves) in moves {
+            let scope = format!("starter:{book}");
+            let last = self.saved(&format!("last:{scope}"))?;
+            for &(old, target) in moves {
+                let (done, saved): (bool, bool) = self
+                    .user
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM migrated WHERE scope=?1 AND legacy=?2),
+                                EXISTS(SELECT 1 FROM progress WHERE scope=?1 AND id=?2)",
+                        params![scope, old],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .map_err(error)?;
+                if !done && (saved || last == Some(old)) {
+                    pending.push((scope.clone(), old, target, saved, last == Some(old)));
+                }
+            }
+        }
+        if pending.is_empty() {
+            return Ok(0);
+        }
+        std::fs::create_dir_all(backup_dir).map_err(error)?;
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(error)?
+            .as_nanos();
+        self.user
+            .backup(
+                "main",
+                backup_dir.join(format!("antes-de-migrar-{stamp}.sqlite3")),
+                None,
+            )
+            .map_err(error)?;
+        let tx = self.user.unchecked_transaction().map_err(error)?;
+        let mut copied = 0;
+        for (scope, old, target, saved, last) in pending {
+            // Only an exercise with progress counts as migrated: one that was only opened gets
+            // its «Continuar» moved, and is copied if progress appears later.
+            if saved {
+                copied += tx
+                    .execute(
+                        "INSERT OR IGNORE INTO progress(scope,id,draft,submitted,result,passed)
+                         SELECT scope,?3,draft,submitted,result,passed FROM progress WHERE scope=?1 AND id=?2",
+                        params![scope, old, target],
+                    )
+                    .map_err(error)?;
+                tx.execute(
+                    "INSERT INTO migrated(scope,legacy,target,at) VALUES(?,?,?,?)",
+                    params![scope, old, target, now()],
+                )
+                .map_err(error)?;
+            }
+            if last {
+                tx.execute(
+                    "INSERT OR REPLACE INTO preferences VALUES(?,?)",
+                    params![format!("last:{scope}"), target.to_string()],
+                )
+                .map_err(error)?;
+            }
+        }
+        tx.commit().map_err(error)?;
+        Ok(copied)
     }
     pub fn draft(&self, id: i64) -> Result<Option<String>> {
         self.user

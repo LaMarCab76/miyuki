@@ -1,21 +1,35 @@
+id: 3
+organization: "Final · todos los paradigmas"
 name: "Final de Paradigmas"
 description: |
-  Práctica para el final de Paradigmas de Programación (UTN FRBA), armada a partir de los 13
-  finales de 2024 y 2025 y de las resoluciones que circulan.
+  Práctica para el final de Paradigmas de Programación (UTN FRBA), por paradigma. Cada tema
+  empieza con su teoría y sigue con tres ejercicios: uno **fácil**, uno de **parcial** y uno de
+  **final**, tomado de una mesa real. Al terminar, un simulacro de los tres paradigmas con el
+  reloj de la mesa: 2:30 h.
 
   Para aprobar hace falta completar el 60 % del examen y sacar al menos la mitad de los puntos
-  **en cada paradigma**. Las preguntas siguen los formatos que más se repiten: código que
-  funciona pero está mal diseñado, verdaderos o falsos justificados, evaluación diferida,
-  inversibilidad y comparación entre paradigmas.
+  **en cada paradigma**.
 
-  Las preguntas de opción se corrigen al instante. Los ejercicios de Wollok usan el evaluador
-  local (Docker): la primera vez tocá **Preparar evaluador**.
+  Las preguntas de opción se corrigen al instante. El código se corrige con los evaluadores
+  locales (Docker): la primera vez tocá **Preparar evaluador**.
 chapters:
-  - name: Objetos en el final
+  - name: Funcional
+    paradigm: funcional
     description: |
-      Las consignas de objetos que se repiten entre fechas, con sus verdaderos o falsos y la
-      solución superadora en Wollok.
-  - name: Funcional, lógico y comparación
+      Haskell: composición, aplicación parcial, orden superior, evaluación diferida y tipos.
+  - name: Lógico
+    paradigm: logico
     description: |
-      Las preguntas conceptuales de Haskell y Prolog que más aparecen, y las que comparan los tres
-      paradigmas sobre un mismo problema.
+      Prolog: universo cerrado, inversibilidad, functores, not, forall y findall.
+  - name: Objetos
+    paradigm: objetos
+    description: |
+      Wollok: polimorfismo, colecciones, excepciones, herencia y composición.
+  - name: Entre paradigmas
+    paradigm: entre
+    description: |
+      El mismo problema en los tres paradigmas, e identificar conceptos: dónde y para qué.
+  - name: Banco anterior
+    description: |
+      Las preguntas de la versión anterior de este libro. Se van mudando a sus temas: cuando todas
+      tengan su lugar, este capítulo desaparece y tu progreso queda en el tema nuevo.

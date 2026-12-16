@@ -1,0 +1,623 @@
+id: 57
+chapter: 1
+paradigm: funcional
+name: "Sistema de tipos, typeclasses e inferencia"
+description: |
+  Cómo infiere Haskell el tipo de una función, qué piden `Eq`, `Ord` y `Num`, qué cambia
+  `deriving` y qué quiere decir *No instance for Show*. En el final aparece como «inferí el tipo»
+  o «da el tipo de todas las funciones».
+modules: "Módulo 7"
+frequency: "9/13 finales"
+frequency_note: "Casi siempre junto con preguntas de orden superior o de evaluación diferida sobre la misma función."
+theory: |
+  ## La idea
+
+  En Haskell todo valor tiene un tipo, y el compilador lo conoce **antes de ejecutar**: si una
+  expresión no tipa, el programa no compila. Además, no hace falta escribir los tipos: Haskell los
+  **infiere** a partir de cómo se usa cada cosa en la definición. Lo que escribís con `::` es la
+  **firma**, y el compilador la chequea contra lo que infiere.
+
+  ```haskell
+  aprobo :: Int -> Bool
+  aprobo nota = nota >= 6
+  ```
+
+  Aunque se puedan inferir, conviene escribir las firmas: documentan qué recibe y qué devuelve cada
+  función, y hacen que un error aparezca donde está y no tres funciones más allá. En el final,
+  además, te las piden.
+
+  Una aclaración de vocabulario que corrige la cátedra: el **tipado estático** es una
+  característica de Haskell, no del paradigma funcional. Hay lenguajes funcionales con tipado
+  dinámico (Lisp, Scheme o Clojure, por ejemplo).
+
+  ## Variables de tipo: polimorfismo paramétrico
+
+  ¿De qué tipo es `id x = x`? Sirve para un `Bool`, para un `String` y hasta para una función. Su
+  tipo usa una **variable de tipo**, que se escribe en minúscula:
+
+  ```haskell
+  id :: a -> a
+  length :: [a] -> Int
+  head :: [a] -> a
+  fst :: (a, b) -> a
+  map :: (a -> b) -> [a] -> [b]
+  filter :: (a -> Bool) -> [a] -> [a]
+  ```
+
+  - `a` quiere decir «cualquier tipo, pero el mismo en todos los lugares donde aparece `a`».
+    `id :: a -> a` dice que devuelve algo del mismo tipo que recibe.
+  - Letras distintas quieren decir que **pueden** ser tipos distintos, no que **tienen** que
+    serlo: `fst (2, 5)` es válido, con `a` y `b` ambos numéricos.
+  - Las variables de tipo de la firma no tienen nada que ver con las de la definición. En
+    `id :: a -> a` y `id a = a`, la primera `a` es un tipo y la segunda, un valor.
+
+  Una función que acepta cualquier tipo, sin pedirle nada, tiene **polimorfismo paramétrico**: se
+  define una vez y sirve para todos. `length` no mira los elementos de la lista; por eso no les
+  pide nada.
+
+  Si lo probás con `:t` en un GHC actual, `length`, `elem`, `sum`, `maximum` o `foldr` aparecen
+  con `Foldable t => t a` en lugar de `[a]` (por ejemplo, `length :: Foldable t => t a -> Int`):
+  es una generalización para recorrer otras estructuras además de las listas. En la materia, como
+  en el apunte, se responde con listas.
+
+  ## Typeclasses: cuando no sirve cualquier tipo
+
+  `(+)` suma `Int`, `Float` y `Double`, pero su tipo no puede ser `a -> a -> a`: `True + False` o
+  `head + last` no tienen sentido. Hace falta decir «cualquier tipo, siempre que sea un número».
+  Eso es una **restricción de typeclass**, y va antes de `=>`:
+
+  ```haskell
+  (+)  :: Num a => a -> a -> a
+  (>)  :: Ord a => a -> a -> Bool
+  (==) :: Eq a  => a -> a -> Bool
+  ```
+
+  Una **typeclass** agrupa tipos que comparten una interfaz (operaciones que cada tipo
+  implementa) y puede dar implementaciones por defecto. Las tres que más aparecen:
+
+  | Typeclass | Qué permite | Ejemplos de tipos |
+  | --- | --- | --- |
+  | `Eq` | `==`, `/=` y lo que las usa, como `elem` | números, `Char`, `Bool`, `String`, tuplas y listas de tipos `Eq` |
+  | `Ord` | `<`, `>`, `<=`, `>=`, `max`, `min`, `maximum`, `minimum` | números, `Char`, `String` (orden alfabético), tuplas y listas de tipos `Ord` |
+  | `Num` | `+`, `-`, `*`, `abs`, `negate`, `sum` y los literales como `10` | `Int`, `Integer`, `Float`, `Double` |
+
+  Las relaciones que el final da por sabidas:
+
+  - **Todo `Ord` es `Eq`**: `Ord` extiende a `Eq` (para saber si `a <= b`, hay que saber si son
+    iguales). Con `Ord a` ya podés usar `==`, sin agregar `Eq a`.
+  - **`Num` no implica `Ord` ni `Eq`**: son typeclasses independientes. Un tipo puede sumarse sin
+    tener orden (los números complejos, por ejemplo). Si una función suma **y** compara, lleva las
+    dos restricciones: `(Ord a, Num a) =>`.
+  - **Las funciones no son instancias de `Eq`, `Ord`, `Num` ni `Show`**: no se pueden comparar,
+    ordenar, sumar ni mostrar.
+
+  Que `==`, `>` o `+` acepten muchos tipos, pero no todos, se llama **polimorfismo ad-hoc**.
+
+  Las restricciones de una función salen de lo que **usa** su definición:
+
+  ```haskell
+  estaEn elemento lista = elem elemento lista
+  -- estaEn :: Eq a => a -> [a] -> Bool          (elem compara con ==)
+
+  superaA10 numero = numero > 10
+  -- superaA10 :: (Ord a, Num a) => a -> Bool    (> pide Ord, el 10 pide Num)
+
+  esCero numero = numero == 0
+  -- esCero :: (Eq a, Num a) => a -> Bool        (Num no trae ==)
+  ```
+
+  Y si un campo de un `data` ya fija el tipo, no hay variable: con
+  `data Cafe = Cafe { precio :: Number, ... }`, la función
+  `aumentarPrecio monto cafe = cafe { precio = precio cafe + monto }` es `Number -> Cafe -> Cafe`, y
+  no `Num a => a -> Cafe -> Cafe` (esa firma no compila: `monto` se suma con un `Number`).
+
+  ## Cómo inferir un tipo, paso a paso
+
+  El método de la cátedra:
+
+  1. **Contá los parámetros**, incluidos los implícitos. En una definición sin el último argumento
+     (*point-free*), la composición devuelve una función: la lista que le falta a `filter` o a
+     `map` es un parámetro más.
+  2. **Seguí la composición de derecha a izquierda**: en `g . h` primero se aplica `h`, y lo que
+     devuelve cada función es lo que recibe la siguiente. Escribí el tipo de cada pieza y hacelas
+     coincidir.
+  3. **Juntá las restricciones** según lo que se usa: comparaciones (`Ord`), igualdades (`Eq`),
+     cuentas y literales numéricos (`Num`).
+  4. **Dejá el tipo más general**: si nada obliga a que algo sea `Int` o `String`, va una variable
+     de tipo.
+
+  Un ejemplo del final del 04/12/2018 (A1):
+
+  ```haskell
+  f h j = sum . map j . filter h
+  ```
+
+  - A la composición le falta un argumento, la lista: `f` recibe `h`, `j` y una lista.
+  - `filter h` recibe la lista. Si es `[a]`, entonces `h :: a -> Bool`, y devuelve `[a]`.
+  - `map j` recibe esa `[a]`: `j :: a -> c`, y devuelve `[c]`.
+  - `sum` recibe `[c]` y devuelve un `c`. Para sumar, `Num c`.
+  - No hay ninguna comparación: no va `Ord`.
+
+  ```haskell
+  f :: Num c => (a -> Bool) -> (a -> c) -> [a] -> c
+  ```
+
+  Otro, con patrones y guardas (está en el apunte y lo tomó el final del 16/07/2016, C1):
+
+  ```haskell
+  f x _ [] = x
+  f x y (z:zs)
+    | y z > 0   = z + f x y zs
+    | otherwise = f x y zs
+  ```
+
+  - Por el primer patrón, el tercer parámetro es una lista y `f` devuelve lo mismo que recibe como
+    primer parámetro: `a -> ?? -> [b] -> a`.
+  - En `y z > 0`, `y` recibe un elemento de la lista y lo que devuelve se compara con `>` contra un
+    literal: `y :: b -> c`, con `Ord c` y `Num c`.
+  - En `z + f x y zs` se suma un elemento de la lista con lo que devuelve `f`: `b` y `a` son el
+    mismo tipo, y numérico.
+
+  ```haskell
+  f :: (Num a, Ord c, Num c) => a -> (a -> c) -> [a] -> a
+  ```
+
+  Fijate que los elementos de la lista no necesitan `Ord`: lo que se compara es lo que devuelve
+  `y`, no los elementos.
+
+  ## Alias de tipo y listas de funciones
+
+  `type` le pone un nombre del dominio a un tipo que ya existe. No crea un tipo nuevo: es un
+  sinónimo que hace más legible la firma.
+
+  ```haskell
+  type Medicamento = [String] -> [String]
+  type Requisito = Producto -> Bool
+
+  juan :: [Requisito]            -- lo mismo que [Producto -> Bool]
+  juan = [queEmpieceCon 'a', barato]
+  ```
+
+  Una lista de funciones es tan válida como una de números, pero **todas tienen que ser del mismo
+  tipo**. `[barato, queEmpieceCon]` no tipa: una es `Producto -> Bool` y la otra,
+  `Char -> Producto -> Bool`. Con aplicación parcial (`queEmpieceCon 'a'`) quedan iguales.
+
+  ## data, deriving y «No instance for Show»
+
+  Un `data` nuevo no sabe mostrarse, compararse ni ordenarse hasta que lo hacés instancia de esas
+  typeclasses:
+
+  ```haskell
+  data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente
+  ```
+
+  ```
+  > Regular
+  No instance for (Show Concepto) arising from a use of 'print'
+  > Sobresaliente > Regular
+  No instance for (Ord Concepto) arising from a use of '>'
+  ```
+
+  La forma corta es `deriving`: Haskell genera las instancias por vos.
+
+  ```haskell
+  data Concepto = Insuficiente | Regular | Aprobado | Sobresaliente
+    deriving (Show, Eq, Ord)
+  ```
+
+  Lo que conviene saber de lo derivado:
+
+  - **El `Ord` derivado sigue el orden en que escribiste las cosas.** En una enumeración, el primer
+    constructor es el menor: `Insuficiente < Sobresaliente`. En un registro, compara campo por
+    campo **empezando por el primero**: si el primer campo de `Persona` es el nombre, las ordena
+    alfabéticamente, no por edad. Para otro criterio, se escribe la instancia a mano
+    (`instance Ord Persona where ...`) o, más simple, se compara por un criterio
+    (`maximum (map edad personas)`).
+  - **Derivar exige que las partes sean instancias.** `deriving Show` en un registro necesita que
+    cada campo sea `Show`, y `deriving Ord` necesita `Eq`: GHC lo rechaza con
+    *No instance for (Eq Persona) arising from the 'deriving' clause*.
+  - **Las tuplas y las listas ya son `Eq` y `Ord`** si sus componentes lo son, y comparan en orden:
+    primero el primer componente y, si empatan, el segundo. `(3, 2) > (1, 9)` es `True`.
+
+  ### Cuando lo que se quiere mostrar es una función
+
+  ```
+  > map (+ 1)
+  No instance for (Show ([b0] -> [b0]))
+    (maybe you haven't applied enough arguments to a function?)
+  ```
+
+  Una función no es instancia de `Show`: la consola no sabe imprimirla. Casi siempre quiere decir
+  que **faltan argumentos** (`map (+ 1) [1, 2, 3]` sí se muestra). En los TP se agrega
+  `import Text.Show.Functions`, que muestra cualquier función como `<function>`; eso también
+  permite derivar `Show` en un `data` que tiene un campo función.
+
+  El mismo error aparece en las pruebas: `shouldBe` necesita `Show` (para mostrar lo esperado y lo
+  obtenido) y `Eq` (para compararlos) del tipo que compara. Si tu `data` no los deriva, esa prueba
+  no compila.
+
+  ## Typeclasses propias
+
+  Las typeclasses son abiertas: podés declarar una y sumarle tipos.
+
+  ```haskell
+  class Nota a where
+    aprobo :: a -> Bool
+
+  instance Nota Integer where
+    aprobo nota = nota >= 6
+
+  instance Nota Concepto where
+    aprobo Insuficiente = False
+    aprobo _ = True
+  ```
+
+  `aprobo :: Nota a => a -> Bool` es polimórfica ad-hoc: sirve para los tipos que se suscribieron
+  a `Nota`, y para ningún otro. La typeclass no es un tipo: es un contrato que cada tipo firma.
+
+  ## Errores comunes
+
+  - **Olvidar `Ord` cuando hay una comparación contra un número** (`numero > 10`). El literal pide
+    `Num` y la comparación pide `Ord`, y ninguna implica a la otra.
+  - **Dar un tipo particular cuando se pide el más general**: si `mayoresA x = filter (> x)` se
+    usa con notas, `Int -> [Int] -> [Int]` es correcto para ese uso, pero no es *el* tipo de la
+    función: nada en la definición exige `Int`.
+  - **Pedir de más**: `(Ord a, Num a)` para `esCero numero = numero == 0`, que nunca usa `<` ni
+    `>`. Compila, pero no es el más general.
+  - **Poner una variable donde un campo ya fija el tipo**: si `precio :: Number`, el monto que se le
+    suma es `Number`, no `Num a => a`.
+  - **Leer la composición de izquierda a derecha.** En `g . h . k`, primero `k`.
+  - **Olvidar el parámetro implícito** de una definición point-free.
+  - **Confundir el tipo del criterio con el del resultado**: `takeWhile (< x)` devuelve una lista,
+    aunque `(< x)` devuelva `Bool`. Las que devuelven `Bool` son las que responden algo sobre toda
+    la lista, como `any` y `all`.
+  - **Creer que el chequeo de tipos sabe si algo termina**: `[1 ..]` es una `[Integer]` como
+    cualquier otra. Tipar y terminar son preguntas distintas.
+  - **Esperar que el `Ord` derivado de un registro compare por el campo que te interesa**: compara
+    por el primero.
+  - **Querer mostrar una función**: *No instance for Show* casi siempre avisa que faltan argumentos.
+
+  ## Cómo lo pregunta el final
+
+  Los tipos aparecen en 9 de los 13 finales de 2023 a 2025, siempre en la parte de funcional y con
+  alguno de estos formatos:
+
+  - **Inferí el tipo de una función point-free** con composición y orden superior. Es la consigna
+    clásica: 03/12/2016 A1 (`f x y = (>10) . head . filter (x y)`), 04/12/2018 A1 (la de arriba) y
+    24/02/2024 C1, con `sum`, `filter`, `head` y tuplas (es el Final de este tema). Suele venir con
+    verdaderos o falsos sobre la misma función: si es de orden superior, si usa aplicación parcial,
+    si termina con listas infinitas.
+  - **Da el tipo de todas las funciones** de un enunciado con `data`: 07/12/2024 (por ejemplo,
+    `esDesarrolladoPor dev = (== dev) . desarrolladora` es `String -> Videojuego -> Bool`, porque
+    `desarrolladora` devuelve un `String`), y los cafés de 27/09/2023 B1 (con `Double`) y
+    19/07/2025 B1 (con el `Number` de PdePreludat:
+    `modificarCalorias :: (Number -> Number) -> Cafe -> Cafe`).
+  - **El tipo de una lista de funciones**: 18/10/2024 A1c (`juan :: [Producto -> Bool]`) y
+    21/12/2024 B1 (`ana = [esBajoEnCalorias, tieneProteinas]`).
+  - **El tipo de un concepto del dominio**: 27/07/2024 A1 pide el de un medicamento
+    (`[String] -> [String]`) y el de `curaTodosLos sintomas medicamento = medicamento sintomas == []`,
+    que en su forma más general es `Eq b => a -> (a -> [b]) -> Bool`.
+  - **¿Tipa?**: decidir si una expresión tipa antes de preguntarse qué hace (03/08/2024 A2a).
+  - **Una firma demasiado específica**: 20/02/2016 A3 pregunta qué problema tiene declarar
+    `negate :: Int -> Int` (pierde generalidad: es `Num a => a -> a`).
+
+  Al responder, escribí la firma completa con sus restricciones y justificá cada una con la parte
+  del código que la exige («`Ord`, por el `>`»). El recuadro de cada final pide ser puntual
+  («respuestas en exceso generales son tan malas como respuestas incompletas»): eso habla de la
+  justificación, que tiene que señalar el código concreto. El tipo, en cambio, sí tiene que ser el
+  más general.
+exercises:
+  - name: El tipo más general de cura
+    level: facil
+    source: "Final 27/07/2024 · A1"
+    legacy: [4203]
+    description: |
+      *(Código del Final 27/07/2024 · Parte A, que pedía el tipo de un medicamento. Acá, el de
+      `cura`.)*
+
+      Para modelar medicamentos que eliminan síntomas de una lista, se definió:
+
+      ```haskell
+      cura sintoma = filter (/= sintoma)
+
+      amoxicilina = cura "infeccion"
+      ```
+
+      ¿Cuál es el tipo **más general** de `cura`?
+    choices:
+      - option: "cura :: String -> [String] -> [String]"
+        why: |
+          Es el tipo con el que se usa en `amoxicilina`, donde los síntomas son `String`, y por eso
+          tienta. Pero en `cura` no hay nada que exija strings: lo único que se hace con los
+          elementos es compararlos con `/=`. Esta firma es un caso particular del tipo más general,
+          `Eq a => a -> [a] -> [a]`.
+      - option: "cura :: a -> [a] -> [a]"
+        why: |
+          La forma está bien (es la aplicación parcial de `filter`), pero falta la restricción.
+          `(/= sintoma)` usa `/=`, que es de `Eq`, así que `a` no puede ser cualquier tipo: tiene
+          que poder compararse por igualdad. Con esta firma, GHC rechaza la definición:
+          *No instance for (Eq a) arising from a use of '/='*. Pensá en una lista de funciones:
+          no hay forma de decir si dos son distintas.
+      - "cura :: Eq a => a -> [a] -> [a]"
+      - option: "cura :: Ord a => a -> [a] -> [a]"
+        why: |
+          Esa firma compila, porque todo `Ord` es también `Eq`, pero pide de más: `cura` nunca usa
+          `<` ni `>`, solo `/=`. Con `Ord a` quedarían afuera los tipos que se pueden comparar por
+          igualdad pero no tienen orden (por ejemplo, un `data` que solo deriva `Eq`). El más
+          general pide únicamente lo que se usa: `Eq a`.
+      - option: "cura :: Eq a => a -> [a] -> Bool"
+        why: |
+          Confunde el tipo del criterio con el de `filter`. `(/= sintoma)` devuelve `Bool`, pero
+          `filter :: (a -> Bool) -> [a] -> [a]` devuelve la lista filtrada. Entonces
+          `filter (/= sintoma)` es `[a] -> [a]`: la lista sin los elementos iguales a `sintoma`.
+    answer: "cura :: Eq a => a -> [a] -> [a]"
+    explanation: |
+      `cura` recibe el síntoma y, por aplicación parcial, devuelve `filter (/= sintoma)`: una
+      función `[a] -> [a]`. La única operación sobre los elementos es `/=`, de la typeclass `Eq`,
+      así que esa es la única restricción. `String -> [String] -> [String]` es un caso particular,
+      y en el final se pide el tipo más general.
+
+      Para el medicamento conviene un alias: `type Medicamento = [String] -> [String]`, y entonces
+      `amoxicilina :: Medicamento`.
+  - name: "Guardia: deriving, firmas y restricciones"
+    level: parcial
+    description: |
+      En la guardia de un hospital, cada paciente tiene una prioridad (`Baja`, `Media`, `Alta` o
+      `Critica`, de menor a mayor) y los minutos que lleva esperando. El código ya declara los
+      tipos, pero todavía no los hace instancia de ninguna typeclass.
+
+      1. Hacé que las prioridades se puedan **mostrar**, **comparar por igualdad** y **ordenar**
+         (`Critica` es la mayor), y que los pacientes se puedan mostrar y comparar por igualdad.
+         Las pruebas comparan con `shouldBe`, que necesita `Show` y `Eq` del tipo que compara, y
+         también usan `show`: esperan el texto que genera `deriving`.
+      2. `elMayorSegun criterio lista`: el elemento de la lista con el mayor valor según el
+         criterio. Tiene que servir para **cualquier** lista y cualquier criterio cuyo resultado se
+         pueda ordenar: pacientes por minutos, palabras por longitud, tuplas por su segundo
+         componente. Suponé que la lista no está vacía.
+      3. `proximoAAtender pacientes`: el de mayor prioridad y, entre dos de la misma prioridad, el
+         que más espera. Usá `elMayorSegun`.
+      4. `cuantosCon criterio valor lista`: cuántos elementos dan ese valor según el criterio. Por
+         ejemplo, `cuantosCon prioridad Alta guardia`. También para cualquier tipo.
+
+      Escribí la **firma** de cada función con el **tipo más general**: las pruebas usan las
+      funciones con pacientes, números, palabras y tuplas, así que una firma demasiado específica
+      no las pasa. Que estén las tres firmas también cuenta para aprobar: si falta alguna, el
+      resultado la marca como `DeclaresTypeSignature:` seguido del nombre de la función.
+    extra: |
+      ana = Paciente "Ana" Media 40
+      beto = Paciente "Beto" Critica 5
+      carla = Paciente "Carla" Alta 20
+      dario = Paciente "Dario" Critica 15
+      eva = Paciente "Eva" Baja 90
+
+      guardia = [ana, beto, carla, dario, eva]
+    initial: |
+      data Prioridad = Baja | Media | Alta | Critica
+
+      data Paciente = Paciente {
+        nombre :: String,
+        prioridad :: Prioridad,
+        minutosEsperando :: Int
+      }
+
+      -- Escribí la firma (con el tipo más general) y la definición de cada función.
+
+      elMayorSegun = undefined
+
+      proximoAAtender = undefined
+
+      cuantosCon = undefined
+    test: |
+      describe "Prioridad y Paciente" $ do
+        it "las prioridades van de Baja a Critica" $
+          maximum [Media, Critica, Baja, Alta] `shouldBe` Critica
+        it "Alta es mayor que Media" $
+          (Alta > Media) `shouldBe` True
+        it "dos pacientes con los mismos datos son iguales" $
+          Paciente "Ana" Media 40 `shouldBe` ana
+      describe "elMayorSegun" $ do
+        it "con pacientes, por minutos de espera" $
+          elMayorSegun minutosEsperando guardia `shouldBe` eva
+        it "con palabras, por longitud" $
+          elMayorSegun length ["mate", "facturas", "te"] `shouldBe` "facturas"
+        it "con números, por su opuesto: el menor" $
+          elMayorSegun negate [3, 1, 2] `shouldBe` 1
+        it "con tuplas, por un Char que no es número" $
+          elMayorSegun snd [(1, 'b'), (2, 'z'), (3, 'm')] `shouldBe` (2, 'z')
+      describe "proximoAAtender" $ do
+        it "entre dos críticos, el que más espera" $
+          proximoAAtender guardia `shouldBe` dario
+        it "el desempate no depende del orden de la lista" $
+          proximoAAtender [dario, carla, beto] `shouldBe` dario
+        it "sin críticos, el de prioridad alta" $
+          proximoAAtender [ana, carla, eva] `shouldBe` carla
+        it "la prioridad le gana a la espera" $
+          proximoAAtender [eva, ana] `shouldBe` ana
+      describe "cuantosCon" $ do
+        it "cuántos pacientes críticos hay" $
+          cuantosCon prioridad Critica guardia `shouldBe` 2
+        it "cuántos pacientes tienen prioridad baja" $
+          cuantosCon prioridad Baja guardia `shouldBe` 1
+        it "cuántos números pares hay del 1 al 10" $
+          cuantosCon even True [1 .. 10] `shouldBe` 5
+        it "cuántas palabras tienen 4 letras" $
+          cuantosCon length 4 ["mate", "te", "cafe", "jugo"] `shouldBe` 3
+      describe "Mostrar" $ do
+        it "las prioridades se muestran con su nombre" $
+          show [Baja, Critica] `shouldBe` "[Baja,Critica]"
+        it "los pacientes se muestran con todos sus campos" $
+          show ana `shouldBe` "Paciente {nombre = \"Ana\", prioridad = Media, minutosEsperando = 40}"
+    solution: |
+      data Prioridad = Baja | Media | Alta | Critica
+        deriving (Show, Eq, Ord)
+
+      data Paciente = Paciente {
+        nombre :: String,
+        prioridad :: Prioridad,
+        minutosEsperando :: Int
+      } deriving (Show, Eq)
+
+      elMayorSegun :: Ord b => (a -> b) -> [a] -> a
+      elMayorSegun criterio = foldl1 (elMayorEntre criterio)
+
+      elMayorEntre :: Ord b => (a -> b) -> a -> a -> a
+      elMayorEntre criterio uno otro
+        | criterio otro > criterio uno = otro
+        | otherwise = uno
+
+      proximoAAtender :: [Paciente] -> Paciente
+      proximoAAtender = elMayorSegun (\paciente -> (prioridad paciente, minutosEsperando paciente))
+
+      cuantosCon :: Eq b => (a -> b) -> b -> [a] -> Int
+      cuantosCon criterio valor = length . filter ((== valor) . criterio)
+    expectations:
+      - { binding: "*", inspection: "DeclaresTypeSignature:elMayorSegun" }
+      - { binding: "*", inspection: "DeclaresTypeSignature:proximoAAtender" }
+      - { binding: "*", inspection: "DeclaresTypeSignature:cuantosCon" }
+    explanation: |
+      **Las instancias.** Sin `deriving`, fallan las pruebas que comparan, ordenan o muestran
+      prioridades y pacientes, con *No instance for (Eq …)*, *(Ord …)* o *(Show …)*. En un GHC
+      normal ni siquiera compilarían, porque `shouldBe` pide `Show` y `Eq`; este evaluador difiere
+      los errores de tipos y los reporta en cada prueba que los usa. Y derivar `Show` en `Paciente`
+      exige que sus campos sean `Show`: si `Prioridad` no lo deriva, mostrar un paciente falla con
+      *No instance for (Show Prioridad)*. El `Ord`
+      derivado sigue el orden en que declaraste los constructores: `Baja < Media < Alta < Critica`.
+      Si los escribías al revés, `Critica` quedaba como la menor y la guardia atendía primero a los
+      leves.
+
+      **Las firmas.**
+
+      - `elMayorSegun :: Ord b => (a -> b) -> [a] -> a`. A los elementos (`a`) no se les pide nada:
+        solo se comparan los resultados del criterio, con `>`. Por eso va `Ord b` y no `Num b`: las
+        pruebas la usan con un `Char`, que no es número. (Con `foldl1`, un GHC actual infiere
+        `Foldable t => t a` en lugar de `[a]`; las dos firmas pasan, y en la materia se escribe con
+        listas.)
+      - `cuantosCon :: Eq b => (a -> b) -> b -> [a] -> Int`. Solo compara por igualdad, así que
+        alcanza con `Eq b`. Con `Ord b` también compila, pero pide de más.
+      - `proximoAAtender :: [Paciente] -> Paciente`: acá sí el tipo es concreto, porque usa campos
+        de `Paciente`.
+
+      Una firma demasiado específica, como `(Paciente -> Int) -> [Paciente] -> Paciente`, no pasa
+      las pruebas con palabras ni con tuplas. Una con restricciones de más, como
+      `(Ord b, Num b) =>`, tampoco es la más general: en GHC, usarla con un `Char` da
+      *No instance for (Num Char)*. Ojo, que este evaluador difiere los errores de tipos y una
+      restricción que la función nunca usa puede pasar las pruebas igual.
+
+      **El desempate.** `(prioridad paciente, minutosEsperando paciente)` es una tupla, y las tuplas
+      son `Ord` si sus componentes lo son: comparan primero la prioridad y, si empatan, los minutos.
+      Así `elMayorSegun` resuelve el desempate sin una función nueva. Al revés,
+      `(minutosEsperando paciente, prioridad paciente)`, Eva (prioridad baja, 90 minutos) le ganaría
+      a Ana (prioridad media, 40 minutos).
+
+      `elMayorSegun` también se puede escribir con recursividad y guardas, o como
+      `head (filter ((== maximum (map criterio lista)) . criterio) lista)`. Esa versión usa `==` y
+      no hace falta agregar `Eq b`: todo `Ord` es `Eq`.
+  - name: "Inferir el tipo y decidir si termina"
+    level: final
+    source: "Final 24/02/2024 · C1-C2"
+    legacy: [4201]
+    description: |
+      *(Final 24/02/2024 · Parte C)*
+
+      Dadas las siguientes definiciones de la misma función, ambas correctas:
+
+      ```haskell
+      f h = (>15) . sum . filter h . head . map snd
+
+      sumatoriaMayorA15 cond ((_, numeros) : _) = sumarSi cond numeros > 15
+      sumarSi _ [] = 0
+      sumarSi cond (nro:resto)
+        | cond nro  = nro + sumarSi cond resto
+        | otherwise = sumarSi cond resto
+      ```
+
+      El final pedía **inferir el tipo de `f`** y decir, justificando, si es verdadero o falso que
+      **«la función `f` no termina de evaluarse si se usan listas infinitas en los argumentos»**.
+
+      Marcá **todas** las afirmaciones correctas.
+    choices:
+      - option: "El tipo más general de f es Num a => (a -> Bool) -> [(b, [a])] -> Bool: alcanza con Num, porque los números ya se pueden comparar."
+        why: |
+          Tienta porque los números de todos los días (`Int`, `Double`) se pueden comparar. Pero la
+          restricción `Num a` no lo garantiza: `Num` y `Ord` son typeclasses independientes, y hay
+          tipos numéricos sin orden (los complejos, por ejemplo). El `15` pide `Num`, y el `>` de
+          `(>15)` es una operación de `Ord`. Con esta firma, GHC rechaza la definición:
+          *Could not deduce (Ord a) arising from a use of '>'*. Es el error de la resolución que
+          circula de este final.
+      - option: "El tipo más general de f es (Ord a, Num a) => (a -> Bool) -> [(b, [a])] -> Bool."
+        why: |
+          Hay que marcarla. De derecha a izquierda: `map snd` recibe una lista de pares `[(b, c)]` y
+          devuelve `[c]`; `head` se queda con el primer `c`; como a eso se le aplica `filter h`, `c`
+          tiene que ser una lista `[a]`, y `h :: a -> Bool`. `sum` pide `Num a`, y `(>15)` pide
+          `Ord a` (por el `>`) y `Num a` (por el `15`). El primer componente de los pares, `b`, no se
+          usa: queda como una variable libre.
+      - option: "El tipo más general de f es (Ord a, Num a) => (a -> Bool) -> [(b, a)] -> Bool: filter h se queda con los segundos componentes que cumplen h."
+        why: |
+          Sale de leer la composición de izquierda a derecha, o de pensar que `filter` recorre todo
+          lo que devuelve `map snd`. En `filter h . head . map snd`, primero se aplica `map snd`,
+          después `head`, y recién al resultado de `head` se le aplica `filter h`. Como `filter`
+          necesita una lista, el segundo componente de cada par es una lista: `[(b, [a])]`, no
+          `[(b, a)]`. Con esta firma, `head` devolvería un solo número y `filter h` no tendría qué
+          filtrar.
+      - option: "El tipo más general de f es (Ord a, Num a) => (a -> Bool) -> [(a, [a])] -> Bool: los dos componentes de cada par son del mismo tipo numérico."
+        why: |
+          Con esa firma `f` compila, pero es un caso particular. `snd` descarta el primer componente
+          de cada par, y nada en la definición lo usa ni lo restringe: puede ser un `String`, un
+          `Bool` o cualquier otra cosa. El tipo más general lo deja como una variable aparte, `b`.
+          Que dos variables tengan letras distintas quiere decir que *pueden* ser tipos distintos,
+          no que tengan que serlo.
+      - option: "Si la lista de pares es infinita, f no termina: map snd tiene que transformar toda la lista antes de que head pueda tomar el primer elemento."
+        why: |
+          Es lo que responde la resolución que circula («el map no va a terminar nunca»), y valdría
+          con evaluación ansiosa, donde `map snd` transforma toda la lista antes de pasársela a
+          `head`. Haskell usa **evaluación diferida**: `head` pide un solo elemento, y `map snd`
+          produce el `snd` del primer par sin mirar el resto. Una lista infinita de pares no es un
+          problema en sí misma.
+      - option: "Si la lista de pares es infinita y la lista de números del primer par es finita, f termina."
+        why: |
+          Hay que marcarla. Por evaluación diferida, `head . map snd` solo necesita el primer par:
+          el resto de la lista nunca se evalúa. Si los números de ese primer par son una lista
+          finita, `filter` y `sum` la recorren entera y `(>15)` responde. Por ejemplo,
+          `f even (cycle [("a", [10, 20])])` da `True`.
+      - option: "Si la lista de números del primer par es infinita, f no termina, aunque sus primeros números ya sumen más de 15."
+        why: |
+          Hay que marcarla. `sum` necesita **toda** la lista para dar un resultado: no sabe nada del
+          15, y `(>15)` recién compara cuando `sum` termina. Con infinitos números en el primer par,
+          `filter h` los sigue produciendo (o descartando) para siempre, y `sum` nunca llega al
+          final, por más que la suma parcial ya haya pasado de 15.
+      - option: "Si el primer par tiene una lista finita de números pero algún par posterior tiene una lista infinita, f no termina."
+        why: |
+          Parece que cualquier lista infinita en la entrada contagia a `f`, pero con evaluación
+          diferida solo importa lo que se llega a evaluar. `head` se queda con el `snd` del primer
+          par y nunca mira los demás: sus listas, finitas o infinitas, no se evalúan.
+          `f even [("a", [10, 20]), ("b", [1 ..])]` da `True`.
+    answers:
+      - "El tipo más general de f es (Ord a, Num a) => (a -> Bool) -> [(b, [a])] -> Bool."
+      - "Si la lista de pares es infinita y la lista de números del primer par es finita, f termina."
+      - "Si la lista de números del primer par es infinita, f no termina, aunque sus primeros números ya sumen más de 15."
+    explanation: |
+      **El tipo.** De derecha a izquierda, cada función recibe lo que devuelve la anterior:
+
+      - `map snd :: [(b, c)] -> [c]`
+      - `head :: [c] -> c`
+      - `filter h :: [a] -> [a]`, así que `c = [a]` y `h :: a -> Bool`
+      - `sum :: [a] -> a`, con `Num a`
+      - `(>15) :: a -> Bool`, con `Ord a` por el `>` y `Num a` por el `15`
+
+      ```haskell
+      f :: (Ord a, Num a) => (a -> Bool) -> [(b, [a])] -> Bool
+      ```
+
+      Las dos trampas: olvidar `Ord` (la resolución que circula pone solo `Num`) y no ver que
+      `filter` se aplica a lo que devuelve `head`, así que el segundo componente de cada par es una
+      lista. `sumatoriaMayorA15` tiene exactamente el mismo tipo.
+
+      **¿Termina?** Como afirmación general, es falsa: depende de cuál lista sea infinita. Con
+      evaluación diferida, una lista infinita de pares no molesta, porque `head` solo pide el
+      primero. Lo que no termina es `sum` sobre una lista infinita: pasa si son infinitos los
+      números **del primer par**, y solo en ese caso. En el final, un «Verdadero» o un «Falso» sin
+      distinguir escenarios no alcanza.
+
+      Fijate también que el tipo no dice nada de la terminación: `[("a", [1 ..])]` y
+      `[("a", [1, 2])]` tienen el mismo tipo. El chequeo de tipos ocurre antes de ejecutar y no sabe
+      si una lista es infinita.

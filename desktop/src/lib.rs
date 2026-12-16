@@ -72,6 +72,17 @@ fn overview(state: State<Desktop>) -> Result<Value> {
     state.lock()?.overview()
 }
 #[tauri::command]
+fn library(state: State<Desktop>) -> Result<Value> {
+    state.lock()?.library()
+}
+/// Opens a shelf of the library (`starter:{org}` or `external`) and returns its overview.
+#[tauri::command]
+fn open_book(state: State<Desktop>, shelf: String) -> Result<Value> {
+    let mut lab = state.lock()?;
+    lab.open_book(&shelf)?;
+    lab.overview()
+}
+#[tauri::command]
 async fn choose_catalog(state: State<'_, Desktop>) -> Result<bool> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Abrir catálogo de Miyuki")
@@ -121,6 +132,7 @@ fn exercise(state: State<Desktop>, scope: String, id: i64) -> Result<Value> {
             params![format!("last:{scope}"), id],
         )
         .map_err(error)?;
+    lab.touch(&scope)?;
     Ok(
         json!({"exercise":ex,"draft":lab.draft(id)?,"submitted":submitted,"result":result.and_then(|r|serde_json::from_str::<Value>(&r).ok())}),
     )
@@ -166,6 +178,7 @@ async fn evaluate(
     if action != "query" || (ex.kind == "Playground" && result["status"] == "passed") {
         lab.record(id, &content, &result)?;
     }
+    lab.touch(&scope)?;
     Ok(result)
 }
 #[tauri::command]
@@ -174,6 +187,49 @@ async fn start_runner(app: tauri::AppHandle, language: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || runner::start(&language, &resources))
         .await
         .map_err(error)?
+}
+const RUNNERS: [&str; 3] = ["haskell", "prolog", "wollok"];
+fn runners(languages: Vec<String>) -> Result<Vec<String>> {
+    if let Some(other) = languages.iter().find(|l| !RUNNERS.contains(&l.as_str())) {
+        return Err(format!("No hay evaluador configurado para {other}."));
+    }
+    Ok(languages)
+}
+/// State of each evaluator: ready, stopped, missing (image), docker_off or error. The UI polls it.
+#[tauri::command]
+async fn runner_status(languages: Vec<String>) -> Result<Vec<Value>> {
+    let mut states = vec![];
+    for language in runners(languages)? {
+        states.push(runner::status(&language).await);
+    }
+    Ok(states)
+}
+/// Starts each evaluator, downloading or building its image only when it is missing. With
+/// `warm`, also compiles a first Haskell submission (the exam does it before the clock starts).
+#[tauri::command]
+async fn prepare_runners(
+    app: tauri::AppHandle,
+    languages: Vec<String>,
+    warm: bool,
+) -> Result<Vec<Value>> {
+    let resources = app.path().resource_dir().map_err(error)?;
+    let mut states = vec![];
+    for language in runners(languages)? {
+        let (lang, dir) = (language.clone(), resources.clone());
+        let started = tauri::async_runtime::spawn_blocking(move || runner::start(&lang, &dir))
+            .await
+            .map_err(error)?;
+        let warmed = match started {
+            Ok(()) if warm => runner::warm(&language).await,
+            other => other,
+        };
+        let mut state = runner::status(&language).await;
+        if let Err(e) = warmed {
+            state["error"] = json!(e);
+        }
+        states.push(state);
+    }
+    Ok(states)
 }
 #[tauri::command]
 async fn import_progress(state: State<'_, Desktop>) -> Result<Option<Value>> {
@@ -225,8 +281,21 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
-            let lab = Lab::new(Connection::open(dir.join("progress.sqlite3"))?)
-                .map_err(std::io::Error::other)?;
+            // Development builds share the data folder with the installed app: they keep their
+            // own progress, which can start as a copy of the real one to try a migration.
+            let file = if cfg!(debug_assertions) {
+                "progress-dev.sqlite3"
+            } else {
+                "progress.sqlite3"
+            };
+            let lab = Lab::new(Connection::open(dir.join(file))?).map_err(std::io::Error::other)?;
+            // Progress moves to the new topics once the old bank is retired. A failed copy is
+            // retried at the next launch; it must never keep the app from opening.
+            if !content::retired_bank_loaded() {
+                if let Err(e) = lab.migrate(&dir.join("respaldos")) {
+                    eprintln!("No se pudo migrar el progreso: {e}");
+                }
+            }
             app.manage(Desktop {
                 lab: Mutex::new(lab),
                 dir,
@@ -238,6 +307,10 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             accept_license,
             quit,
             overview,
+            library,
+            open_book,
+            runner_status,
+            prepare_runners,
             open_reference,
             choose_catalog,
             select_org,

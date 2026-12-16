@@ -5,6 +5,9 @@
     throw Error(document.body.innerText.slice(-600));
   }
   for(const id of ['principles-ok','license-ok','accept'])document.getElementById(id).click();
+  // The final opens first; the recuperatorio is another book from the home page.
+  await waitFor(()=>document.querySelector('.book-header h2')?.textContent==='Final de Paradigmas');
+  (await waitFor(()=>document.querySelector('[data-org="2"]'))).click();
   await waitFor(()=>document.querySelector('.book-header h2')?.textContent==='Objetos: recuperatorio');
   (await waitFor(()=>document.querySelector('h3 [data-chapter="201"]'))).click();
   (await waitFor(()=>document.querySelector('h4 [data-guide="11"]'))).click();
@@ -67,7 +70,8 @@
   (await waitFor(()=>document.querySelector('[data-org="3"]'))).click();
   await waitFor(()=>document.querySelector('.book-header h2')?.textContent==='Final de Paradigmas');
   if(document.querySelector('[data-guide="11"]')) throw Error('El final muestra guías del recuperatorio');
-  (await waitFor(()=>document.querySelector('h3 [data-chapter="301"]'))).click();
+  // The previous questions wait in «Banco anterior» until every one has its new topic.
+  (await waitFor(()=>document.querySelector('h3 [data-chapter="305"]'))).click();
   await waitFor(()=>document.querySelector('h4 [data-guide="41"]'));
   window.testResult='ok';
 })().catch(e=>{window.testResult=String(e)});

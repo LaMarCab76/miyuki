@@ -18,7 +18,60 @@ fn copy_directory(source: &Path, destination: &Path) {
         }
     }
 }
+/// Lists every built-in book (a folder of `content` with a `libro.yml`) and its guides, so a new
+/// YAML file is embedded without registering it in the code. Books are sorted by folder name and
+/// guides by file name.
+fn books() {
+    let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("content");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let sorted = |dir: &Path| {
+        let mut entries: Vec<_> = fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        entries.sort();
+        entries
+    };
+    let name = |path: &Path| path.file_name().unwrap().to_str().unwrap().to_owned();
+    let mut out = String::from("pub(crate) const SOURCES: &[Source] = &[\n");
+    for dir in sorted(&root) {
+        let book = dir.join("libro.yml");
+        if !dir.is_dir() || !book.is_file() {
+            continue;
+        }
+        println!("cargo:rerun-if-changed={}", dir.display());
+        out += &format!(
+            "    Source {{ dir: {:?}, book: include_str!({:?}), guides: &[\n",
+            name(&dir),
+            book.to_str().unwrap()
+        );
+        for file in sorted(&dir) {
+            let file_name = name(&file);
+            // Hidden files (AppleDouble «._x.yml», editor locks) are not guides.
+            if file_name.starts_with('.') || !file.is_file() {
+                continue;
+            }
+            assert!(
+                !file_name.ends_with(".yaml"),
+                "{}: las guías usan la extensión .yml",
+                file.display()
+            );
+            if file_name.ends_with(".yml") && file_name != "libro.yml" {
+                out += &format!(
+                    "        ({:?}, include_str!({:?})),\n",
+                    file_name,
+                    file.to_str().unwrap()
+                );
+            }
+        }
+        out += "    ] },\n";
+    }
+    out += "];\n";
+    let generated = Path::new(&std::env::var("OUT_DIR").unwrap()).join("books.rs");
+    fs::write(generated, out).expect("generar la lista de libros");
+}
 fn main() {
+    books();
     let output = Path::new("target/web");
     // Only this build script owns target/web. Remove assets retired from the UI.
     if output.exists() {

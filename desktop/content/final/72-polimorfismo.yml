@@ -1,0 +1,503 @@
+id: 72
+chapter: 3
+paradigm: objetos
+name: "Polimorfismo (sin herencia; tipado dinámico)"
+description: |
+  Dos o más objetos son polimórficos para un tercero cuando este les manda el mismo mensaje sin
+  saber quién lo recibe ni cómo lo resuelve. En Wollok alcanza con entender el mensaje (nombre y
+  cantidad de parámetros): el tipo de un objeto es lo que entiende, no su clase.
+modules: "Módulo 03"
+frequency: "13/13 finales"
+frequency_note: |
+  Casi siempre como verdadero o falso justificado sobre un código que funciona: «hace falta una
+  superclase», «se agrega un tipo nuevo sin tocar nada», «hay buen uso del polimorfismo».
+theory: |
+  ## La idea
+
+  Cuando le mandás un mensaje a un objeto, le pedís algo sin decirle cómo hacerlo. El
+  **polimorfismo** aparece cuando el mismo envío de mensaje le puede llegar a objetos distintos y
+  cada uno lo resuelve con su propio método. Hacen falta tres objetos:
+
+  - un **observador**, que manda el mensaje;
+  - y al menos **dos objetos que lo entienden**, cada uno con un método distinto.
+
+  Esos objetos son **polimórficos para ese observador, respecto de ese mensaje**. El observador
+  puede cambiar la referencia de uno a otro y el envío queda igual: no se entera de quién lo recibe
+  ni de cómo lo resuelve.
+
+  Pensá en un control remoto universal. El botón de encender funciona con la tele, con el aire y
+  con el equipo de música, aunque por dentro cada aparato haga algo muy distinto. Además, el aire
+  entiende «bajar la temperatura» y la tele no, y no importa: para encenderlos alcanza con que los
+  tres entiendan ese botón. ¿Para quién es bueno esto? No para los aparatos, sino para **quien usa
+  el control**: no necesita saber cómo enciende cada uno. Esa complejidad queda escondida adentro
+  de cada objeto.
+
+  ## Un ejemplo: los viajes de Sofi
+
+  ```wollok
+  object subte {
+    method costo(kilometros) = 900
+  }
+
+  object taxi {
+    var property bajadaDeBandera = 1500
+    method costo(kilometros) = bajadaDeBandera + kilometros * 800
+  }
+
+  object bici {
+    var pinchada = false
+    method costo(kilometros) = 0
+    method pincharse() { pinchada = true }
+  }
+
+  object sofi {
+    var property medio = subte
+    var gastado = 0
+
+    method viajar(kilometros) { gastado = gastado + medio.costo(kilometros) }
+    method gastado() = gastado
+  }
+  ```
+
+  ```wollok
+  > sofi.viajar(5)     // medio es subte: suma 900
+  > sofi.medio(taxi)   // cambia la referencia, no el código de sofi
+  > sofi.viajar(5)     // el mismo envío evalúa otro método: suma 1500 + 5 * 800
+  > sofi.gastado()
+  ✓ 6400
+  ```
+
+  Qué hay que mirar:
+
+  - `subte`, `taxi` y `bici` son polimórficos **para `sofi`**, con el mensaje `costo(kilometros)`.
+  - Leyendo `viajar` no se puede saber qué método `costo` se va a evaluar. Depende del objeto al
+    que apunte `medio` cuando llega el mensaje: se decide **en tiempo de ejecución**.
+  - `taxi` entiende además `bajadaDeBandera(monto)`, y `bici`, `pincharse()`. No hace falta que
+    entiendan los mismos mensajes ni que tengan los mismos atributos: alcanza con el mensaje que
+    usa el observador. El polimorfismo es de **interfaz**, no de estructura.
+  - `subte` no usa los kilómetros, pero igual los recibe. Eso es lo que lo hace polimórfico con los
+    otros dos.
+
+  ## Un mensaje es nombre más cantidad de parámetros
+
+  En Wollok un mensaje se identifica por su nombre **y su aridad** (cuántos parámetros recibe).
+  `costo()` y `costo(kilometros)` son dos mensajes tan distintos como `costo(kilometros)` y
+  `precio(kilometros)`:
+
+  ```wollok
+  object distraida {
+    method gastoDe(medio) = medio.costo()   // se olvidó de los kilómetros
+  }
+  ```
+
+  ```wollok
+  > distraida.gastoDe(subte)
+  ✗ subte does not understand costo()
+  ```
+
+  `subte` tiene un método `costo`, pero con un parámetro: para Wollok, `costo()` es otro mensaje y
+  no lo entiende. Por eso un objeto que quiera sumarse al grupo tiene que entender **exactamente**
+  el mensaje que manda el observador, aunque ignore el parámetro.
+
+  Y al revés: que `taxi` y `subte` entiendan `costo(kilometros)` no dice nada de los otros
+  mensajes. Son polimórficos para quien les pide el costo, no para quien quiere cambiar la bajada
+  de bandera: `subte` no entiende `bajadaDeBandera(monto)`.
+
+  ## Tipado dinámico: el tipo es lo que el objeto entiende
+
+  ¿De qué tipo es `medio`? Wollok no te lo hace declarar. Para `sofi`, `medio` es «cualquier objeto
+  que entienda `costo(kilometros)` y devuelva un número». Ese es el contrato: nombre, aridad y qué
+  devuelve.
+
+  Esto es **tipado dinámico**: el método se busca cuando el mensaje llega al objeto (method
+  lookup) y, si no está, falla en ese momento con `does not understand`. El editor de Wollok te
+  avisa antes cuando le mandás un mensaje que no existe directamente a un objeto bien conocido;
+  cuando el objeto llega por un parámetro o una referencia, como en `gastoDe(medio)`, recién se
+  sabe al ejecutar.
+
+  La consecuencia que más pregunta el final: en Wollok hay **polimorfismo sin herencia**. Que dos
+  objetos sean polimórficos no depende de que hereden de algo en común. Pueden ser polimórficos:
+
+  - objetos bien conocidos, como `subte` y `taxi`;
+  - instancias de clases que no tienen nada que ver entre sí;
+  - objetos anónimos, como los que se arman en un test;
+  - o cualquier mezcla de los anteriores.
+
+  ```wollok
+  test "Sofi paga lo que cobre cualquier medio" {
+    const remis = object {
+      method costo(kilometros) = 3000
+    }
+    sofi.medio(remis)
+    sofi.viajar(10)
+    assert.equals(3000, sofi.gastado())
+  }
+  ```
+
+  `remis` no tiene nombre ni clase, y `sofi` lo usa igual que a `subte`, sin cambiar una línea. Si
+  un objeto nuevo puede entrar así, el polimorfismo está bien aprovechado. Para qué sirve la
+  herencia lo vas a ver en el tema *Herencia, super, redefinición y clases abstractas*; para que
+  haya polimorfismo, no hace falta.
+
+  ## Polimorfismo contra preguntar el tipo
+
+  El polimorfismo existe para que el observador **no tome decisiones que le corresponden a otro
+  objeto**. Compará dos versiones de `viajar`:
+
+  ```wollok
+  // Sofi decide cómo cobra cada medio
+  method viajar(kilometros) {
+    if (medio == subte) gastado = gastado + 900
+    else if (medio.esTaxi()) gastado = gastado + medio.bajadaDeBandera() + kilometros * 800
+  }
+  ```
+
+  ```wollok
+  // Sofi delega: cada medio sabe cuánto cobra
+  method viajar(kilometros) { gastado = gastado + medio.costo(kilometros) }
+  ```
+
+  La primera ni siquiera anda con los medios de arriba: `taxi` y `bici` no entienden `esTaxi()`, y
+  con cualquiera de los dos `viajar` falla. Suponé que se lo agregás a los dos. Igual quedan tres
+  problemas: cada medio nuevo obliga a tocar `viajar`; `sofi` conoce detalles que no son suyos (la
+  bajada de bandera, la tarifa por kilómetro); y el `remis` del test rompe, porque no entiende
+  `esTaxi()`.
+
+  Ojo con una trampa: si todos los medios entendieran `esTaxi()`, técnicamente serían polimórficos
+  con ese mensaje. Pero es **preguntar el tipo con otro nombre**: la decisión sigue en el
+  observador, y cada medio nuevo suma una rama al `if`. Con un string (`tipo == "taxi"`) es peor:
+  un tipo nuevo no da error. Si hay un `else` final, cae en él y se comporta como ese tipo; si no
+  lo hay, no entra en ninguna rama. Más que «¿entienden el mismo mensaje?», la pregunta de diseño
+  es **«¿quién toma la decisión?»**: la tiene que tomar el objeto que tiene la información
+  (delegación).
+
+  ## Errores comunes
+
+  - **Decir «son polimórficos» sin decir para quién ni con qué mensaje.** «`subte` y `taxi` son
+    polimórficos para `sofi` con `costo(kilometros)`» es una respuesta; «son polimórficos entre
+    sí» no lo es.
+  - **Pedir que entiendan los mismos mensajes o tengan los mismos atributos.** Alcanza con los
+    mensajes que usa el observador. `subte` no tiene atributos y `taxi` sí.
+  - **Dar por hecho que hace falta una superclase, una clase abstracta o una interfaz.** Antes de
+    afirmarlo, buscá qué mensajes manda el observador y fijate si cada objeto ya los entiende, con
+    la misma aridad. Si los entienden, ya son polimórficos para él.
+  - **Mirar solo el nombre.** `costo()` y `costo(kilometros)` son mensajes distintos. Si uno de los
+    objetos no necesita el parámetro, igual lo tiene que recibir.
+  - **Olvidarse de qué devuelve.** Si `bici.costo(kilometros)` devolviera `"gratis"`, la cuenta de
+    `sofi` fallaría al sumar. El contrato incluye qué tipo de respuesta da.
+  - **Confundir «todos entienden `esX()`» con buen polimorfismo.** Si el mensaje solo sirve para
+    que el observador pregunte y decida con un `if`, el polimorfismo no se aprovecha.
+  - **Creer que leyendo al observador se sabe qué método corre.** Se sabe qué mensaje manda; qué
+    método se evalúa depende del objeto que lo reciba en ese momento.
+
+  ## Cómo lo pregunta el final
+
+  El polimorfismo aparece en la parte de objetos de los 13 finales de 2023 a 2025. Casi siempre te
+  dan un código que funciona pero está mal diseñado, y te piden verdaderos o falsos justificados.
+  Las formas que más se repiten:
+
+  1. **«Hace falta una superclase para que sean polimórficos».** *18/10/2024 C1a*: «Es necesario
+     agregar la superclase `Evento` para que los tipos de evento sean polimórficos».
+     *28/02/2015 A1b*, en Smalltalk: «Para poder lograr el polimorfismo entre `Publicidad` y
+     `PublicidadNoTradicional`, es necesario el uso de herencia». No contestes con la definición
+     de memoria: buscá qué mensajes les manda el observador, fijate si cada objeto los entiende
+     (con la misma aridad) y recién ahí decidí si la superclase aporta algo.
+  2. **«Se puede agregar un tipo nuevo sin modificar los métodos»**, cuando el tipo es un string con
+     `if`. *27/07/2024 C1a*: un plan «ilimitado» en la clase `Linea`, «poniendo un string diferente
+     en la variable plan». *21/12/2024 A1a*: una cuenta «Pro». Seguí el string nuevo por cada `if`:
+     en 27/07/2024, `"ilimitado"` no es `"prepago"` ni `"factura"`, así que cae en el `else` del
+     plan control y queda sujeto a `limiteKb`. Es falso, y la justificación es ese recorrido
+     concreto.
+  3. **«Hay buen uso de polimorfismo porque se manda el mismo mensaje a todos».** *09/12/2017 A1a y
+     A1b*: la misma afirmación dos veces, una con `costo(producto)` y otra con `esOka()`, los dos
+     mensajes que la compra les manda a los envíos. Que todos los entiendan no alcanza: mirá qué
+     hace el observador con la respuesta. Si le delega un cálculo al envío, aprovecha el
+     polimorfismo; si la usa para decidir él con un `if`, está preguntando el tipo.
+  4. **Mismo nombre, distinta aridad.** *28/02/2015 A1a*, en Smalltalk: «todas entienden el
+     mensaje `costo:`», cuando una clase define `costo` y la otra `costo:`. Antes de decir que son
+     polimórficos, contá los parámetros.
+  5. **«¿Qué ventajas tiene?».** *16/07/2016 A1*: «¿Cuáles serían las ventajas de que los obreros
+     sean polimórficos para el empresario?». Contestá desde el observador: qué mensaje manda, qué
+     no necesita saber y qué no tiene que tocar cuando aparece un tipo nuevo.
+  6. **«¿Se puede agregar algo sin cambiar lo desarrollado?»**, sobre tu propia solución.
+     *27/09/2023 C2*: sumar a la crítica Rosenda. *07/12/2024, Objetos 1d*: un jugador «flexible».
+     Si quien usa a los críticos o a los jugadores solo les manda un mensaje, el nuevo es un objeto
+     más que lo entiende.
+  7. **«¿Qué conceptos aplicaste?».** Escribir «polimorfismo» no suma si no decís dónde: nombrá al
+     observador, el mensaje y los objetos polimórficos. El final del 07/12/2024 aclara que
+     conceptos triviales como «objeto», «mensaje» o «referencia» no cuentan.
+
+  Y la advertencia que traen todos: *«Respuestas en exceso generales son tan malas como respuestas
+  incompletas»*. Justificá siempre con el código del enunciado.
+exercises:
+  - name: "Publicidades: ¿son polimórficas?"
+    level: facil
+    source: "Final 24/02/2024 · A1c"
+    legacy: [4105]
+    description: |
+      *(Final 24/02/2024)*
+
+      ```wollok
+      class PublicidadNoTradicional {
+        method costo() { ... }
+      }
+      class PublicidadTradicional {
+        method costo(cliente) { ... }
+      }
+      ```
+
+      **V o F:** Sería fácil agregar `costoTotal()` al cliente, porque todas las publicidades
+      entienden `costo`.
+    choices:
+      - "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
+      - option: "Verdadero: las dos tienen un método que se llama costo."
+        why: |
+          Mirando solo el nombre parecen el mismo mensaje. Pero en Wollok un mensaje se identifica
+          por nombre **y** cantidad de parámetros: `costo()` y `costo(cliente)` son mensajes
+          distintos. Si el cliente le manda `costo(self)` a una `PublicidadNoTradicional`, falla
+          porque no lo entiende.
+      - option: "Verdadero: Wollok ignora los parámetros que sobran."
+        why: |
+          Algunos lenguajes, como JavaScript, toleran argumentos de más; Wollok no. Mandar
+          `costo(cliente)` a un objeto que solo define `costo()` produce un error de mensaje no
+          entendido. Para que sean polimórficas, la no tradicional tiene que definir
+          `costo(cliente)` aunque ignore el parámetro.
+      - option: "Falso: porque no heredan de una misma clase."
+        why: |
+          El veredicto es correcto, pero la razón es la de siempre en los finales y es falsa. Sin
+          superclase común igual podrían ser polimórficas si las dos entendieran `costo(cliente)`.
+          El problema real es la aridad: `costo()` y `costo(cliente)` son mensajes distintos.
+    answer: "Falso: costo() y costo(cliente) son mensajes distintos, porque la cantidad de parámetros es parte del mensaje. No son polimórficas."
+    explanation: |
+      Un mensaje se identifica por **nombre y aridad**. Para que sean polimórficas, las dos
+      tienen que entender `costo(cliente)`, aunque la no tradicional no use el parámetro. Así
+      `cliente.costoTotal() = publicidades.sum({ p => p.costo(self) })` funciona para todas.
+  - name: "Obreros: el empresario paga sin preguntar"
+    level: parcial
+    source: "Final 16/07/2016 · Parte A"
+    description: |
+      *(Final 16/07/2016, Parte A. El enunciado no daba los básicos de las categorías: los fijamos
+      acá.)*
+
+      Un empresario quiere saber cuánto les tiene que pagar por mes a todos sus obreros. Hay tres
+      tipos de obrero, y cada uno tiene que entender `sueldo()`:
+
+      - **De construcción:** cobra dos quincenas por mes.
+      - **De planta:** cobra el básico de su categoría más las horas extra. Cada hora extra se paga
+        al 150 % de la hora normal, que vale el básico / 40. A los aprendices no les pagan las horas
+        extra. Con el tiempo puede cambiar de categoría: `obrero.categoria(experto)`.
+      - **Contratista:** cobra la suma de los importes de sus trabajos del mes.
+
+      Las categorías son `aprendiz` (básico $40000), `estandar` ($60000) y `experto` ($80000). Cada
+      una tiene que entender `basico()` y `horasExtraPagas(horas)`: cuántas de esas horas extra se
+      pagan. El obrero de planta solo le pide a su categoría esos dos mensajes: la categoría nueva
+      de las pruebas no entiende otros.
+
+      Las pruebas crean los objetos así:
+
+      ```wollok
+      new ObreroDeConstruccion(montoPorQuincena = 30000)
+      new ObreroDePlanta(categoria = estandar, horasExtra = 8)
+      new Contratista(trabajos = [12000, 30000])
+      new Empresario(obreros = [obrero1, obrero2]).totalAPagarPorMes()
+      ```
+
+      Las pruebas suman un obrero y una categoría que tu código no conoce (objetos anónimos
+      definidos en el test): tienen que funcionar sin tocar tu solución.
+    hint: |
+      Hay dos observadores: el empresario, que solo le pide `sueldo()` a cada obrero, y el obrero
+      de planta, que le pide a su categoría lo que necesita. Ninguno pregunta de qué tipo es el otro.
+    initial: |
+      class Empresario {
+        const obreros = []
+      }
+
+      class ObreroDeConstruccion {
+        const montoPorQuincena
+      }
+
+      class ObreroDePlanta {
+        var property categoria
+        const horasExtra = 0
+      }
+
+      class Contratista {
+        const trabajos = []
+      }
+
+      object aprendiz {
+      }
+
+      object estandar {
+      }
+
+      object experto {
+      }
+    test: |
+      describe "Obreros y empresario" {
+        test "El obrero de construcción cobra dos quincenas" {
+          assert.equals(60000, new ObreroDeConstruccion(montoPorQuincena = 30000).sueldo())
+        }
+        test "El de planta cobra el básico más las horas extra al 150 %" {
+          // Estándar: la hora normal vale 60000 / 40 = 1500 y la extra, 2250.
+          assert.equals(78000, new ObreroDePlanta(categoria = estandar, horasExtra = 8).sueldo())
+        }
+        test "Al aprendiz no le pagan las horas extra" {
+          assert.equals(40000, new ObreroDePlanta(categoria = aprendiz, horasExtra = 10).sueldo())
+        }
+        test "Un obrero de planta puede cambiar de categoría" {
+          const obrero = new ObreroDePlanta(categoria = aprendiz, horasExtra = 4)
+          obrero.categoria(experto)
+          assert.equals(92000, obrero.sueldo())
+        }
+        test "El contratista cobra la suma de sus trabajos del mes" {
+          assert.equals(42000, new Contratista(trabajos = [12000, 30000]).sueldo())
+          assert.equals(0, new Contratista(trabajos = []).sueldo())
+        }
+        test "El empresario suma lo que cobra cada obrero" {
+          const empresario = new Empresario(obreros = [
+            new ObreroDeConstruccion(montoPorQuincena = 30000),
+            new ObreroDePlanta(categoria = estandar, horasExtra = 8),
+            new Contratista(trabajos = [12000, 30000])
+          ])
+          assert.equals(180000, empresario.totalAPagarPorMes())
+        }
+        test "Sin obreros, el empresario no paga nada" {
+          assert.equals(0, new Empresario(obreros = []).totalAPagarPorMes())
+        }
+        test "Un tipo de obrero nuevo no obliga a tocar al empresario" {
+          const changarin = object {
+            method sueldo() = 15000
+          }
+          const empresario = new Empresario(obreros = [changarin, new Contratista(trabajos = [5000])])
+          assert.equals(20000, empresario.totalAPagarPorMes())
+        }
+        test "Una categoría nueva no obliga a tocar al obrero de planta" {
+          // Al capataz le pagan como mucho 5 horas extra. Su hora extra vale 100000 / 40 * 1.5 = 3750.
+          const capataz = object {
+            method basico() = 100000
+            method horasExtraPagas(horas) = horas.min(5)
+          }
+          assert.equals(118750, new ObreroDePlanta(categoria = capataz, horasExtra = 8).sueldo())
+        }
+        test "Cada categoría dice cuántas de las horas extra se pagan" {
+          const categorias = [aprendiz, estandar, experto]
+          assert.equals([0, 10, 10], categorias.map({ categoria => categoria.horasExtraPagas(10) }))
+        }
+      }
+    solution: |
+      class Empresario {
+        const obreros = []
+
+        method totalAPagarPorMes() = obreros.sum({ obrero => obrero.sueldo() })
+      }
+
+      class ObreroDeConstruccion {
+        const montoPorQuincena
+
+        method sueldo() = montoPorQuincena * 2
+      }
+
+      class ObreroDePlanta {
+        var property categoria
+        const horasExtra = 0
+
+        method sueldo() =
+          categoria.basico() + categoria.horasExtraPagas(horasExtra) * self.valorHoraExtra()
+        method valorHoraExtra() = categoria.basico() / 40 * 1.5
+      }
+
+      class Contratista {
+        const trabajos = []
+
+        method sueldo() = trabajos.sum()
+      }
+
+      object aprendiz {
+        method basico() = 40000
+        method horasExtraPagas(horas) = 0
+      }
+
+      object estandar {
+        method basico() = 60000
+        method horasExtraPagas(horas) = horas
+      }
+
+      object experto {
+        method basico() = 80000
+        method horasExtraPagas(horas) = horas
+      }
+    expectations:
+      - { binding: ObreroDePlanta, inspection: "Not:Uses:aprendiz" }
+    explanation: |
+      - **Dos observadores, ninguna superclase.** Para el empresario, los tres obreros son
+        polimórficos con `sueldo()`. Para el obrero de planta, las categorías son polimórficas con
+        `basico()` y `horasExtraPagas(horas)`. Las clases de obreros no comparten nada salvo ese
+        mensaje, y el changarín del test, un objeto anónimo sin clase, entra igual.
+      - **El aprendiz sin `if`.** Cada categoría responde cuántas de las horas extra se pagan, y el
+        obrero de planta no pregunta cuál es. Por eso el capataz del test, que paga hasta 5, funciona
+        sin tocar `ObreroDePlanta`. Con un `if (categoria == aprendiz)`, el obrero vuelve a decidir
+        por la categoría: si para las demás ignora `horasExtraPagas`, al capataz le pagaría las 8
+        horas; si la usa, o el aprendiz no cumple el contrato o el `if` sobra. Por eso las pruebas
+        les piden `horasExtraPagas(horas)` a las tres categorías, y se revisa que `ObreroDePlanta`
+        no nombre a `aprendiz`.
+      - **Cambiar de categoría es cambiar la referencia.** `obrero.categoria(experto)` no toca el
+        envío `categoria.basico()`: cambia el objeto que lo recibe.
+      - Es lo que pedía el punto A1 del mismo final, «¿cuáles serían las ventajas de que los obreros
+        sean polimórficos para el empresario?»: el empresario no sabe cómo se calcula cada sueldo, y
+        un tipo de obrero nuevo no lo obliga a cambiar.
+      - Que las categorías sean objetos, y no subclases de `ObreroDePlanta`, es lo que permite
+        cambiar de categoría. El A2 de ese final discute justamente eso; se ve en el tema
+        *Herencia vs. composición*.
+  - name: "Peajes: ¿hace falta Vehiculo?"
+    level: final
+    source: "Final 03/08/2024 · C1a"
+    legacy: [4101]
+    description: |
+      *(Final 03/08/2024. El del 14/12/2024 es igual, con un parque de diversiones.)*
+
+      **V o F:** La clase `Vehiculo` es necesaria para que la autopista pueda tratar a todos los
+      vehículos por igual.
+    context: |
+      Los autos pagan $10 por eje y los camiones $20 por eje. Se paga con Pass (descuenta un
+      peaje disponible), efectivo o Sube (descuenta el monto más un 10 % de servicio). El
+      diagrama tiene una clase `Vehiculo` y debajo `Auto` y `Camion` (que definen `tarifa()`).
+      Debajo de cada una hay tres subclases: `AutoConPass`, `AutoConSube`, `AutoConEfectivo`,
+      `CamionConPass`, etc., que definen `pagarPeaje()`.
+
+      ```wollok
+      class Autopista {
+        const vehiculos = []
+        var saldo = 0
+        method cobrarPeaje() { vehiculos.forEach({ v => self.cobrarleA(v) }) }
+        method cobrarleA(vehiculo) {
+          saldo = saldo + vehiculo.tarifa()
+          vehiculo.pagarPeaje()
+        }
+      }
+      ```
+    choices:
+      - "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
+      - option: "Verdadero: sin una superclase común no se pueden poner en la misma lista."
+        why: |
+          Viene de lenguajes con tipado estático, donde una lista se declara de un tipo y solo
+          acepta objetos de ese tipo. En Wollok las listas son heterogéneas: `vehiculos` puede
+          tener un `AutoConPass` y un `CamionConSube` aunque no compartan nada. Lo único que le
+          importa a `cobrarleA` es que cada uno entienda `tarifa()` y `pagarPeaje()`.
+      - option: "Verdadero: el polimorfismo requiere herencia."
+        why: |
+          Es la idea de Java o C#, donde el compilador exige un tipo común. Wollok tiene tipado
+          dinámico: el polimorfismo existe cuando dos objetos entienden el mismo mensaje, sin
+          importar su clase. Si `Auto` y `Camion` no heredaran de `Vehiculo`, la `Autopista`
+          seguiría funcionando igual mientras ambos respondan `tarifa()` y `pagarPeaje()`.
+      - option: "Falso: porque Wollok no permite clases abstractas."
+        why: |
+          El veredicto es correcto, pero la justificación no. Wollok sí permite clases
+          abstractas: alcanza con declarar un método sin cuerpo, como `method tarifaPorEje()` en
+          la solución. Y aunque no las permitiera, no tendría nada que ver: la superclase sobra
+          porque el polimorfismo no depende de la herencia.
+    answer: "Falso: en Wollok alcanza con que todos entiendan tarifa() y pagarPeaje(). La superclase solo sirve si hay código común para heredar."
+    explanation: |
+      Wollok tiene **tipado dinámico**: el polimorfismo depende de qué mensajes entiende cada
+      objeto, no de su clase. Una superclase se justifica para **reutilizar código**, no para
+      "habilitar" el polimorfismo.

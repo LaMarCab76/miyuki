@@ -289,7 +289,11 @@ function renderResult() {
   const expectations=(r.expectations||[]).filter(e=>!e.result).map(e=>`<li>${escape(e.expectation?.binding)} · ${escape(e.expectation?.inspection)}</li>`).join('');
   // Catalog markdown arrives sanitized from Rust, like the corollary.
   const c=r.choice;
-  const choice=c?`<p><strong>Elegiste:</strong> ${escape(c.chosen)}</p>
+  // A multiple selection explains each option marked by mistake and each correct one left out.
+  const explained=(title,items)=>items?.length?`<div class="choice-feedback"><h5>${title}</h5>${items.map(i=>`<p><strong>${escape(i.option)}</strong></p>${i.why}`).join('')}</div>`:'';
+  const choice=c?.answers?`${explained('Marcaste de más',c.wrong)}${explained('Te faltó marcar',c.missing)}
+    <div class="choice-feedback choice-right"><h5>Las correctas</h5><ul>${c.answers.map(a=>`<li>${escape(a)}</li>`).join('')}</ul>${c.explanation||''}</div>`
+    :c?`<p><strong>Elegiste:</strong> ${escape(c.chosen)}</p>
     ${c.why?`<div class="choice-feedback"><h5>Por qué no es correcta</h5>${c.why}</div>`:''}
     ${c.answer?`<div class="choice-feedback choice-right"><h5>La respuesta correcta</h5><p>${escape(c.answer)}</p>${c.explanation||''}</div>`:''}`:'';
   $('result').innerHTML=`<section class="bs-callout bs-callout-${r.status==='passed'?'success':r.status==='passed_with_warnings'?'warning':'danger'}">

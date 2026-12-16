@@ -1,0 +1,645 @@
+id: 66
+chapter: 2
+paradigm: logico
+name: "Inversibilidad a fondo: análisis por argumento y contraejemplos"
+description: |
+  Cómo decidir, argumento por argumento, si un predicado es inversible; qué construcciones no ligan
+  hacia afuera (`not`, `forall`, `findall`) o necesitan sus variables ya ligadas (`is` y las
+  comparaciones), y cómo se arreglan con generadores o reordenando; y cómo armar un contraejemplo
+  que muestre que una solución no cumple lo pedido.
+modules: "Módulos 2 a 4"
+frequency: "12/13 finales"
+frequency_note: "Inversibilidad y generadores aparecen en 12 de los 13 finales de 2023 a 2025; not, forall y findall mal usados, en los 13."
+theory: |
+  ## La idea: inversible *para un argumento*
+
+  En Prolog no hay entradas ni salidas: un predicado relaciona individuos, y cada argumento puede
+  llegar ligado (un individuo) o libre (una variable). Un predicado es **inversible para un
+  argumento** cuando lo podés consultar con ese argumento libre y Prolog te responde, una por una,
+  las soluciones: los individuos que hacen verdadera la consulta. Los hechos son totalmente
+  inversibles; las reglas, depende de cómo estén escritas.
+
+  Por eso la pregunta «¿es inversible?» casi nunca se contesta con un sí o un no a secas. Se
+  contesta **argumento por argumento**: para cada uno, imaginás la consulta con ese argumento libre
+  (y los demás ligados) y seguís qué le pasa a la variable adentro de la regla.
+
+  Cuando un predicado no es inversible para un argumento, el síntoma no siempre es un error. Hay
+  cuatro, y conviene reconocerlos:
+
+  | Síntoma | Causa típica |
+  | --- | --- |
+  | Error: `Arguments are not sufficiently instantiated` | un `is` o un `>` con una variable libre |
+  | `false`, aunque hay soluciones | un `not` sin generador |
+  | `true` sin ligar la variable | un `forall` sin generador, o un argumento de la cabeza que el cuerpo no usa |
+  | Una sola respuesta, con el total de todos | un `findall` sin generador |
+
+  Los tres últimos son los peligrosos: la consulta «anda», pero responde otra pregunta.
+
+  ## Generadores: cada variable nace en un predicado inversible
+
+  La regla que resume todo el tema: **cada variable tiene que usarse por primera vez en un predicado
+  inversible que la ligue**. A ese predicado se lo llama **generador**: enumera el dominio de la
+  variable (los cocineros, los números de la ruleta, los años de la carrera) para que lo que viene
+  después trabaje con individuos concretos.
+
+  Un generador puede estar definido:
+
+  - por extensión, con un hecho por individuo: `cocinero(remy).`, `cocinero(colette).`…
+  - por comprensión, a partir de lo que ya hay: `cocinero(C) :- prepara(C, _).`
+  - como un rango: `numeroRuleta(N) :- between(1, 36, N).`
+
+  El orden importa. Como fórmula lógica, la regla dice lo mismo con los antecedentes en cualquier
+  orden, pero el motor los prueba de izquierda a derecha: si el generador va después del predicado
+  que necesitaba la variable ligada, llega tarde.
+
+  Los ejemplos usan esta base:
+
+  ```prolog
+  cocinero(remy).
+  cocinero(colette).
+  cocinero(skinner).
+
+  % prepara(Cocinero, Plato)
+  prepara(remy, ratatouille).
+  prepara(remy, sopa).
+  prepara(colette, sopa).
+
+  % calorias(Plato, Calorias)
+  calorias(ratatouille, 300).
+  calorias(sopa, 150).
+  calorias(flan, 400).
+  ```
+
+  ## Lo que no liga (o necesita llegar ligado)
+
+  ### `not/1`
+
+  `not` solo dice si su consulta tiene alguna solución. Nunca liga nada hacia afuera: el motor sabe
+  encontrar los individuos que **cumplen** una relación, no los que no la cumplen (por universo
+  cerrado, no conoce a nadie más).
+
+  ```prolog
+  desocupado(Cocinero) :- not(prepara(Cocinero, _)).
+  % ?- desocupado(skinner).   true
+  % ?- desocupado(Quien).     false   (¡y skinner lo es!)
+
+  % Con generador:
+  desocupado(Cocinero) :- cocinero(Cocinero), not(prepara(Cocinero, _)).
+  % ?- desocupado(Quien).     Quien = skinner.
+  ```
+
+  Con `Cocinero` libre, el `not` pregunta «¿no existe nadie que prepare algo?», y como existe, falla.
+  Ojo con el `_` de adentro: ese sí puede quedar libre, porque es parte de la pregunta («no prepara
+  *ningún* plato») y no sale del `not`. Lo que tiene que llegar ligado es lo que el `not` comparte
+  con el resto de la regla. Y como `not` tiene aridad 1, para negar una conjunción van dobles
+  paréntesis: `not((p(X), q(X)))`.
+
+  ### `forall/2`
+
+  `forall(Antecedente, Consecuente)` dice «todo lo que cumple el antecedente cumple el
+  consecuente». Las variables que llegan libres quedan cuantificadas: el `forall` las recorre todas.
+
+  ```prolog
+  % Un cocinero es ordenado si todos sus platos tienen las calorías registradas.
+  ordenado(Cocinero) :- forall(prepara(Cocinero, Plato), calorias(Plato, _)).
+  % ?- ordenado(Quien).   true   (sin ligar Quien: revisó los platos de todos)
+  ```
+
+  Con un `forall` hay que tomar dos decisiones:
+
+  1. **Qué se liga antes.** Lo que dice de quién hablamos (`Cocinero`) se genera antes del `forall`.
+     Lo que se recorre (`Plato`) queda libre a propósito: si lo ligaras antes, el `forall` revisaría
+     un solo plato y se volvería un existencial.
+  2. **Con qué generador.** Si el antecedente no tiene soluciones, el `forall` es verdadero
+     (vacuidad: una implicación con antecedente falso es verdadera). Con `cocinero(Cocinero)`,
+     skinner, que no prepara nada, resulta ordenado; con `prepara(Cocinero, _)`, solo entran remy y
+     colette. Ninguna es «la correcta» en abstracto: depende de lo que pide el enunciado.
+
+  ### `findall/3`
+
+  `findall` junta en una lista todas las soluciones de una consulta, pero tampoco liga hacia afuera.
+  Sin generador, la variable que querías fijar queda libre adentro y el `findall` junta las
+  soluciones de **todos**:
+
+  ```prolog
+  cantidadDePlatos(Cocinero, Cantidad) :-
+      findall(Plato, prepara(Cocinero, Plato), Platos),
+      length(Platos, Cantidad).
+  % ?- cantidadDePlatos(Quien, N).   N = 3.   (una sola respuesta, con Quien sin ligar)
+  ```
+
+  Con `cocinero(Cocinero)` adelante responde remy 2, colette 1 y skinner 0. Con
+  `prepara(Cocinero, _)`, skinner directamente no aparece (`cantidadDePlatos(skinner, N)` da
+  `false`) y remy aparece dos veces, una por plato. Otra vez, el generador elegido cambia la
+  respuesta; en general, es más sano un 0 que un `false`.
+
+  ### `is/2` y las comparaciones
+
+  `is` evalúa la expresión de la derecha, y para eso todas sus variables tienen que estar ligadas.
+  Lo mismo pasa con `>`, `<`, `>=` y `=<`: no hay forma de enumerar «todos los números mayores
+  que 200».
+
+  ```prolog
+  excedente(Plato, Exceso) :- Exceso is Cal - 200, calorias(Plato, Cal), Cal > 200.
+  % ?- excedente(flan, E).   ERROR: Arguments are not sufficiently instantiated
+
+  excedente(Plato, Exceso) :- calorias(Plato, Cal), Cal > 200, Exceso is Cal - 200.
+  % ?- excedente(P, E).      P = ratatouille, E = 100 ; P = flan, E = 200.
+  ```
+
+  Fijate que acá el arreglo no es agregar un generador sino **reordenar**: el que liga `Cal` ya
+  estaba en la regla, pero más tarde. Y `=` no reemplaza a `is`: `Exceso = Cal - 200` unifica
+  `Exceso` con la estructura `300 - 200`, no con el número 100.
+
+  ### Predicados dados con restricciones
+
+  Muchos predicados no son inversibles para todos sus argumentos: `member/2` lo es solo para el
+  primero (no tiene sentido pedir «todas las listas que contienen al 4»). En el final suele aparecer
+  un predicado que te dan hecho, con una aclaración sobre los argumentos para los que es inversible.
+  Eso quiere decir que los demás tienen que llegarle ligados, y te toca revisar de dónde sale cada
+  uno de esos valores en la regla:
+
+  ```prolog
+  % combinaCon(Plato, Vino): dado, solo inversible para el primer argumento
+  % (dado un vino, encuentra los platos; con el vino libre, no puede).
+  recomienda(Cocinero, Vino) :- prepara(Cocinero, Plato), combinaCon(Plato, Vino).
+  % Para Cocinero, sí: lo liga prepara/2. Para Vino, no: llega libre a combinaCon/2.
+
+  recomienda(Cocinero, Vino) :- vino(Vino), prepara(Cocinero, Plato), combinaCon(Plato, Vino).
+  % Con un generador de vinos adelante, Vino ya llega ligado.
+  ```
+
+  ### Argumentos de la cabeza que el cuerpo no liga
+
+  Si un argumento de la cabeza no aparece en el cuerpo (o es `_`), la regla vale «para cualquiera»,
+  y la consulta con ese argumento libre responde `true` sin decir quién:
+
+  ```prolog
+  puedeProbar(_, Plato) :- calorias(Plato, _).
+  % ?- puedeProbar(Quien, sopa).   true   (Quien sin ligar)
+  ```
+
+  No es inversible para ese argumento: si el enunciado habla de clientes, falta un generador como
+  `cliente(Quien)`.
+
+  ## Cómo analizarlo, argumento por argumento
+
+  1. Elegí un argumento y suponé que llega libre (y los demás, ligados).
+  2. Seguí la variable de izquierda a derecha, cláusula por cláusula. ¿Dónde aparece por primera vez?
+     - En un predicado inversible que la liga (un hecho, un generador): bien.
+     - Adentro de un `not`, un `forall` o un `findall`, en un `is` o una comparación, en un argumento
+       restringido de un predicado dado, o en ningún lado: no es inversible para ese argumento.
+  3. Si el predicado tiene varias cláusulas, tiene que andar en **todas**: el motor las prueba en
+     orden, y un error en una corta la consulta entera.
+  4. Confirmalo con una consulta concreta y decí qué responde: error, `false`, `true` sin ligar o un
+     total.
+  5. Proponé el arreglo: qué generador, dónde (antes del primer uso) y con qué dominio. Si el dominio
+     es infinito (todos los números, todos los textos), se acota con hechos o con `between/3`.
+
+  Aplicado a esta regla:
+
+  ```prolog
+  sugerencia(Cocinero, Plato, Limite) :-
+      prepara(Cocinero, Plato),
+      calorias(Plato, Cal),
+      Cal =< Limite.
+  ```
+
+  | Argumento | ¿Inversible? | Por qué |
+  | --- | --- | --- |
+  | `Cocinero` | Sí | lo liga `prepara/2`, que es un hecho |
+  | `Plato` | Sí | también lo liga `prepara/2` |
+  | `Limite` | No | llega libre a `=<`: `sugerencia(remy, sopa, L)` da error |
+
+  Si `Limite` es un dato de entrada, alcanza con decirlo y justificarlo. Si el enunciado pidiera que
+  la regla sea inversible también para ese argumento, haría falta un generador de los límites
+  posibles antes de comparar.
+
+  ## Contraejemplos: probar que una solución no cumple
+
+  Otra consigna fija del final: «¿la solución cumple con lo pedido? Justificá con un ejemplo», o
+  «mostrá un caso en el que las dos soluciones respondan distinto». Un contraejemplo completo tiene
+  cuatro partes: **los hechos** (los mínimos), **la consulta**, **qué responde** la solución y **qué
+  debería responder** según el enunciado.
+
+  Las diferencias casi siempre salen de los mismos lugares:
+
+  - **Existencial contra universal.** Una conjunción se satisface con la primera combinación que
+    funcione: el backtracking busca *una* solución. Si el enunciado dice «todos», hace falta un
+    `forall`.
+  - **Vacuidad.** El `forall` es verdadero cuando no hay nada que recorrer; una conjunción, en cambio,
+    necesita que exista al menos un caso. Probá siempre con el individuo «vacío», el que no tiene
+    nada.
+  - **El generador.** Un 0 contra un `false`; el que no hizo nada contra el que no existe.
+  - **Individuos inexistentes.** Sin generador, un `not` o un `forall` pueden dar `true` para
+    cualquier cosa, aunque no esté en la base.
+
+  Por ejemplo: «un cocinero es pesado si **todos** los platos que prepara tienen más de 250
+  calorías».
+
+  ```prolog
+  pesado(Cocinero) :- prepara(Cocinero, Plato), calorias(Plato, Cal), Cal > 250.
+  ```
+
+  Contraejemplo: con la base de arriba, remy prepara ratatouille (300) y sopa (150).
+  `pesado(remy)` da `true` por la ratatouille, y debería dar `false` por la sopa. La versión
+  correcta usa `forall`:
+
+  ```prolog
+  pesado(Cocinero) :-
+      prepara(Cocinero, _),
+      forall(prepara(Cocinero, Plato), (calorias(Plato, Cal), Cal > 250)).
+  ```
+
+  Y el generador `prepara(Cocinero, _)` no es decorativo: con `cocinero(Cocinero)`, skinner sería
+  pesado por vacuidad.
+
+  ## Errores comunes
+
+  - Esperar que `not`, `forall` o `findall` liguen variables.
+  - Decir «no es inversible» a secas: siempre es *para qué argumento*, y por qué.
+  - Confundir «no es inversible» con «da error»: también lo es un `false` injustificado, un `true`
+    sin ligar o una única respuesta con el total de todos.
+  - Poner el generador después del predicado que necesitaba la variable ligada.
+  - Ligar antes del `forall` la variable que tenía que recorrer: el universal se vuelve existencial.
+  - Creer que un `_` adentro de un `not` o de un `findall` es un problema: esas variables son parte
+    de la pregunta y no necesitan generador.
+  - Dar un contraejemplo sin hechos concretos, o sin decir qué responde cada solución.
+
+  ## Cómo lo pregunta el final
+
+  La inversibilidad aparece en 12 de los 13 finales de 2023 a 2025, casi siempre con alguno de
+  estos formatos:
+
+  - **Analizá la inversibilidad y arreglala.** 27/09/2023 A2 (un `forall` sin generador) y
+    19/07/2025 A2 (`laPasoMal/1`, escrito con `findall` + `length`; la practicás en el Fácil).
+  - **¿Qué responde la consulta existencial?** 27/07/2024 B1c pide qué contesta cada predicado con
+    la variable libre. 03/08/2024 B2: ¿qué consultas no funcionan como deberían?
+  - **¿Qué problema tiene este forall?** 18/10/2024 B2 muestra dos versiones de `marcaPopu` con un
+    `forall` y pide explicar el problema de cada una.
+  - **Inversibilidad con un predicado dado.** 24/02/2024 B2 y 14/12/2024 A2 dan un predicado que
+    «solo es inversible para su tercer parámetro» y piden analizar, argumento por argumento, una
+    regla que lo usa.
+  - **¿Cumple la lógica? Justificá con un ejemplo.** 24/02/2024 B1 y 14/12/2024 A1; en 09/12/2017
+    C1-C2: tres versiones de un mismo predicado, con una consulta existencial y dos individuales
+    para cada una, y «¿existe algún escenario ante el cual podría llegarse a respuestas distintas?».
+  - **Analizá tus propios predicados.** 07/12/2024 (Lógico, punto 4) y 06/12/2025 5c piden
+    consultas de ejemplo y el análisis de inversibilidad de lo que escribiste.
+exercises:
+  - name: "La pasó mal: not sin generador"
+    level: facil
+    source: "Final 19/07/2025 · A1-A2"
+    legacy: [4207]
+    description: |
+      *(Final 19/07/2025 · Parte A, puntos 1 y 2)*
+
+      En un parque de diversiones, `subioA/2` relaciona a una persona con un juego al que se subió,
+      y `disfruto/2`, con un juego que disfrutó:
+
+      ```prolog
+      subioA(prudencio, montaniaRusa(hulk)).
+      subioA(prudencio, autosChocadores).
+      subioA(hermenegildo, montaniaRusa(rockit)).
+      subioA(hermenegildo, simulador(minions)).
+      subioA(hermenegildo, autosChocadores).
+      subioA(rigoberta, simulador(ikran)).
+      subioA(brunilda, simulador(simpsons)).
+
+      disfruto(prudencio, montaniaRusa(hulk)).
+      disfruto(prudencio, autosChocadores).
+      disfruto(hermenegildo, simulador(minions)).
+      disfruto(rigoberta, simulador(ikran)).
+      ```
+
+      Alguien la pasó mal si no disfrutó ninguno de los juegos a los que se subió. El final daba una
+      versión con `findall` + `length` y pedía una alternativa. Una muy habitual es esta:
+
+      ```prolog
+      laPasoMal(Persona) :- not((subioA(Persona, Juego), disfruto(Persona, Juego))).
+      ```
+
+      ¿Qué responde la consulta `laPasoMal(Persona)`?
+    choices:
+      - "false: el not se prueba con Persona libre y, como alguien disfrutó algo, falla. Hay que generar la persona antes, por ejemplo con subioA(Persona, _)."
+      - option: "Persona = brunilda: es la única que no disfrutó ninguno de los juegos a los que se subió."
+        why: |
+          Es lo que uno querría que respondiera, y por eso tienta. Pero `not` no liga variables:
+          solo dice si su consulta tiene alguna solución. Con `Persona` libre,
+          `subioA(Persona, Juego), disfruto(Persona, Juego)` tiene solución porque **alguien**
+          (prudencio, por ejemplo) disfrutó un juego; entonces el `not` falla y la consulta da
+          `false`, sin devolver a nadie. `laPasoMal(brunilda)`, con la persona ligada, sí da `true`.
+      - option: "Error: not no puede recibir dos condiciones."
+        why: |
+          La duda es razonable, porque `not` tiene aridad 1. Para eso están los dobles paréntesis:
+          `(subioA(Persona, Juego), disfruto(Persona, Juego))` es **un** término (una conjunción), y
+          `not` lo acepta sin problema. No hay error; el problema es que `Persona` llega libre.
+      - option: "true una vez por cada persona de la base."
+        why: |
+          Supone que el `not` se prueba persona por persona, pero nadie genera `Persona` antes. Con
+          `Persona` libre, el `not` pregunta si existe alguien que se subió a un juego y lo disfrutó;
+          como existe, falla y da `false`. Incluso en una base donde nadie disfrutó nada, daría un
+          único `true` sin ligar `Persona`, no una respuesta por persona.
+    answer: "false: el not se prueba con Persona libre y, como alguien disfrutó algo, falla. Hay que generar la persona antes, por ejemplo con subioA(Persona, _)."
+    hint: "¿Qué variables liga un not?"
+    explanation: |
+      `not`, `forall` y `findall` **no ligan** variables: solo pueden responder sí o no (o juntar
+      una lista). Para que el predicado sea inversible, `Persona` se genera **antes**:
+
+      ```prolog
+      laPasoMal(Persona) :-
+          subioA(Persona, _),
+          not((subioA(Persona, Juego), disfruto(Persona, Juego))).
+      % ?- laPasoMal(Persona).   Persona = brunilda.
+      ```
+
+      El generador arregla otra cosa: sin él, `laPasoMal(pepe)` da `true` para alguien que ni
+      siquiera fue al parque. La versión original del final, con `findall` y `length`, tiene el
+      mismo problema: con `Persona` libre junta los juegos disfrutados de todos y también da
+      `false`.
+  - name: "Biblioteca: generadores para cuatro predicados"
+    level: parcial
+    description: |
+      Una biblioteca registra a sus socios, sus libros y los préstamos (la base está en «Código ya
+      cargado»). Alguien escribió estos cuatro predicados, pero **no son inversibles** (y uno ni
+      siquiera anda con todo ligado):
+
+      - `sinPrestamos(Socio)`: el socio no se llevó ningún libro.
+      - `lectorFiel(Socio, Autor)`: el socio se llevó al menos un libro, y todos los que se llevó
+        son de ese autor.
+      - `cantidadDePrestamos(Socio, Cantidad)`: cuántos libros se llevó el socio. Un socio sin
+        préstamos tiene 0 (no `false`).
+      - `diasDeAtraso(Socio, Titulo, Atraso)`: el préstamo es por 14 días; si el socio tuvo el libro
+        más tiempo, `Atraso` es la cantidad de días de más.
+
+      Arreglalos para que sean **inversibles para todos sus argumentos**: agregá los generadores que
+      falten y reordená lo que haga falta. Las pruebas consultan con todo ligado y también con
+      variables libres, por ejemplo `cantidadDePrestamos(Socio, Cantidad)`. Las respuestas
+      repetidas no importan: las pruebas no las cuentan.
+    extra: |
+      % socio(Nombre)
+      socio(ana).
+      socio(bruno).
+      socio(carla).
+      socio(dario).
+
+      % libro(Titulo, Autor, Paginas)
+      libro(rayuela, cortazar, 600).
+      libro(bestiario, cortazar, 160).
+      libro(ficciones, borges, 200).
+      libro(elAleph, borges, 220).
+      libro(martinFierro, hernandez, 150).
+
+      % prestamo(Socio, Titulo, DiasQueLoTuvo)
+      prestamo(ana, rayuela, 20).
+      prestamo(ana, ficciones, 5).
+      prestamo(bruno, elAleph, 10).
+      prestamo(bruno, ficciones, 3).
+      prestamo(carla, martinFierro, 30).
+    initial: |
+      % Ninguno de estos predicados es inversible. Arreglalos.
+
+      sinPrestamos(Socio) :-
+        not(prestamo(Socio, _, _)).
+
+      lectorFiel(Socio, Autor) :-
+        forall(prestamo(Socio, Titulo, _), libro(Titulo, Autor, _)).
+
+      cantidadDePrestamos(Socio, Cantidad) :-
+        findall(Titulo, prestamo(Socio, Titulo, _), Titulos),
+        length(Titulos, Cantidad).
+
+      diasDeAtraso(Socio, Titulo, Atraso) :-
+        Atraso is Dias - 14,
+        prestamo(Socio, Titulo, Dias),
+        Atraso > 0.
+    test: |
+      test(dario_no_se_llevo_nada) :- sinPrestamos(dario).
+      test(ana_se_llevo_libros, fail) :- sinPrestamos(ana).
+      test(quienes_no_se_llevaron_nada, set(Socio == [dario])) :- sinPrestamos(Socio).
+
+      test(bruno_es_fiel_a_borges) :- lectorFiel(bruno, borges).
+      test(ana_mezcla_autores, fail) :- lectorFiel(ana, borges).
+      test(sin_prestamos_no_es_fiel_a_nadie, fail) :- lectorFiel(dario, _).
+      test(fieles_a_borges, set(Socio == [bruno])) :- lectorFiel(Socio, borges).
+      test(autor_de_carla, set(Autor == [hernandez])) :- lectorFiel(carla, Autor).
+      test(todos_los_fieles, set(Socio-Autor == [bruno-borges, carla-hernandez])) :- lectorFiel(Socio, Autor).
+
+      test(ana_se_llevo_dos) :- cantidadDePrestamos(ana, 2).
+      test(dario_se_llevo_cero) :- cantidadDePrestamos(dario, 0).
+      test(cantidad_de_cada_socio, set(Socio-Cantidad == [ana-2, bruno-2, carla-1, dario-0])) :- cantidadDePrestamos(Socio, Cantidad).
+
+      test(rayuela_con_seis_dias_de_atraso) :- diasDeAtraso(ana, rayuela, 6).
+      test(atraso_de_carla, set(Atraso == [16])) :- diasDeAtraso(carla, martinFierro, Atraso).
+      test(ficciones_volvio_a_tiempo, fail) :- diasDeAtraso(ana, ficciones, _).
+      test(todos_los_atrasos, set(Socio-Titulo-Atraso == [ana-rayuela-6, carla-martinFierro-16])) :- diasDeAtraso(Socio, Titulo, Atraso).
+    solution: |
+      sinPrestamos(Socio) :-
+        socio(Socio),
+        not(prestamo(Socio, _, _)).
+
+      lectorFiel(Socio, Autor) :-
+        prestamo(Socio, Titulo, _),
+        libro(Titulo, Autor, _),
+        forall(prestamo(Socio, OtroTitulo, _), libro(OtroTitulo, Autor, _)).
+
+      cantidadDePrestamos(Socio, Cantidad) :-
+        socio(Socio),
+        findall(Titulo, prestamo(Socio, Titulo, _), Titulos),
+        length(Titulos, Cantidad).
+
+      diasDeAtraso(Socio, Titulo, Atraso) :-
+        prestamo(Socio, Titulo, Dias),
+        Dias > 14,
+        Atraso is Dias - 14.
+    explanation: |
+      Cada predicado tenía un problema distinto, y en cada uno importa **qué** generador se elige:
+
+      - `sinPrestamos/1`: el `not` no liga. El generador es `socio/1`, porque hay que recorrer a
+        todos los socios; generar con `prestamo(Socio, _, _)` no tendría sentido, porque justo se
+        buscan los que no tienen préstamos.
+      - `lectorFiel/2`: sin generador, `lectorFiel(Socio, Autor)` daba `true` sin ligar nada, y
+        `lectorFiel(dario, borges)` daba `true` por vacuidad (dario no se llevó nada). Generar con
+        un préstamo real (`prestamo/3` + `libro/3`) liga a los dos y exige que haya al menos un
+        libro. Con `socio(Socio)` y cualquier autor, dario seguiría siendo fiel a todos.
+        `OtroTitulo` queda libre a propósito: es lo que recorre el `forall`.
+      - `cantidadDePrestamos/2`: sin generador, el `findall` juntaba los préstamos de todos y
+        respondía una sola vez, 5. Con `socio/1`, dario da 0; con `prestamo(Socio, _, _)`, dario
+        no aparecería (`false`) y ana saldría dos veces.
+      - `diasDeAtraso/3`: no faltaba un generador, sino el orden: `is` y `>` necesitan `Dias`
+        ligado, y quien lo liga es `prestamo/3`. Y `Atraso = Dias - 14` no sirve: unifica con la
+        estructura `20 - 14`, no con el 6.
+
+      `lectorFiel/2` puede dar respuestas repetidas (bruno se llevó dos libros de Borges). Acá no
+      importa (las pruebas usan `set`), pero si después se cuentan con `findall` + `length`, sí.
+  - name: "Inscripción a finales: inversibilidad por argumento y contraejemplos"
+    level: final
+    source: "Final 24/02/2024 · B1-B2"
+    description: |
+      *(Final 24/02/2024 · Parte B, puntos 1 y 2)*
+
+      Necesitamos un sistema para que los alumnos de la facultad se inscriban a los finales de una
+      materia. Un alumno se puede anotar a un final cuando ya aprobó la cursada de la materia en
+      cuestión, no aprobó el final de esa materia todavía, y además aprobó los finales de todas las
+      materias correlativas, a menos que haya pasado menos de un año lectivo desde que aprobó la
+      cursada, en cuyo caso las correlatividades de final no aplican.
+
+      Se propuso esta solución:
+
+      ```prolog
+      puedeAnotarseAFinal(Alumno, Materia, Fecha):-
+        aproboCursada(Alumno, Materia, FechaFirma),
+        not(aproboFinal(Alumno, Materia, _)),
+        añosLectivosTranscurridos(FechaFirma, Fecha, 0).
+
+      puedeAnotarseAFinal(Alumno, Materia, _):-
+        aproboCursada(Alumno, Materia, _),
+        not(aproboFinal(Alumno, Materia, _)),
+        correlativa(Correlativa, Materia),
+        aproboFinal(Alumno, Correlativa, _).
+
+      % Dado, no hace falta escribirlo: solo es inversible para su tercer argumento.
+      % añosLectivosTranscurridos(FechaDesde, FechaHasta, AniosLectivos)
+      ```
+
+      - `aproboCursada/3` y `aproboFinal/3` son inversibles y relacionan un alumno, una materia y la
+        fecha en que aprobó la cursada o el final.
+      - `correlativa/2` relaciona dos materias tal que la primera es correlativa de la segunda, y es
+        inversible.
+      - `añosLectivosTranscurridos/3` relaciona dos fechas cualesquiera con los años lectivos que
+        transcurrieron entre ellas, y **solo es inversible para su tercer argumento**.
+
+      El final pedía: (1) ¿la solución cumple con la lógica pedida? Justificá con algún ejemplo.
+      (2) Analizá la inversibilidad de `puedeAnotarseAFinal/3` y, si no es inversible para algún
+      argumento, explicá qué habría que modificar o agregar.
+
+      Para cada argumento, pensá la consulta con ese argumento libre y los demás ligados.
+      **Marcá todas las afirmaciones correctas.**
+    choices:
+      - option: "Es inversible para Alumno: en las dos cláusulas lo liga aproboCursada/3 antes del not."
+        why: |
+          Hay que marcarla. `aproboCursada/3` es inversible y es lo primero que se prueba en las dos
+          cláusulas: con `Alumno` libre, genera cada alumno (con su materia y su fecha de firma), y
+          el `not`, `añosLectivosTranscurridos/3` y `correlativa/2` lo reciben ya ligado. Por
+          ejemplo, `puedeAnotarseAFinal(A, am2, fecha(24, 2, 2024))` lista a los alumnos que pueden
+          anotarse a am2 en esa mesa.
+      - option: "Es inversible para Fecha: la segunda cláusula no la usa, así que vale para cualquier fecha."
+        why: |
+          Tienta porque la segunda cláusula no se rompe con `Fecha` libre. Pero inversible quiere
+          decir que, con `Fecha` libre, Prolog responda **qué** fechas hacen verdadera la consulta, y
+          la segunda cláusula nunca la liga: respondería `true` con `Fecha` sin ligar. Además, antes
+          se prueba la primera, que llama a `añosLectivosTranscurridos(FechaFirma, Fecha, 0)` con el
+          segundo argumento libre. Como ese predicado solo es inversible para el tercero, no puede
+          resolverlo: con la implementación típica, que calcula con `is`, da error de instanciación,
+          y un error corta la consulta entera (ni siquiera se llega a la segunda cláusula).
+      - option: "Es inversible para Materia: también la liga aproboCursada/3, antes del not y de correlativa/2."
+        why: |
+          Hay que marcarla, por el mismo motivo que `Alumno`: `aproboCursada(Alumno, Materia, FechaFirma)`
+          genera la materia en las dos cláusulas antes de que la usen el `not` y
+          `correlativa(Correlativa, Materia)`. `puedeAnotarseAFinal(ana, M, fecha(24, 2, 2024))`
+          responde las materias a las que ana se puede anotar en esa mesa.
+      - option: "No es inversible para ningún argumento, porque not(aproboFinal(Alumno, Materia, _)) tiene una variable sin ligar."
+        why: |
+          El `_` adentro del `not` está bien: es parte de la pregunta («no aprobó el final en
+          ninguna fecha») y no sale del `not`, así que no necesita generador. Lo que tiene que
+          llegar ligado al `not` es lo que comparte con el resto de la regla, `Alumno` y `Materia`,
+          y a esos los liga `aproboCursada/3` antes. Ojo también con la resolución que circula de
+          este final: concluye que el predicado «no es inversible», sin distinguir argumentos, y que
+          no hay forma de arreglarlo. `Alumno` y `Materia` sí lo son, y `Fecha` tiene arreglo.
+      - option: "Para que sea inversible para Fecha alcanza con mover añosLectivosTranscurridos/3 al principio de la primera cláusula."
+        why: |
+          Reordenar sirve cuando el predicado que liga la variable ya está en la regla, pero más
+          abajo (como un `is` puesto antes de tiempo). Acá nadie genera `Fecha`. Y si movés
+          `añosLectivosTranscurridos/3` al principio, además de `Fecha` le llega libre `FechaFirma`,
+          que todavía no ligó `aproboCursada/3`: la consulta da error incluso con todos los
+          argumentos ligados.
+      - option: "Para que sea inversible para Fecha hay que generarla con un dominio acotado (por ejemplo, las fechas de las mesas) antes de usarla, y ninguna cláusula puede dejarla sin ligar: con la regla tal como está, el generador va en las dos."
+        why: |
+          Hay que marcarla. Una fecha no sale de la nada: hace falta un generador con un dominio
+          acotado (todas las fechas posibles no se pueden enumerar), por ejemplo hechos
+          `fechaDeMesa/1` con las fechas de las mesas, que liguen `Fecha` antes de
+          `añosLectivosTranscurridos/3`. Y en las dos cláusulas (o una sola vez, si la regla se
+          reescribe con un predicado auxiliar): si solo se agrega en la primera, la segunda sigue
+          respondiendo `true` con `Fecha` sin ligar.
+      - option: "Cumple la lógica: correlativa(Correlativa, Materia) recorre por backtracking todas las correlativas, así que exige aprobarlas todas."
+        why: |
+          El backtracking busca soluciones alternativas, pero la cláusula se satisface con la
+          **primera** combinación que funciona: si encuentra una correlativa con el final aprobado,
+          listo. Recorrer no es exigir. La conjunción es un existencial («existe una correlativa
+          aprobada»); para pedir «todas» hace falta
+          `forall(correlativa(Correlativa, Materia), aproboFinal(Alumno, Correlativa, _))`.
+      - option: "No cumple: si am2 tiene como correlativas a am1 y aga, quien firmó am2 hace más de un año lectivo y solo aprobó el final de am1 puede anotarse, y no debería."
+        why: |
+          Hay que marcarla: es el contraejemplo del existencial. La primera cláusula falla (pasó más
+          de un año lectivo) y la segunda encuentra una correlativa, am1, con el final aprobado. Si
+          ana firmó am2 el 1/12/2022 y solo aprobó el final de am1,
+          `puedeAnotarseAFinal(ana, am2, fecha(24, 2, 2024))` da `true`, aunque le falta el final de
+          aga. El enunciado pide los finales de todas las correlativas.
+      - option: "Tampoco cumple con una materia sin correlativas: quien la firmó hace más de un año lectivo no puede anotarse nunca, y debería."
+        why: |
+          Hay que marcarla, y es el contraejemplo que más se olvida. «Aprobó los finales de todas
+          las correlativas» es verdadero cuando no hay correlativas (el universal vale por
+          vacuidad), pero la segunda cláusula necesita que `correlativa(Correlativa, Materia)` tenga
+          al menos una solución. Si beto firmó pdep (sin correlativas) el 1/12/2022,
+          `puedeAnotarseAFinal(beto, pdep, fecha(24, 2, 2024))` da `false`. Con un `forall`,
+          entraría.
+    answers:
+      - "Es inversible para Alumno: en las dos cláusulas lo liga aproboCursada/3 antes del not."
+      - "Es inversible para Materia: también la liga aproboCursada/3, antes del not y de correlativa/2."
+      - "Para que sea inversible para Fecha hay que generarla con un dominio acotado (por ejemplo, las fechas de las mesas) antes de usarla, y ninguna cláusula puede dejarla sin ligar: con la regla tal como está, el generador va en las dos."
+      - "No cumple: si am2 tiene como correlativas a am1 y aga, quien firmó am2 hace más de un año lectivo y solo aprobó el final de am1 puede anotarse, y no debería."
+      - "Tampoco cumple con una materia sin correlativas: quien la firmó hace más de un año lectivo no puede anotarse nunca, y debería."
+    hint: "Para cada argumento, buscá en cada cláusula el primer lugar donde aparece. Para la lógica, probá con una materia con dos correlativas y con una que no tenga ninguna."
+    explanation: |
+      La tabla del punto 2:
+
+      | Argumento | ¿Inversible? | Por qué |
+      | --- | --- | --- |
+      | `Alumno` | Sí | lo liga `aproboCursada/3`, primero en las dos cláusulas |
+      | `Materia` | Sí | también lo liga `aproboCursada/3` |
+      | `Fecha` | No | en la 1.ª cláusula llega libre al segundo argumento de `añosLectivosTranscurridos/3`; en la 2.ª es `_` y nunca se liga |
+
+      Para el punto 1, la segunda cláusula es un **existencial** donde el enunciado pide un
+      **universal**, y eso falla en los dos sentidos. Con esta base (am2 tiene como correlativas a
+      am1 y aga; pdep no tiene) y una mesa del 24/02/2024, más de un año lectivo después de la
+      firma:
+
+      ```prolog
+      correlativa(am1, am2).
+      correlativa(aga, am2).
+      aproboCursada(ana, am2, fecha(1, 12, 2022)).
+      aproboFinal(ana, am1, fecha(20, 7, 2021)).
+      aproboCursada(beto, pdep, fecha(1, 12, 2022)).
+      ```
+
+      la solución responde `true` para `puedeAnotarseAFinal(ana, am2, fecha(24, 2, 2024))` (debería
+      ser `false`: le falta aga) y `false` para `puedeAnotarseAFinal(beto, pdep, fecha(24, 2, 2024))`
+      (debería ser `true`: no hay correlativas que exigir).
+
+      Un arreglo posible (el punto 3 del final): un generador de fechas de mesa, la condición
+      repetida en un predicado auxiliar y el `forall` para las correlativas.
+
+      ```prolog
+      puedeAnotarseAFinal(Alumno, Materia, Fecha) :-
+          fechaDeMesa(Fecha),
+          adeudaFinal(Alumno, Materia, FechaFirma),
+          correlatividadesCumplidas(Alumno, Materia, FechaFirma, Fecha).
+
+      adeudaFinal(Alumno, Materia, FechaFirma) :-
+          aproboCursada(Alumno, Materia, FechaFirma),
+          not(aproboFinal(Alumno, Materia, _)).
+
+      correlatividadesCumplidas(_, _, FechaFirma, Fecha) :-
+          añosLectivosTranscurridos(FechaFirma, Fecha, 0).
+      correlatividadesCumplidas(Alumno, Materia, _, _) :-
+          forall(correlativa(Correlativa, Materia), aproboFinal(Alumno, Correlativa, _)).
+      ```
+
+      Ahora `Fecha` llega ligada a `añosLectivosTranscurridos/3`, la materia sin correlativas
+      entra por vacuidad y la de dos correlativas exige las dos.
+
+      La resolución que circula de este final acierta el contraejemplo de la correlativa faltante,
+      pero no menciona el de la materia sin correlativas. En el punto 2 analiza solo `Fecha`,
+      concluye que el predicado «no es inversible» sin distinguir argumentos, explica la segunda
+      cláusula con que Prolog no va a generar todos los valores «ya que son infinitos» (en realidad
+      `Fecha` simplemente queda sin ligar) y dice que no hay forma de solucionarlo. `Alumno` y `Materia` sí son inversibles, y para
+      `Fecha` alcanza con un generador acotado.
